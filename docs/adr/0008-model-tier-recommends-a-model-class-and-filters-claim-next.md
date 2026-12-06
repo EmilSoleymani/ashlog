@@ -10,5 +10,5 @@ An issue without its own tier takes its parent's, and when the whole chain sets 
 
 - A run may report its model as free text when it starts. The roster and the card show it next to the issue's tier, with no matching or warnings.
 - Send-backs never change the tier. After two in a row the issue drops to Needs triage (ADR 0003), and a person re-tiers it there if that is the fix; a give-up summary may suggest a higher tier.
-- The agent protocol (MCP instructions and `GET /agent-protocol`) and the README explain the tiers, the example mapping, that they are only guidance, and the "call again with a lower tier" pattern. The issue page and API show whether a tier is set on the issue, inherited or the board default.
+- The agent protocol (MCP instructions and `GET /agent-protocol`) and the README explain the tiers, the example mapping, that they are only guidance, and that naming several tiers is an opt-in to spending a bigger model on cheaper work. The issue page and API show whether a tier is set on the issue, inherited or the board default.
 - Model tiers are a likely input to per-board auto-merge criteria, decided separately and experimental (#31).
