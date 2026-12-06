@@ -240,3 +240,20 @@ _Avoid_: Bot token, service token
 **Workflow tool**:
 One of the MCP tools Ashlog offers, each shaped around a step of work (such as claim next, hand back or create issues) rather than one per endpoint. Each is backed by the HTTP API, and a caller is shown only the tools its token may use.
 _Avoid_: Endpoint, command, function
+
+### Building Ashlog
+
+Terms for how Ashlog itself is built, used in tickets and the agent protocol for this repo.
+
+**Core**:
+The one in-process module that holds every rule (claims, readiness, the held-issue limit, error codes). HTTP routes and MCP workflow tools both call it; neither holds rules of its own.
+_Avoid_: Service layer, backend, business logic
+
+**Proof spec**:
+A Playwright spec under `proof/` that walks a UI change with screenshots and video on. CI runs it on the pull request and posts the result there; every UI change adds or updates one.
+_Avoid_: Demo test, screenshot test, visual test
+
+**CI run**:
+A GitHub Actions workflow run on Ashlog's own repo. A **PR run** is the fast Linux set on a pull request; a **main run** repeats it and adds the Windows and macOS matrix after a merge.
+_Avoid_: Build, pipeline, check
+
