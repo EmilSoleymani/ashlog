@@ -1,0 +1,17 @@
+# A small set of workflow tools, and agent writes limited to the issue they hold
+
+The build plan listed one MCP tool per action (`move_issue`, `set_parent`, `add_decision`, `list_risks` and so on). Agents work better with fewer, richer tools, so Ashlog offers about 15 to 20 **workflow tools** with plain names: `start_run`, `end_run`, `claim_next`, `claim_issue`, `hand_back`, `heartbeat`, `search_issues`, `get_issue`, `create_issues`, `update_issue` (fields, column, parent, readiness, tier, labels and repos in one), `add_blocker`, `remove_blocker`, `comment`, `add_epic_note`, `list_boards`, `get_board`, `create_board`, `answer`, `link_pr` and `archive_issue`/`restore_issue`. The exact list is set when building. The server lists only the tools the caller's token may use: an agent token never sees `answer`, `claim_issue` or `create_board`, and a read-only token sees only reads. Beyond the tools, MCP serves only the agent protocol as server instructions. MCP prompts (slash commands) are a stretch goal.
+
+MCP leaves out GitHub connections, board settings (columns, expiry times, default tier, done on merge), archiving boards, notification channels and every secret. Those stay in the UI and HTTP API. There is no "preview, then confirm" step for risky actions. Nothing in Ashlog is a hard delete, and owners who run agent loops have already accepted a level of agent autonomy that a two-step flow does not fit. Tools carry honest read-only and destructive hints for clients that prompt.
+
+**What an agent may change**: the issue its run holds, sub-issues it creates under that issue, blocked-by links that involve the held issue, and epic notes on the held issue's epic. It may comment on any issue. Everything else is read-only to it, so an agent that finds a problem in another ticket leaves a comment there instead of editing it. This builds on the limits ADR 0003 puts on readiness and ADR 0008 puts on model tier. A person token may do everything a person can through MCP, including `claim_issue` on a chosen issue. `claim_next` stays agent-only.
+
+## Consequences
+
+- Every agent write, comments included, records its agent and run. A comment shows the agent, the run and the run's session link.
+- `claim_next` returns the issue's comments made since its last done hand-back, marked as new since the issue was last worked, so the next run sees warnings that other agents left.
+- **R7 parity**: every MCP tool is backed by HTTP endpoints that use the same Zod schemas. The HTTP API is a superset (settings, secrets, connections, tokens), and the `ashlog` CLI wraps it. Whether MCP calls the service layer in-process is decided with the stack (#11).
+- Errors use one list of codes shared by HTTP, MCP and the CLI, each with `code`, `message` and `hint` (for example "Cannot claim: run is dead. Call start_run."). MCP returns domain failures as tool results the model can act on. The agent protocol documents the codes.
+- `update_issue` takes an optional `if_version`. On a mismatch it fails with a conflict that returns the current issue.
+- `create_issues` takes 1 to 50 issues in one atomic call, with temporary refs so that items in the same call can be each other's parent or blocker. The migration skills (#24) use it too.
+- Lists return 25 items by default with a cursor, name issues by key and show names instead of ids, and take `detail: concise | full`, with concise as the default. `get_issue` is always full.

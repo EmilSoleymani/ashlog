@@ -89,7 +89,7 @@ An issue an agent may be handed: Ready for agent, open, not blocked, not claimed
 _Avoid_: Available, eligible, in the queue
 
 **Claim next**:
-The one call an agent run makes to get work: the server picks the highest-ranked pickable issue from the boards it names, claims it and moves it to In progress in a single step. Issues that need rework always come before fresh ones. A run may name one or more model tiers, and then only issues of those tiers are considered; with more than one, higher tiers come first (Frontier, then Standard, then Light), after rework and before rank. The run gets the issue's repos with it, and for rework its linked pull requests and the review.
+The one call an agent run makes to get work: the server picks the highest-ranked pickable issue from the boards it names, claims it and moves it to In progress in a single step. Issues that need rework always come before fresh ones. A run may name one or more model tiers, and then only issues of those tiers are considered; with more than one, higher tiers come first (Frontier, then Standard, then Light), after rework and before rank. The run gets the issue's repos with it, any comments made since its last done hand-back (marked as new, to read and consider), and for rework its linked pull requests and the review. Only agent runs claim next; a person picks an issue with **claim issue**.
 _Avoid_: Next ticket, pop, dequeue
 
 **Hand back**:
@@ -126,7 +126,7 @@ The program an agent runs inside, such as Claude Code. Shown with the agent so p
 _Avoid_: Client, runtime, tool
 
 **Run**:
-One execution of an agent, from start to end, with its session link, start time, last heartbeat and, if it says, the model it runs (free text, shown only). An agent's claims belong to its current run.
+One execution of an agent, from `start_run` (which gives it a server-made run id) to `end_run`, with its session link, start time, last heartbeat and, if it says, the model it runs (free text, shown only). An agent's claims belong to its current run.
 _Avoid_: Session, job, invocation
 
 **Heartbeat**:
@@ -138,7 +138,7 @@ The live list of agents, each with its current run, its state (Working, Idle, St
 _Avoid_: Agent list, dashboard, fleet
 
 **Comment**:
-A message on an issue written by an actor.
+A message on an issue written by an actor. An agent's comment also records its run and session link. Agents may comment on any issue, even ones they may not change.
 _Avoid_: Note, reply
 
 **Activity**:
@@ -147,6 +147,10 @@ _Avoid_: Event, history entry, audit log
 
 **Claim**:
 An actor's current hold on an issue, which marks it as being worked, by whom and since when. Replaces an assignee. An agent run holds at most one; a person may hold many, and a person's claim never expires.
+
+**Held issue**:
+The issue an agent run currently claims. An agent may change only its held issue, the sub-issues it creates under it, blocked-by links that involve it and epic notes on its epic; everything else is read-only to it apart from comments.
+_Avoid_: Owned issue, current ticket
 _Avoid_: Assignment, assignee, lock
 
 ### Epic pages
@@ -218,3 +222,21 @@ _Avoid_: Changes requested (GitHub's term for the review itself), reopened, reje
 **PRs in flight**:
 The view of every open pull request on watched repos, grouped by the agent behind it, with an Unlinked group for pull requests tied to no issue.
 _Avoid_: PR dashboard, development view
+
+### Access
+
+**API token**:
+The secret an HTTP, MCP or CLI caller sends to Ashlog, either a person token or an agent token. Named, made only in the UI or HTTP API, shown once, stored hashed, revocable, with a required expiry (90 days by default, at most 1 year, or never behind a red warning).
+_Avoid_: Key, password, API key
+
+**Person token**:
+An API token that acts as the person who made it, for example Claude in a chat working for them. It may be read-only. It needs no run.
+_Avoid_: User token, admin token
+
+**Agent token**:
+An API token that belongs to exactly one agent. Every call made with it must carry a run of that agent.
+_Avoid_: Bot token, service token
+
+**Workflow tool**:
+One of the MCP tools Ashlog offers, each shaped around a step of work (such as claim next, hand back or create issues) rather than one per endpoint. Each is backed by the HTTP API, and a caller is shown only the tools its token may use.
+_Avoid_: Endpoint, command, function
