@@ -89,12 +89,16 @@ An issue an agent may be handed: Ready for agent, open, not blocked, not claimed
 _Avoid_: Available, eligible, in the queue
 
 **Claim next**:
-The one call an agent run makes to get work: the server picks the highest-ranked pickable issue from the boards it names, claims it and moves it to In progress in a single step. Issues that need rework always come before fresh ones. The run gets the issue's repos with it, and for rework its linked pull requests and the review.
+The one call an agent run makes to get work: the server picks the highest-ranked pickable issue from the boards it names, claims it and moves it to In progress in a single step. Issues that need rework always come before fresh ones. A run may name one or more model tiers, and then only issues of those tiers are considered; with more than one, higher tiers come first (Frontier, then Standard, then Light), after rework and before rank. The run gets the issue's repos with it, and for rework its linked pull requests and the review.
 _Avoid_: Next ticket, pop, dequeue
 
 **Hand back**:
 How a run ends its claim: done (to In review, listing every pull request it opened for the issue; only once all of them are open), needs a person (with questions, to Needs info; or, when the work itself needs a person, to Ready for human) or gave up (a send-back). Always with a summary comment. Needing a person is not a send-back.
 _Avoid_: Release, unassign, finish
+
+**Model tier**:
+The class of model an issue recommends for its work: Frontier, Standard or Light, the same on every board. Only a recommendation for agent loops; Ashlog never checks which model a run uses. An issue without its own tier takes its parent's, and the board's default tier (Standard unless changed) applies when the whole chain sets none. People may set it on any issue; agents only on the sub-issues they create under the issue they hold.
+_Avoid_: Model, requested model, difficulty, effort, size
 
 **Send-back**:
 A claim on an issue that ended without the work done: the run gave up, the claim expired, a person released it, or the run ended still holding it. The issue returns to Todo; after two in a row its readiness drops to Needs triage.
@@ -122,7 +126,7 @@ The program an agent runs inside, such as Claude Code. Shown with the agent so p
 _Avoid_: Client, runtime, tool
 
 **Run**:
-One execution of an agent, from start to end, with its session link, start time and last heartbeat. An agent's claims belong to its current run.
+One execution of an agent, from start to end, with its session link, start time, last heartbeat and, if it says, the model it runs (free text, shown only). An agent's claims belong to its current run.
 _Avoid_: Session, job, invocation
 
 **Heartbeat**:
