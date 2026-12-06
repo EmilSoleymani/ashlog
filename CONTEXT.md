@@ -85,15 +85,15 @@ Whether and by whom an open issue can be picked up: Needs triage, Needs info, Re
 _Avoid_: Label, triage state
 
 **Pickable**:
-An issue an agent may be handed: Ready for agent, open, in a Todo column, not blocked, not claimed, not archived, not an Epic and with no open children.
+An issue an agent may be handed: Ready for agent, open, not blocked, not claimed, not archived, not an Epic, with no open children, and either in a Todo column or in an In review column while it needs rework.
 _Avoid_: Available, eligible, in the queue
 
 **Claim next**:
-The one call an agent run makes to get work: the server picks the highest-ranked pickable issue from the boards it names, claims it and moves it to In progress in a single step.
+The one call an agent run makes to get work: the server picks the highest-ranked pickable issue from the boards it names, claims it and moves it to In progress in a single step. Issues that need rework always come before fresh ones. The run gets the issue's repos with it, and for rework its linked pull requests and the review.
 _Avoid_: Next ticket, pop, dequeue
 
 **Hand back**:
-How a run ends its claim: done (to In review with its pull request), needs a person (with questions, to Needs info; or, when the work itself needs a person, to Ready for human) or gave up (a send-back). Always with a summary comment. Needing a person is not a send-back.
+How a run ends its claim: done (to In review, listing every pull request it opened for the issue; only once all of them are open), needs a person (with questions, to Needs info; or, when the work itself needs a person, to Ready for human) or gave up (a send-back). Always with a summary comment. Needing a person is not a send-back.
 _Avoid_: Release, unassign, finish
 
 **Send-back**:
@@ -182,9 +182,35 @@ _Avoid_: Inbox, blocked-on-human list
 ### Notifications
 
 **Notification channel**:
-One destination on a board (a generic webhook, a Discord webhook or a Telegram chat) and the events it receives: new questions, run stale, run dead. A board may have any number. Only people set them up.
+One destination on a board (a generic webhook, a Discord webhook or a Telegram chat) and the events it receives: new questions, run stale, run dead, GitHub connection failing. A board may have any number. Only people set them up.
 _Avoid_: Integration, hook, subscription
 
 **Channel secret**:
 A webhook URL or bot token of a notification channel. Stored encrypted, never shown again after saving, only replaced; or an `env:ASHLOG_SECRET_*` reference to an environment variable.
 _Avoid_: Credential, token
+
+### GitHub
+
+**GitHub connection**:
+One link between Ashlog and one GitHub account or organization: a private GitHub App created from Ashlog, or a personal access token. An install may have any number. Only people set them up.
+_Avoid_: Integration, installation, account
+
+**Watched repo**:
+A repository, reachable through one of the install's GitHub connections, that a board follows. A board may watch any number and a repo may be watched by several boards. One of a board's watched repos is its **default repo**.
+_Avoid_: Linked repo, connected repo
+
+**Repos**:
+The list of watched repos an issue's work happens in, zero or more. Children inherit their parent's list unless they set their own; the board's default repo applies when the whole chain is empty. Claim next hands it to the run, and the agent decides which of them need changes.
+_Avoid_: Repository field, target repo
+
+**Linked pull request**:
+A GitHub pull request tied to an issue: by the issue key in its branch name, title or body, by a run's done hand-back, or by hand. An issue may have many and a pull request may link many issues. An automatic link a person removes stays removed.
+_Avoid_: Attached PR, related PR
+
+**Needs rework**:
+Computed, never set: an issue needs rework while the latest changes-requested review on any of its open linked pull requests is newer than its last done hand-back. Such an issue stays in its In review column and is pickable there.
+_Avoid_: Changes requested (GitHub's term for the review itself), reopened, rejected
+
+**PRs in flight**:
+The view of every open pull request on watched repos, grouped by the agent behind it, with an Unlinked group for pull requests tied to no issue.
+_Avoid_: PR dashboard, development view
