@@ -89,7 +89,7 @@ An issue an agent may be handed: Ready for agent, open, not blocked, not claimed
 _Avoid_: Available, eligible, in the queue
 
 **Claim next**:
-The one call an agent run makes to get work: the server picks the highest-ranked pickable issue from the boards it names, claims it and moves it to In progress in a single step. Issues that need rework always come before fresh ones. A run may name one model tier, and then only issues of exactly that tier are considered; the tier never changes the order. The run gets the issue's repos with it, and for rework its linked pull requests and the review.
+The one call an agent run makes to get work: the server picks the highest-ranked pickable issue from the boards it names, claims it and moves it to In progress in a single step. Issues that need rework always come before fresh ones. A run may name one or more model tiers, and then only issues of those tiers are considered; with more than one, higher tiers come first (Frontier, then Standard, then Light), after rework and before rank. The run gets the issue's repos with it, and for rework its linked pull requests and the review.
 _Avoid_: Next ticket, pop, dequeue
 
 **Hand back**:
