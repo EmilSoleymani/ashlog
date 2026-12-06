@@ -81,8 +81,24 @@ _Avoid_: Depends on, linked to, waits on
 Computed, never set: an issue is blocked while any issue it is blocked by is still open. It is not a status or a column.
 
 **Readiness**:
-Whether and by whom an open issue can be picked up: Needs triage, Needs info, Ready for agent or Ready for human. Separate from status.
+Whether and by whom an open issue can be picked up: Needs triage, Needs info, Ready for agent or Ready for human. Separate from status. A new issue starts at Needs triage.
 _Avoid_: Label, triage state
+
+**Pickable**:
+An issue an agent may be handed: Ready for agent, open, in a Todo column, not blocked, not claimed, not archived, not an Epic and with no open children.
+_Avoid_: Available, eligible, in the queue
+
+**Claim next**:
+The one call an agent run makes to get work: the server picks the highest-ranked pickable issue from the boards it names, claims it and moves it to In progress in a single step.
+_Avoid_: Next ticket, pop, dequeue
+
+**Hand back**:
+How a run ends its claim: done (to In review with its pull request), needs a person (to Needs info or Ready for human) or gave up (a send-back). Always with a summary comment.
+_Avoid_: Release, unassign, finish
+
+**Send-back**:
+A claim on an issue that ended without the work done: the run gave up, the claim expired, a person released it, or the run ended still holding it. The issue returns to Todo; after two in a row its readiness drops to Needs triage.
+_Avoid_: Failure, retry, bounce
 
 ### Actors
 
@@ -98,8 +114,24 @@ A human actor.
 _Avoid_: User, human
 
 **Agent**:
-A named, non-human actor, such as one agent loop on one machine.
+A named, non-human actor with a stable name (such as `night-loop-2`), the harness it runs in and its host. It works through runs.
 _Avoid_: Bot, worker, Claude
+
+**Harness**:
+The program an agent runs inside, such as Claude Code. Shown with the agent so people can tell systems apart.
+_Avoid_: Client, runtime, tool
+
+**Run**:
+One execution of an agent, from start to end, with its session link, start time and last heartbeat. An agent's claims belong to its current run.
+_Avoid_: Session, job, invocation
+
+**Heartbeat**:
+Proof that a run is still alive: any call carrying the run's id, or an explicit heartbeat. A run is **stale** after a board-set quiet time (default 1 hour) and **dead** after a longer one (default 12 hours), which releases its claim.
+_Avoid_: Ping, keepalive, lease
+
+**Roster**:
+The live list of agents, each with its current run, its state (Working, Idle, Stale or Dead), the issue it holds and its last heartbeat.
+_Avoid_: Agent list, dashboard, fleet
 
 **Comment**:
 A message on an issue written by an actor.
@@ -110,7 +142,7 @@ The record of one change to an issue or board, with the actor who made it and wh
 _Avoid_: Event, history entry, audit log
 
 **Claim**:
-An actor's current hold on an issue, which marks it as being worked and by whom. Replaces an assignee.
+An actor's current hold on an issue, which marks it as being worked, by whom and since when. Replaces an assignee. An agent run holds at most one; a person may hold many, and a person's claim never expires.
 _Avoid_: Assignment, assignee, lock
 
 ### Epic pages
