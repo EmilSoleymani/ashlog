@@ -93,7 +93,7 @@ The one call an agent run makes to get work: the server picks the highest-ranked
 _Avoid_: Next ticket, pop, dequeue
 
 **Hand back**:
-How a run ends its claim: done (to In review with its pull request), needs a person (to Needs info or Ready for human) or gave up (a send-back). Always with a summary comment.
+How a run ends its claim: done (to In review with its pull request), needs a person (with questions, to Needs info; or, when the work itself needs a person, to Ready for human) or gave up (a send-back). Always with a summary comment. Needing a person is not a send-back.
 _Avoid_: Release, unassign, finish
 
 **Send-back**:
@@ -165,5 +165,26 @@ An epic note of at most 250 words reporting progress, with a health of On track,
 _Avoid_: Status update, post, report
 
 **Question**:
-An agent's request for a person's decision, attached to an issue. Waiting on a question is not the same as being blocked.
+A request for a person's decision, attached to one issue: the question, two to four options (each a label and what happens if picked), one recommended option with a reason, and Markdown context. An agent asks only on the issue its run holds, as part of a needs-a-person hand-back, and may ask any number at once; a person may ask on any issue. While any question on an issue is open, its readiness is Needs info. Waiting on a question is not the same as being blocked.
 _Avoid_: Blocker, comment
+
+**Answer**:
+A person's response to a question: one of its options or free text, stored on the question and shown on the issue as a comment by that person. When the last open question on an issue is answered, its readiness returns to Ready for agent unless the person picks another. Claim next hands the answered questions to whichever run picks the issue up next.
+_Avoid_: Reply, resolution
+
+**Withdrawn**:
+A question a person closed without answering, with a reason. The issue's readiness drops to Needs triage. Questions never expire.
+
+**Question queue**:
+The one place listing every open question across boards, ordered by how many open issues wait behind its issue (directly or further down the blocked-by chain), then oldest first, then rank.
+_Avoid_: Inbox, blocked-on-human list
+
+### Notifications
+
+**Notification channel**:
+One destination on a board (a generic webhook, a Discord webhook or a Telegram chat) and the events it receives: new questions, run stale, run dead. A board may have any number. Only people set them up.
+_Avoid_: Integration, hook, subscription
+
+**Channel secret**:
+A webhook URL or bot token of a notification channel. Stored encrypted, never shown again after saving, only replaced; or an `env:ASHLOG_SECRET_*` reference to an environment variable.
+_Avoid_: Credential, token
