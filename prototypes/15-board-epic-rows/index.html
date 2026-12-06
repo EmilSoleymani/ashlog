@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ashlog board prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<!--
+  PROTOTYPE (issue #15), throwaway. Three structurally different board layouts, switchable
+  with the bottom bar, arrow keys or #a / #b / #c. Rules (blocked style, cross-epic drag)
+  are toggles in the toolbar so they can be mixed with any layout. Fake data, in memory only.
+-->
+<style>
+/* VOICE: a working tool, calm and dense, like a planning wall.
+   IDEA: the planning office wall: columns ruled in black, epic rows as bands.
+   PICTURE: the board itself, at the top.
+   COLOUR and TYPE: stone ground, black rules, brick for blocked; Schibsted Grotesk.
+   LAYOUT: toolbar, last-change strip, board; switcher pill fixed at the bottom. */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#24211e);--ink:light-dark(#141414,#ece8e2);--mute:light-dark(#6b665f,#a39d94);--rule:light-dark(#141414,#5a554f);--soft:light-dark(#d6d2cb,#35312c);--brick:#c8371e;--ok:#2f7d4f;--amber:#c08a12}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip;padding-bottom:90px}
+header{padding:16px max(2vw,12px) 8px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end}
+h1{font-size:22px;margin:0;line-height:1.1}h1 small{font-weight:400;color:var(--mute);font-size:14px;margin-left:8px}
+.seg{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:13px}.seg>span{color:var(--mute);margin-right:4px}
+.seg button{font:inherit;border:1px solid var(--rule);background:var(--panel);color:var(--ink);padding:5px 10px;border-radius:999px;cursor:pointer;min-height:32px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,.card:focus-visible{outline:2px solid var(--brick);outline-offset:2px}
+#last{margin:4px max(2vw,12px) 10px;padding:8px 12px;background:var(--panel);border:1px solid var(--soft);border-radius:6px;display:flex;gap:12px;align-items:center;font-size:13px;flex-wrap:wrap}
+#last code{font:12px ui-monospace,Menlo,monospace;color:var(--mute);overflow-wrap:anywhere;flex:1}
+#last button{font:inherit;border:1px solid var(--rule);background:none;color:inherit;border-radius:4px;padding:3px 10px;cursor:pointer}
+.wrap{padding:0 max(2vw,12px)}
+.scroll{overflow-x:auto}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(210px,1fr));min-width:1080px}
+.colh{font-weight:700;padding:6px 8px;border-bottom:2px solid var(--rule);display:flex;justify-content:space-between}.colh i{font-style:normal;color:var(--mute);font-weight:400}
+.cell{padding:6px;min-height:64px;border-right:1px dashed var(--soft);display:flex;flex-direction:column;gap:6px}
+.cell:last-child{border-right:0}
+.cell.over{background:light-dark(#d9e6dd,#1f3326)}.cell.nope{background:light-dark(#f1d5cf,#3a1d18)}
+.lane{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:8px 6px;border-top:1px solid var(--rule);cursor:pointer;user-select:none;flex-wrap:wrap}
+.lane b{font-size:15px}.lane .k{color:var(--mute);font-size:12px}
+.chev{width:18px;display:inline-block;transition:transform .15s}.lane.shut .chev{transform:rotate(-90deg)}
+.bar{display:inline-block;flex:none;width:90px;height:6px;background:var(--soft);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%}
+.pill{font-size:11px;border-radius:999px;padding:1px 7px;border:1px solid currentColor;white-space:nowrap}
+.count{color:var(--mute);font-size:12px;padding:4px 8px}
+.card{background:var(--panel);border:1px solid var(--soft);border-left:4px solid var(--ec,#888);border-radius:5px;padding:7px 8px;cursor:grab;position:relative}
+.card.dragging{opacity:.35}
+.card .top{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
+.card .t{margin:3px 0 5px;font-weight:500}
+.ty{font-size:10px;font-weight:700;border-radius:3px;padding:0 4px;color:#fff;background:#666}
+.ty.Bug{background:var(--brick)}.ty.Story{background:#2f7d4f}.ty.Spike{background:#6b4fa0}.ty.Task{background:#3d6fa8}
+.badges{display:flex;flex-wrap:wrap;gap:4px}
+.b-blocked{color:var(--brick);font-weight:700}.b-rework{color:#b04a9a;font-weight:700}.b-q{color:var(--amber);font-weight:700}
+.r-triage{color:var(--mute)}.r-info{color:var(--amber)}.r-agent{color:#3d6fa8}.r-human{color:#2f7d4f}
+.claim{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:12px;margin-top:5px;padding-top:5px;border-top:1px dotted var(--soft)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}.dot.stale{background:var(--amber)}.dot.person{background:var(--ink)}
+.card.flag{border-left-color:var(--brick);opacity:.72}.card.flag::after{content:"⚑";position:absolute;right:7px;top:5px;color:var(--brick);font-size:15px}
+.sink{font-size:11px;color:var(--brick);border-top:1px dashed var(--brick);padding-top:3px;margin-top:4px}
+.mv{margin-left:auto;font:inherit;font-size:12px;background:none;border:0;color:var(--mute);cursor:pointer;padding:0 2px;min-height:20px}
+.subs{margin:4px 0 0;padding:0;list-style:none;font-size:12px;color:var(--mute)}.subs li::before{content:"○ "}.subs li.d::before{content:"● "}.subs li.d{text-decoration:line-through}
+.chip{font-size:11px;color:#fff;border-radius:3px;padding:0 5px;background:var(--ec)}
+/* variant C */
+.cwrap{display:grid;grid-template-columns:230px minmax(0,1fr);gap:14px}
+.side{display:flex;flex-direction:column;gap:6px}
+.ep{background:var(--panel);border:1px solid var(--soft);border-left:5px solid var(--ec,#888);border-radius:6px;padding:8px 10px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.ep[aria-pressed=true]{outline:2px solid var(--ink)}.ep.over{background:light-dark(#d9e6dd,#1f3326)}
+.ep small{display:block;color:var(--mute)}.ep .bar{display:block;width:100%;margin-top:6px}
+/* dialogs & switcher */
+#modal{position:fixed;inset:0;background:#0006;display:none;place-items:center;z-index:20}#modal.on{display:grid}
+#modal>div{background:var(--panel);padding:18px;border-radius:8px;max-width:420px;width:92vw}
+#modal label{display:block;margin:10px 0 4px;font-size:12px;color:var(--mute)}
+#modal select{width:100%;font:inherit;font-size:16px;padding:6px}
+#modal .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+#modal .acts button{font:inherit;padding:7px 14px;border-radius:5px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);cursor:pointer}
+#modal .acts .go{background:var(--ink);color:var(--bg)}
+#toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:6px;display:none;gap:10px;align-items:center;z-index:15;max-width:92vw}
+#toast.on{display:flex}#toast button{font:inherit;background:none;border:1px solid var(--bg);color:var(--bg);border-radius:4px;cursor:pointer}
+#sw{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);background:#ff0;color:#000;border-radius:999px;box-shadow:0 4px 14px #0005;display:flex;align-items:center;gap:6px;padding:4px;z-index:30;font-weight:700}
+#sw button{font:inherit;font-size:18px;border:0;background:#000;color:#ff0;border-radius:50%;width:36px;height:36px;cursor:pointer}
+#sw span{padding:0 10px;white-space:nowrap}
+details.q{margin:0 max(2vw,12px) 10px;font-size:13px}details.q ul{margin:6px 0;padding-left:20px}
+@media(max-width:700px){.cwrap{grid-template-columns:1fr}.side{flex-direction:row;overflow-x:auto}.ep{min-width:160px}}
+@media(prefers-reduced-motion:reduce){.chev{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>ASH board <small>Prototype for #15, fake data, nothing is saved</small></h1>
+  <div class="seg" id="segBlocked"><span>Blocked shows as</span></div>
+  <div class="seg" id="segCross"><span>Drag to another epic</span></div>
+</header>
+<div id="last"><code>Drag a card, or use ⋯ on a card for the Move to… menu. Every change is shown here.</code></div>
+<details class="q"><summary>What to react to</summary><ul>
+  <li>Which layout: A swimlanes, B flat columns with epic chips, C epic rail with focus.</li>
+  <li>Blocked: badge, red flag with dimming, or sunk to the bottom of its cell. Drag ASH-6 or ASH-9 to Done and watch cards unblock.</li>
+  <li>Dragging across epic rows: re-parent with undo, ask first, or forbidden (Move to… still works).</li>
+  <li>Sub-issues: a count on the parent card (A, B) or listed on it (C focus). Should they ever be cards of their own?</li>
+  <li>Agent-claimed cards (ASH-6, ASH-10, ASH-22) can be dragged by a person here. Should that be allowed, warned, or locked?</li>
+</ul></details>
+<main class="wrap" id="board"></main>
+<div id="toast"></div>
+<div id="modal"><div id="mbox"></div></div>
+<nav id="sw" aria-label="Prototype variant switcher"><button id="prev" aria-label="Previous variant">‹</button><span id="swl"></span><button id="next" aria-label="Next variant">›</button></nav>
+<script>
+{
+const COLS=['Backlog','Todo','In progress','In review','Done'];
+const EPICS=[{key:'ASH-1',title:'Board view',color:'#c8371e',health:'On track'},{key:'ASH-2',title:'Agent pickup',color:'#1f6f8b',health:'At risk'},{key:'ASH-3',title:'GitHub sync',color:'#9a6b12',health:'On track'}];
+const NONE={key:null,title:'No epic',color:'#8a857e'};
+const A=(n,ag,h,t,s)=>({name:n,agent:ag,harness:h,since:t,state:s});
+let issues=[
+{key:'ASH-4',type:'Story',title:'Render status columns from board config',epic:'ASH-1',status:'Done',rd:'agent'},
+{key:'ASH-5',type:'Story',title:'Epic rows that collapse',epic:'ASH-1',status:'In review',rd:'agent',rework:true,prs:1},
+{key:'ASH-6',type:'Task',title:'Drag cards between board cells',epic:'ASH-1',status:'In progress',rd:'agent',tier:'Frontier',claim:A('night-loop-2',true,'Claude Code','14m','working'),subs:[['Cell droppables',1],['Rank between neighbours',0],['Keyboard Move to… menu',0]],prs:1},
+{key:'ASH-7',type:'Story',title:'Show blocked state on cards',epic:'ASH-1',status:'Todo',rd:'agent',by:['ASH-6']},
+{key:'ASH-8',type:'Spike',title:'Do long columns need virtualising?',epic:'ASH-1',status:'Backlog',rd:'triage'},
+{key:'ASH-9',type:'Story',title:'claim_next picks the top pickable issue',epic:'ASH-2',status:'In progress',rd:'human',claim:A('Emil',false,'','2d','person')},
+{key:'ASH-10',type:'Task',title:'Heartbeat with stale and dead timers',epic:'ASH-2',status:'In progress',rd:'agent',claim:A('night-loop-3',true,'Claude Code','1h 12m','stale'),subs:[['Stale timer',1],['Dead timer releases claim',0]]},
+{key:'ASH-11',type:'Story',title:'Hand back with a summary comment',epic:'ASH-2',status:'Todo',rd:'agent',by:['ASH-9']},
+{key:'ASH-12',type:'Story',title:'Question queue page',epic:'ASH-2',status:'Todo',rd:'info',q:2},
+{key:'ASH-13',type:'Bug',title:'Send-back count resets on edit',epic:'ASH-2',status:'Todo',rd:'human'},
+{key:'ASH-14',type:'Task',title:'Roster view',epic:'ASH-2',status:'Backlog',rd:'triage',by:['ASH-10']},
+{key:'ASH-15',type:'Story',title:'Poll watched repos with ETags',epic:'ASH-3',status:'In review',rd:'agent',prs:2},
+{key:'ASH-16',type:'Story',title:'Link PRs by issue key in branch name',epic:'ASH-3',status:'Todo',rd:'agent',by:['ASH-15'],tier:'Light'},
+{key:'ASH-17',type:'Task',title:'PRs in flight view',epic:'ASH-3',status:'Backlog',rd:'triage'},
+{key:'ASH-18',type:'Story',title:'GitHub App manifest flow',epic:'ASH-3',status:'Done',rd:'agent'},
+{key:'ASH-19',type:'Bug',title:'Board key accepts lowercase',epic:null,status:'Todo',rd:'agent',tier:'Light'},
+{key:'ASH-20',type:'Task',title:'Set up Biome and CI',epic:null,status:'Done',rd:'agent'},
+{key:'ASH-21',type:'Task',title:'README quickstart',epic:null,status:'Backlog',rd:'triage'},
+{key:'ASH-22',type:'Story',title:'Archive a board',epic:null,status:'In progress',rd:'agent',by:['ASH-13'],claim:A('night-loop-4',true,'Codex CLI','40m','working')}
+];
+issues.forEach((it,i)=>it.rank=i*10);
+const S={variant:'A',blocked:'badge',cross:'reparent',shut:new Set(),focus:'ALL',undo:null,drag:null};
+const RD={triage:'Needs triage',info:'Needs info',agent:'Ready for agent',human:'Ready for human'};
+const VAR={A:'Epic swimlanes',B:'Flat columns, epic chips',C:'Epic rail + focus'};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const byKey=k=>issues.find(i=>i.key===k);
+const epicOf=k=>EPICS.find(e=>e.key===k)||NONE;
+const closed=it=>it.status==='Done';
+const blockers=it=>(it.by||[]).filter(k=>!closed(byKey(k)));
+const cellItems=(epic,status)=>issues.filter(i=>(epic==='*'||i.epic===epic)&&i.status===status).sort((a,b)=>a.rank-b.rank);
+
+function card(it,opt={}){
+  const bl=blockers(it),e=epicOf(it.epic);
+  const flag=bl.length&&S.blocked==='flag';
+  const b=[];
+  if(bl.length&&S.blocked!=='flag')b.push(`<span class="pill b-blocked" title="Blocked by ${bl.join(', ')}">Blocked · ${bl.join(', ')}</span>`);
+  if(flag)b.push(`<span class="pill b-blocked">by ${bl.join(', ')}</span>`);
+  if(it.rework)b.push('<span class="pill b-rework">Needs rework</span>');
+  if(it.q)b.push(`<span class="pill b-q">? ${it.q} questions</span>`);
+  if(!closed(it))b.push(`<span class="pill r-${it.rd}">${RD[it.rd]}</span>`);
+  if(it.tier)b.push(`<span class="pill" style="color:var(--mute)">${it.tier}</span>`);
+  const subs=it.subs||[],done=subs.filter(s=>s[1]).length;
+  const c=it.claim;
+  return `<div class="card${flag?' flag':''}" draggable="true" tabindex="0" data-key="${it.key}" style="--ec:${e.color}">
+  <div class="top"><span class="ty ${it.type}">${it.type[0]}</span>${it.key}${opt.chip&&it.epic?` <span class="chip">${esc(e.title)}</span>`:''}${subs.length?` · ${done}/${subs.length} sub`:''}${it.prs?` · ${it.prs} PR`:''}<button class="mv" data-mv="${it.key}" aria-label="Move ${it.key} to…">⋯</button></div>
+  <div class="t">${esc(it.title)}</div><div class="badges">${b.join('')}</div>
+  ${opt.subs&&subs.length?`<ul class="subs">${subs.map(s=>`<li class="${s[1]?'d':''}">${esc(s[0])}</li>`).join('')}</ul>`:''}
+  ${c?`<div class="claim"><span class="dot ${c.state}"></span><b style="white-space:nowrap">${esc(c.name)}</b>${c.agent?` · ${esc(c.harness)}`:''} · ${c.since}${c.state==='stale'?' · <span style="color:var(--amber)">stale</span>':''}</div>`:''}</div>`;
+}
+function cellHtml(epic,status,opt){
+  let list=cellItems(epic,status);
+  if(S.blocked==='sink'){const un=list.filter(i=>!blockers(i).length),bl=list.filter(i=>blockers(i).length);
+    return `<div class="cell" data-epic="${epic??''}" data-status="${status}">${un.map(i=>card(i,opt)).join('')}${bl.length?`<div class="sink">Blocked (${bl.length})</div>`+bl.map(i=>card(i,opt)).join(''):''}</div>`;}
+  return `<div class="cell" data-epic="${epic??''}" data-status="${status}">${list.map(i=>card(i,opt)).join('')}</div>`;
+}
+const colHead=epic=>COLS.map(c=>`<div class="colh">${c}<i>${cellItems(epic,c).length}</i></div>`).join('');
+function lane(e,opt={}){
+  const mine=issues.filter(i=>i.epic===e.key),d=mine.filter(closed).length,nb=mine.filter(i=>!closed(i)&&blockers(i).length).length;
+  const shut=S.shut.has(String(e.key));
+  const pct=mine.length?Math.round(d/mine.length*100):0;
+  return `<div class="lane${shut?' shut':''}" data-lane="${e.key}"><span class="chev">▾</span><span style="width:10px;height:10px;border-radius:2px;background:${e.color}"></span>
+  <b>${esc(e.title)}</b>${e.key?`<span class="k">${e.key}</span>`:''}<span class="k">${d}/${mine.length} done</span><span class="bar"><i style="width:${pct}%;background:${e.color}"></i></span>
+  ${nb?`<span class="pill b-blocked">${nb} blocked</span>`:''}${e.health?`<span class="k">${e.health}</span>`:''}</div>`+
+  (shut?COLS.map(c=>`<div class="count">${cellItems(e.key,c).length||''}</div>`).join(''):COLS.map(c=>cellHtml(e.key,c,opt)).join(''));
+}
+const V={
+ A:()=>`<div class="scroll"><div class="grid">${colHead('*')}${[...EPICS,NONE].map(e=>lane(e)).join('')}</div></div>`,
+ B:()=>`<div class="scroll"><div class="grid">${colHead('*')}${COLS.map(c=>cellHtml('*',c,{chip:true})).join('')}</div></div>`,
+ C:()=>{const f=S.focus;const eps=[...EPICS,NONE];
+   const side=`<button class="ep" data-focus="ALL" aria-pressed="${f==='ALL'}"><b>All epics</b><small>${issues.length} issues</small></button>`+eps.map(e=>{const m=issues.filter(i=>i.epic===e.key),d=m.filter(closed).length;
+     return `<button class="ep" data-focus="${e.key??''}" data-drop-epic="${e.key??''}" aria-pressed="${f===(e.key??'')}" style="--ec:${e.color}"><b>${esc(e.title)}</b><small>${e.key||'—'} · ${d}/${m.length} done${e.health?' · '+e.health:''}</small><span class="bar"><i style="width:${m.length?d/m.length*100:0}%;background:${e.color}"></i></span></button>`;}).join('')+
+     `<small style="color:var(--mute)">Drop a card on an epic here to move it to that epic.</small>`;
+   const body=f==='ALL'?`<div class="grid">${colHead('*')}${eps.map(e=>lane(e)).join('')}</div>`
+     :`<div class="grid">${colHead(f||null)}${COLS.map(c=>cellHtml(f||null,c,{subs:true})).join('')}</div>`;
+   return `<div class="cwrap"><aside class="side">${side}</aside><div class="scroll">${body}</div></div>`;}
+};
+function render(){
+  $('#board').innerHTML=V[S.variant]();
+  $('#swl').textContent=`${S.variant} (${VAR[S.variant]})`;
+  seg('#segBlocked','blocked',[['badge','Badge'],['flag','Red flag + dim'],['sink','Sunk to bottom']]);
+  seg('#segCross','cross',[['reparent','Re-parent + undo'],['ask','Ask first'],['forbid','Forbidden']]);
+}
+function seg(sel,key,opts){const el=$(sel);el.querySelectorAll('button').forEach(b=>b.remove());
+  for(const [v,l] of opts){const b=document.createElement('button');b.textContent=l;b.setAttribute('aria-pressed',S[key]===v);b.onclick=()=>{S[key]=v;render();};el.appendChild(b);}}
+function toast(msg,undo){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>`+(undo?'<button id="undo">Undo</button>':'');t.classList.add('on');
+  if(undo)$('#undo').onclick=doUndo;clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),undo?6000:3500);}
+function doUndo(){if(!S.undo)return;issues=S.undo;S.undo=null;$('#toast').classList.remove('on');logLine('Undone. Board restored.');render();}
+function logLine(txt,undoable){$('#last').innerHTML=`<code>${esc(txt)}</code>`+(undoable?'<button id="undo2">Undo</button>':'');if(undoable)$('#undo2').onclick=doUndo;}
+function apply(key,toEpic,toStatus,beforeKey,via){
+  const it=byKey(key),prev=structuredClone(issues),from={epic:it.epic,status:it.status,rank:it.rank};
+  if(toEpic!=='*')it.epic=toEpic;if(toStatus!=='*')it.status=toStatus;
+  const list=cellItems(it.epic,it.status).filter(i=>i!==it);
+  const idx=beforeKey?list.findIndex(i=>i.key===beforeKey):-1;
+  if(idx===-1)it.rank=(list.length?list[list.length-1].rank:0)+10;
+  else it.rank=((idx?list[idx-1].rank:list[0].rank-20)+list[idx].rank)/2;
+  const p={key};if(from.status!==it.status)p.status=`${from.status} → ${it.status}`;if(from.epic!==it.epic)p.parent=`${from.epic||'none'} → ${it.epic||'none'}`;
+  p.rank=`${from.rank} → ${it.rank}`;if(it.subs&&from.epic!==it.epic)p.note=`${it.subs.length} sub-issues move with it`;
+  const unb=issues.filter(i=>(i.by||[]).includes(key)).map(i=>`${i.key} ${blockers(i).length?'still blocked':'unblocked'}`);
+  if(unb.length&&from.status!==it.status)p.dependents=unb.join(', ');
+  if(it.claim&&it.claim.agent&&from.status!==it.status)p.warning=`claimed by ${it.claim.name}; claim kept`;
+  S.undo=prev;logLine(`${via}: PATCH ${JSON.stringify(p)}`,true);render();
+  if(from.epic!==it.epic)toast(`${key} moved to ${epicOf(it.epic).title}`,true);
+}
+function move(key,toEpic,toStatus,beforeKey){
+  const it=byKey(key),cross=toEpic!=='*'&&toEpic!==it.epic;
+  if(!cross||S.cross==='reparent')return apply(key,toEpic,toStatus,beforeKey,'drag');
+  if(S.cross==='forbid'){toast(`Can't drag ${key} to another epic. Use ⋯ Move to… to change its epic.`);logLine(`Refused: ${key} stays in ${epicOf(it.epic).title}`);return;}
+  modal(`<b>Move ${key} to ${esc(epicOf(toEpic).title)}?</b><p style="color:var(--mute)">Its parent changes from ${esc(epicOf(it.epic).title)}${it.subs?` and its ${it.subs.length} sub-issues go with it`:''}.</p>
+    <div class="acts"><button data-x>Cancel</button><button class="go" id="ok">Move</button></div>`,()=>apply(key,toEpic,toStatus,beforeKey,'drag (confirmed)'));
+}
+function modal(html,ok){$('#mbox').innerHTML=html;$('#modal').classList.add('on');
+  $('#mbox').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>$('#modal').classList.remove('on'));
+  $('#ok').onclick=()=>{$('#modal').classList.remove('on');ok();};$('#ok').focus();}
+function moveMenu(key){const it=byKey(key);
+  modal(`<b>Move ${key}</b><label for="ms">Column</label><select id="ms">${COLS.map(c=>`<option ${c===it.status?'selected':''}>${c}</option>`).join('')}</select>
+   <label for="me">Epic</label><select id="me">${[...EPICS,NONE].map(e=>`<option value="${e.key??''}" ${e.key===it.epic?'selected':''}>${esc(e.title)}</option>`).join('')}</select>
+   <label for="mp">Position</label><select id="mp"><option value="top">Top of cell</option><option value="bottom">Bottom of cell</option></select>
+   <div class="acts"><button data-x>Cancel</button><button class="go" id="ok">Move</button></div>`,()=>{
+    const ep=$('#me').value||null,st=$('#ms').value,top=$('#mp').value==='top';
+    const first=cellItems(ep,st).filter(i=>i.key!==key)[0];apply(key,ep,st,top&&first?first.key:null,'Move to… menu');});}
+const board=$('#board');
+board.addEventListener('click',e=>{
+  const mv=e.target.closest('[data-mv]');if(mv){moveMenu(mv.dataset.mv);return;}
+  const ln=e.target.closest('[data-lane]');if(ln){const k=ln.dataset.lane;S.shut.has(k)?S.shut.delete(k):S.shut.add(k);render();return;}
+  const f=e.target.closest('[data-focus]');if(f){S.focus=f.dataset.focus;render();}
+});
+board.addEventListener('keydown',e=>{const c=e.target.closest('.card');if(c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();moveMenu(c.dataset.key);}});
+board.addEventListener('dragstart',e=>{const c=e.target.closest('.card');if(!c)return;S.drag=c.dataset.key;c.classList.add('dragging');e.dataTransfer.setData('text/plain',S.drag);e.dataTransfer.effectAllowed='move';});
+board.addEventListener('dragend',()=>{S.drag=null;board.querySelectorAll('.dragging,.over,.nope').forEach(x=>x.classList.remove('dragging','over','nope'));});
+const target=e=>e.target.closest('.cell,[data-drop-epic]');
+board.addEventListener('dragover',e=>{const t=target(e);if(!t||!S.drag)return;e.preventDefault();
+  board.querySelectorAll('.over,.nope').forEach(x=>x!==t&&x.classList.remove('over','nope'));
+  const ep=t.classList.contains('cell')?(t.dataset.epic==='*'?'*':(t.dataset.epic||null)):(t.dataset.dropEpic||null);
+  const it=byKey(S.drag),cross=ep!=='*'&&ep!==it.epic&&t.classList.contains('cell');
+  t.classList.add(cross&&S.cross==='forbid'?'nope':'over');});
+board.addEventListener('drop',e=>{const t=target(e);if(!t||!S.drag)return;e.preventDefault();const key=S.drag;
+  if(!t.classList.contains('cell')){const ep=t.dataset.dropEpic||null;apply(key,ep,'*',null,'drop on epic rail');return;}
+  const ep=t.dataset.epic==='*'?'*':(t.dataset.epic||null);
+  const cards=[...t.querySelectorAll('.card')].filter(c=>c.dataset.key!==key);
+  const before=cards.find(c=>{const r=c.getBoundingClientRect();return e.clientY<r.top+r.height/2;});
+  move(key,ep,t.dataset.status,before?before.dataset.key:null);});
+const keys=Object.keys(VAR);
+function setVar(v){S.variant=v;try{history.replaceState(null,'','#'+v.toLowerCase());}catch(_){location.hash=v.toLowerCase();}render();}
+const step=d=>setVar(keys[(keys.indexOf(S.variant)+d+keys.length)%keys.length]);
+$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#modal').classList.remove('on');return;}if(e.target.closest('input,textarea,select,[contenteditable]')||$('#modal').classList.contains('on'))return;
+  if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1);});
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')$('#modal').classList.remove('on');});
+const h=location.hash.slice(1).toUpperCase();if(VAR[h])S.variant=h;
+window.addEventListener('hashchange',()=>{const v=location.hash.slice(1).toUpperCase();if(VAR[v]&&v!==S.variant){S.variant=v;render();}});
+render();
+}
+</script>
+</body>
+</html>
