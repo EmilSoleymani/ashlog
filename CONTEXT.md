@@ -257,10 +257,21 @@ The one in-process module that holds every rule (claims, readiness, the held-iss
 _Avoid_: Service layer, backend, business logic
 
 **Proof spec**:
-A Playwright spec under `proof/` that walks a UI change with screenshots and video on. CI runs it on the pull request and posts the result there; every UI change adds or updates one.
+A Playwright spec under `proof/` that walks a UI change with screenshots and video on. CI runs it on the pull request when the run asks for it, and posts the result there; every UI change adds or updates one.
 _Avoid_: Demo test, screenshot test, visual test
 
 **CI run**:
 A GitHub Actions workflow run on Ashlog's own repo. A **PR run** is the fast Linux set on a pull request; a **main run** repeats it and adds the Windows and macOS matrix after a merge.
 _Avoid_: Build, pipeline, check
 
+**Build task**:
+A Claude-managed scheduled task that builds Ashlog: each run takes one `ready-for-agent` GitHub issue carrying its model label, builds it and opens a pull request for the owner. Ashlog's own tickets never live in Ashlog.
+_Avoid_: Loop, overnight run, routine, bot
+
+**Model label**:
+The GitHub label (`model:opus`, `model:sonnet`, `model:haiku`) that says which build task may take a ticket on Ashlog's own repo; unlabelled means Sonnet. It plays the role a model tier plays inside Ashlog.
+_Avoid_: Tier label, model tier (on this repo)
+
+**Task log**:
+The pinned GitHub issue where one build task's runs record what they did. Runs read it to decide whether to pause.
+_Avoid_: Loop log, run log, progress file
