@@ -197,7 +197,7 @@ _Avoid_: Inbox, blocked-on-human list
 ### Notifications
 
 **Notification channel**:
-One destination on a board (a generic webhook, a Discord webhook or a Telegram chat) and the events it receives: new questions, run stale, run dead, GitHub connection failing. A board may have any number. Only people set them up.
+One destination on a board (a generic webhook, a Discord webhook or a Telegram chat) and the events it receives: new questions, run stale, run dead, GitHub connection failing, CI failure reported. A board may have any number. Only people set them up.
 _Avoid_: Integration, hook, subscription
 
 **Channel secret**:
@@ -229,6 +229,14 @@ _Avoid_: Changes requested (GitHub's term for the review itself), reopened, reje
 **PRs in flight**:
 The view of every open pull request on watched repos, grouped by the agent behind it, with an Unlinked group for pull requests tied to no issue.
 _Avoid_: PR dashboard, development view
+
+**CI reporting**:
+A per-board setting on a watched repo, off by default and on for at most one board per repo, that makes Ashlog watch the repo's checks and statuses on the default branch and tags and file failures as CI failure issues. Ashlog pulls failures through the GitHub connection; CI never pushes to Ashlog.
+_Avoid_: CI integration, build hook, pipeline webhook
+
+**CI failure issue**:
+A Bug that Ashlog files, as the actor "GitHub", when a workflow or status context fails on a repo with CI reporting on: one open issue per repo, branch or tag, and workflow, labelled `ci-failure`, at Needs triage, holding facts and links but never log text. Later failing commits add comments; going green adds a comment and never closes it.
+_Avoid_: Build failure ticket, alert, incident
 
 ### Access
 
