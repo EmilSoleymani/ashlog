@@ -65,6 +65,19 @@ button:focus-visible,.card:focus-visible{outline:2px solid var(--brick);outline-
 .ep{background:var(--panel);border:1px solid var(--soft);border-left:5px solid var(--ec,#888);border-radius:6px;padding:8px 10px;cursor:pointer;text-align:left;font:inherit;color:inherit}
 .ep[aria-pressed=true]{outline:2px solid var(--ink)}.ep.over{background:light-dark(#d9e6dd,#1f3326)}
 .ep small{display:block;color:var(--mute)}.ep .bar{display:block;width:100%;margin-top:6px}
+/* issue view (Atlassian-style modal) */
+#iv{position:fixed;inset:0;background:#0007;display:none;place-items:start center;z-index:25;overflow:auto;padding:4vh 12px}#iv.on{display:grid}
+#iv>div{background:var(--panel);border-radius:8px;width:min(980px,96vw);box-shadow:0 10px 40px #0006}
+.ivh{display:flex;align-items:center;gap:8px;padding:12px 18px;border-bottom:1px solid var(--soft);font-size:13px;color:var(--mute)}
+.ivh button{margin-left:auto;font:inherit;font-size:20px;background:none;border:0;color:var(--ink);cursor:pointer;width:36px;height:36px}
+.ivb{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:24px;padding:16px 18px 22px}
+.ivb h2{font-size:24px;line-height:1.15;margin:0 0 14px}.ivb h4{margin:18px 0 6px;font-size:13px}
+.md{font-size:15px;line-height:1.55}.md h3{font-size:16px;margin:14px 0 4px}.md code{background:var(--soft);padding:1px 4px;border-radius:3px;font-size:13px}.md ul{padding-left:20px;margin:6px 0}.md li.cb{list-style:none;margin-left:-18px}
+.det{border:1px solid var(--soft);border-radius:6px;font-size:13px}.det div{display:grid;grid-template-columns:96px 1fr;gap:8px;padding:7px 10px;border-bottom:1px solid var(--soft)}.det div:last-child{border:0}.det dt{color:var(--mute)}
+.ivb select{font:inherit;padding:3px;max-width:100%}
+.cm{border-top:1px solid var(--soft);padding:8px 0;font-size:13px}.cm b{margin-right:6px}
+.card .t{cursor:pointer}
+@media(max-width:760px){.ivb{grid-template-columns:1fr}}
 /* dialogs & switcher */
 #modal{position:fixed;inset:0;background:#0006;display:none;place-items:center;z-index:20}#modal.on{display:grid}
 #modal>div{background:var(--panel);padding:18px;border-radius:8px;max-width:420px;width:92vw}
@@ -95,10 +108,12 @@ details.q{margin:0 max(2vw,12px) 10px;font-size:13px}details.q ul{margin:6px 0;p
   <li>Blocked: badge, red flag with dimming, or sunk to the bottom of its cell. Drag ASH-6 or ASH-9 to Done and watch cards unblock.</li>
   <li>Dragging across epic rows: re-parent with undo, ask first, or forbidden (Move to… still works).</li>
   <li>Sub-issues: a count on the parent card (A, B) or listed on it (C focus). Should they ever be cards of their own?</li>
+  <li>Click a card to open the issue view (Atlassian-style modal, Markdown description rendered). Status and epic can be changed there too.</li>
   <li>Agent-claimed cards (ASH-6, ASH-10, ASH-22) can be dragged by a person here. Should that be allowed, warned, or locked?</li>
 </ul></details>
 <main class="wrap" id="board"></main>
 <div id="toast"></div>
+<div id="iv" role="dialog" aria-modal="true" aria-label="Issue"><div id="ivbox"></div></div>
 <div id="modal"><div id="mbox"></div></div>
 <nav id="sw" aria-label="Prototype variant switcher"><button id="prev" aria-label="Previous variant">‹</button><span id="swl"></span><button id="next" aria-label="Next variant">›</button></nav>
 <script>
@@ -229,13 +244,48 @@ function moveMenu(key){const it=byKey(key);
    <div class="acts"><button data-x>Cancel</button><button class="go" id="ok">Move</button></div>`,()=>{
     const ep=$('#me').value||null,st=$('#ms').value,top=$('#mp').value==='top';
     const first=cellItems(ep,st).filter(i=>i.key!==key)[0];apply(key,ep,st,top&&first?first.key:null,'Move to… menu');});}
+const DESC={
+'ASH-6':"Cards move between **epic × status** cells.\n\n### Acceptance\n- [x] Each cell is a droppable group\n- [ ] Rank is set between neighbours on drop\n- [ ] Keyboard path: `Space` to pick up, arrows, `Space` to drop\n\nSee ADR 0011 for the `@dnd-kit/react` pin.",
+'ASH-7':"Show **Blocked** on a card while any issue it is blocked by is still open.\n\n- Computed, never set\n- Hover shows which issues block it",
+'ASH-12':"One page listing every open **question** across boards.\n\n### Order\n1. Issues waiting behind it\n2. Oldest first\n3. Rank",
+'ASH-10':"Runs prove they are alive with any call carrying `run_id`.\n\n- Stale after **1h** (board setting)\n- Dead after **12h**, which releases the claim"};
+const COMMENTS={'ASH-6':[['night-loop-2 · Claude Code','14m','Claimed. Starting with cell droppables.']],'ASH-12':[['night-loop-1 · Claude Code','3h','Handed back: needs a person. Asked 2 questions.'],['Emil','1h','Looking at these tonight.']],'ASH-10':[['night-loop-3 · Claude Code','1h 12m','Stale timer done, working on dead timer.']]};
+function md(src){let out=[],list=null;const inl=t=>esc(t).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
+ const close=()=>{if(list){out.push(`</${list}>`);list=null;}};
+ for(const l of src.split('\n')){let m;
+  if(m=l.match(/^### (.*)/)){close();out.push(`<h3>${inl(m[1])}</h3>`);}
+  else if(m=l.match(/^- \[( |x)\] (.*)/)){if(list!=='ul'){close();out.push('<ul>');list='ul';}out.push(`<li class="cb">${m[1]==='x'?'☑':'☐'} ${inl(m[2])}</li>`);}
+  else if(m=l.match(/^- (.*)/)){if(list!=='ul'){close();out.push('<ul>');list='ul';}out.push(`<li>${inl(m[1])}</li>`);}
+  else if(m=l.match(/^\d+\. (.*)/)){if(list!=='ol'){close();out.push('<ol>');list='ol';}out.push(`<li>${inl(m[1])}</li>`);}
+  else if(l.trim()){close();out.push(`<p>${inl(l)}</p>`);}else close();}
+ close();return out.join('');}
+function openIssue(key){const it=byKey(key),e=epicOf(it.epic),bl=blockers(it),c=it.claim,subs=it.subs||[];
+ const row=(k,v)=>`<div><dt>${k}</dt><dd style="margin:0">${v}</dd></div>`;
+ $('#ivbox').innerHTML=`<div class="ivh"><span class="chip" style="--ec:${e.color}">${esc(e.title)}</span><span>/</span><span class="ty ${it.type}">${it.type[0]}</span><b style="color:var(--ink)">${it.key}</b><button id="ivx" aria-label="Close">×</button></div>
+ <div class="ivb"><div><h2>${esc(it.title)}</h2><h4>Description</h4><div class="md">${DESC[key]?md(DESC[key]):'<p style="color:var(--mute)">No description yet.</p>'}</div>
+ ${subs.length?`<h4>Sub-issues (${subs.filter(s=>s[1]).length}/${subs.length})</h4><ul class="subs">${subs.map(s=>`<li class="${s[1]?'d':''}">${esc(s[0])}</li>`).join('')}</ul>`:''}
+ ${it.q?`<h4>Open questions (${it.q})</h4><p style="font-size:13px;color:var(--amber)">Answer in the question queue or here.</p>`:''}
+ <h4>Comments</h4>${(COMMENTS[key]||[]).map(m=>`<div class="cm"><b>${esc(m[0])}</b><span style="color:var(--mute)">${m[1]} ago</span><div>${esc(m[2])}</div></div>`).join('')||'<p style="font-size:13px;color:var(--mute)">No comments.</p>'}</div>
+ <aside><dl class="det" style="margin:0">
+  ${row('Status',`<select id="ivs">${COLS.map(x=>`<option ${x===it.status?'selected':''}>${x}</option>`).join('')}</select>`)}
+  ${row('Epic',`<select id="ive">${[...EPICS,NONE].map(x=>`<option value="${x.key??''}" ${x.key===it.epic?'selected':''}>${esc(x.title)}</option>`).join('')}</select>`)}
+  ${row('Readiness',`<span class="pill r-${it.rd}">${RD[it.rd]}</span>`)}
+  ${row('Claim',c?`<span class="dot ${c.state}" style="display:inline-block"></span> ${esc(c.name)}${c.agent?' · '+esc(c.harness):''} · ${c.since}${c.state==='stale'?' · stale':''}`:'Unclaimed')}
+  ${row('Blocked by',(it.by||[]).map(k=>`${k} ${closed(byKey(k))?'(done)':'<b class="b-blocked">open</b>'}`).join(', ')||'None')}
+  ${row('Model tier',it.tier||'Inherited')}${row('Pull requests',it.prs?`${it.prs} linked${it.rework?' · <b class="b-rework">changes requested</b>':''}`:'None')}${row('Rank',it.rank)}
+ </dl></aside></div>`;
+ $('#iv').classList.add('on');$('#ivx').focus();$('#ivx').onclick=closeIssue;
+ $('#ivs').onchange=ev=>{apply(key,'*',ev.target.value,null,'issue view');openIssue(key);};
+ $('#ive').onchange=ev=>{apply(key,ev.target.value||null,'*',null,'issue view');openIssue(key);};}
+function closeIssue(){$('#iv').classList.remove('on');}
 const board=$('#board');
 board.addEventListener('click',e=>{
   const mv=e.target.closest('[data-mv]');if(mv){moveMenu(mv.dataset.mv);return;}
+  const cd=e.target.closest('.card');if(cd){openIssue(cd.dataset.key);return;}
   const ln=e.target.closest('[data-lane]');if(ln){const k=ln.dataset.lane;S.shut.has(k)?S.shut.delete(k):S.shut.add(k);render();return;}
   const f=e.target.closest('[data-focus]');if(f){S.focus=f.dataset.focus;render();}
 });
-board.addEventListener('keydown',e=>{const c=e.target.closest('.card');if(c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();moveMenu(c.dataset.key);}});
+board.addEventListener('keydown',e=>{const c=e.target.closest('.card');if(c&&e.target===c&&e.key==='Enter'){e.preventDefault();openIssue(c.dataset.key);}if(c&&e.target===c&&(e.key===' '||e.key==='m')){e.preventDefault();moveMenu(c.dataset.key);}});
 board.addEventListener('dragstart',e=>{const c=e.target.closest('.card');if(!c)return;S.drag=c.dataset.key;c.classList.add('dragging');e.dataTransfer.setData('text/plain',S.drag);e.dataTransfer.effectAllowed='move';});
 board.addEventListener('dragend',()=>{S.drag=null;board.querySelectorAll('.dragging,.over,.nope').forEach(x=>x.classList.remove('dragging','over','nope'));});
 const target=e=>e.target.closest('.cell,[data-drop-epic]');
@@ -254,8 +304,9 @@ const keys=Object.keys(VAR);
 function setVar(v){S.variant=v;try{history.replaceState(null,'','#'+v.toLowerCase());}catch(_){location.hash=v.toLowerCase();}render();}
 const step=d=>setVar(keys[(keys.indexOf(S.variant)+d+keys.length)%keys.length]);
 $('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#modal').classList.remove('on');return;}if(e.target.closest('input,textarea,select,[contenteditable]')||$('#modal').classList.contains('on'))return;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#modal').classList.contains('on'))$('#modal').classList.remove('on');else closeIssue();return;}if($('#iv').classList.contains('on'))return;if(e.target.closest('input,textarea,select,[contenteditable]')||$('#modal').classList.contains('on'))return;
   if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1);});
+$('#iv').addEventListener('click',e=>{if(e.target.id==='iv')closeIssue();});
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')$('#modal').classList.remove('on');});
 const h=location.hash.slice(1).toUpperCase();if(VAR[h])S.variant=h;
 window.addEventListener('hashchange',()=>{const v=location.hash.slice(1).toUpperCase();if(VAR[v]&&v!==S.variant){S.variant=v;render();}});
