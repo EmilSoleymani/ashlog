@@ -329,7 +329,7 @@ export function BoardSwitcherDialog({ s }: { s: Shell }) {
 export function Help({ s }: { s: Shell }) {
   const rows: [string, string][] = [
     ['⌘K / Ctrl K', 'Command palette (pages, boards, issues)'], ['C', 'New issue'], ['S', 'Switch board'], ['1-9', 'Jump to board N'],
-    ['G then L / B / E', 'List / Board / Epics'], ['G then Q / R / P', 'Questions / Roster / PRs in flight'], ['T', 'Toggle light / dark'], ['?', 'This help'], ['Esc', 'Close'],
+    ['G then L / B / E', 'List / Board / Epics'], ['G then Q / R / P', 'Questions / Roster / PRs in flight'], ['T', 'Toggle light / dark'], ['[', 'Collapse / expand sidebar (variant A)'], ['?', 'This help'], ['Esc', 'Close'],
     ['← →', 'Prototype only: switch variant'],
   ]
   return (
