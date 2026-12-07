@@ -14,3 +14,4 @@ Agents open most of Ashlog's pull requests and the owner reviews every one, so C
 - The proof job needs `contents: write` (for `pr-media`) and `pull-requests: write`; it runs only for branches in this repo, not forks.
 - Drag-and-drop e2e and proof specs run on Chromium only (native drag is unreliable to automate in Firefox, see the drag-and-drop research).
 - How users' own CI reports into Ashlog is a separate question (#35).
+- When the proof job runs was changed by ADR 0013: the run asks for it with the `ui-proof` label once it is satisfied, instead of every push that touches a proof spec.
