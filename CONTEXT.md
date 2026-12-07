@@ -155,18 +155,25 @@ _Avoid_: Assignment, assignee, lock
 
 ### Epic pages
 
+**Epic page**:
+An epic's own page: laid out like any issue (title, description, details), followed by one section with five views: Tickets (its children as a tree), Updates, Risks, Decisions and Learnings.
+
+**Epic progress**:
+The share of an epic's children that are Done, shown as a bar split by status category. It counts only the epic's direct children, never sub-issues, and leaves canceled children out.
+_Avoid_: Completion, percent complete
+
 **Epic notes**:
-The four kinds of typed entries that only an epic has: Decision, Risk, Learning and Update.
+The four kinds of typed entries that only an epic has: Decision, Risk, Learning and Update. Every note records its author (a person, or an agent with its run) and when, and may list related issues.
 _Avoid_: Docs, wiki, comments
 
 **Decision**:
-An epic note recording a choice made and why.
+An epic note recording a choice made: a title, what was decided, why, the alternatives rejected (optional) and a state of Proposed, Decided or Superseded.
 
 **Risk**:
-An epic note recording something that could go wrong and how it is handled.
+An epic note recording something that could go wrong and how it is handled: a title, what could go wrong, a likelihood and an impact (each Low, Medium or High), the mitigation and a state of Open, Mitigated, Accepted or Closed.
 
 **Learning**:
-An epic note recording something discovered while doing the work.
+An epic note recording something discovered while doing the work: a title and Markdown text.
 
 **Update**:
 An epic note of at most 250 words reporting progress, with a health of On track, At risk or Off track.
