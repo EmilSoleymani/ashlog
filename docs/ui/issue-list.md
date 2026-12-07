@@ -1,6 +1,6 @@
 # Issue list, filters and editing
 
-Decided in [#14](https://github.com/EmilSoleymani/ashlog/issues/14) (2026-12-06) after a throwaway prototype with three variants. The prototype code is kept in commit history on PR branch `claude/project-thread-s4fmoz` (folder `prototypes/issue-list-14`); it is not part of main.
+Decided in [#14](https://github.com/EmilSoleymani/ashlog/issues/14) (2026-12-06) after a throwaway prototype with three variants. The prototype code is kept in commit [e016605](https://github.com/EmilSoleymani/ashlog/tree/e016605/prototypes/issue-list-14) (folder `prototypes/issue-list-14`, run with `pnpm install && pnpm dev`); it is not part of main.
 
 ## Decisions
 
