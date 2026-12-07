@@ -248,6 +248,28 @@ _Avoid_: Bot token, service token
 One of the MCP tools Ashlog offers, each shaped around a step of work (such as claim next, hand back or create issues) rather than one per endpoint. Each is backed by the HTTP API, and a caller is shown only the tools its token may use.
 _Avoid_: Endpoint, command, function
 
+### Imports
+
+**Importer**:
+The `ashlog import` command that copies issues from GitHub Issues or Jira Cloud into Ashlog. It reads the source on the person's machine with a token that never reaches Ashlog. The migration skills drive it; they never copy issues themselves.
+_Avoid_: Migrator, sync, connector
+
+**Import plan**:
+The file the importer writes before anything changes: the issues to create, an editable mapping (statuses to columns, types, readiness, closed issues) and any new board. Applying it is the only way an import writes to Ashlog, so the preview is exactly what lands.
+_Avoid_: Dry run file, export, manifest
+
+**Import**:
+One applied import plan, recorded with who ran it, when, the source, its counts and its report. Archiving an import archives every issue it created.
+_Avoid_: Migration, job, batch
+
+**Part**:
+A slice of an import plan, at most 2,000 issues by default, applied as one all-or-nothing step. An import may have any number; a failed part leaves the earlier ones in place and the next apply carries on from it.
+_Avoid_: Batch, chunk, page
+
+**Source ref**:
+Where an imported issue came from: the system, repo or site, number or key, and URL. Unique per board and searchable. Re-runs use it to create only what is missing, and links between imports resolve through it. It is not an issue key alias.
+_Avoid_: External id, origin, legacy key
+
 ### Building Ashlog
 
 Terms for how Ashlog itself is built, used in tickets and the agent protocol for this repo.
