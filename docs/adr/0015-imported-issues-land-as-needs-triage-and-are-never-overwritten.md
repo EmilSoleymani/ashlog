@@ -1,0 +1,17 @@
+# Imported issues land as Needs triage, keep a source ref and are never overwritten
+
+**Readiness.** Every imported issue lands as Needs triage, so no agent picks up half-understood work, and imported text, which may carry prompt injection, gets a person's look first. The one exception is opt-in on the preview: if the source uses the five default triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), they map to readiness, but only when the person ticks that box.
+
+**Source ref and re-runs.** Each imported issue stores its **source ref**: the system, the repo or site, the number or key, and the URL. It is unique per board, shown as an "Imported from" badge and searchable, so typing `ABC-123` finds the issue. It is not an issue-key alias, because aliases are for Ashlog's own keys. A re-run creates only what is missing and never overwrites an Ashlog issue. That makes a crashed or partial import safe to finish and keeps edits made in Ashlog. We rejected upserting from the source (Plane does this) because it clobbers Ashlog edits. A real two-way sync is not planned.
+
+**Honest history.** The importing person is the actor for every created issue and comment. A comment shows "originally by X on <date>", and the issue's original created and closed dates are kept as source fields and displayed. Ashlog's own timestamps are the import time, so the activity log can never be backdated.
+
+## Mapping
+
+- **Closed issues**: only open issues by default, with closed ones as an opt-in. Closed as completed goes to Done, and closed as not planned or duplicate goes to Canceled. Status otherwise comes from the Projects v2 Status or the Jira status, through the mapping. Open issues with no status go to Backlog.
+- **Types**: GitHub issue types map Bug to Bug, Feature to Story and Task to Task. With no types, the importer infers from the `bug`, `epic`, `spike` and `story` labels, otherwise Task. In Jira, Epic, Story, Bug and Task map one to one, Subtask becomes a Task sub-issue and anything named Spike becomes Spike. An unknown type becomes Task, with the original type kept as a label.
+- **Hierarchy deeper than three levels**: a root with grandchildren becomes an Epic. Anything below level 3 hangs under its level-2 ancestor, with its original parent noted. A parent that was not imported is dropped and noted. Jira levels above Epic become labels.
+- **Links**: blockers and parents resolve through source refs on any board the owner has, including boards from earlier imports and earlier parts. Blockers may cross boards. A parent link is made only when the parent is on the same board, otherwise it is noted. Only the Jira Blocks link type is kept. Relates, duplicates, clones and unresolved links are noted.
+- **Fields Ashlog lacks**: milestone, sprint, component and priority become labels (`milestone:`, `sprint:`, `component:`, `priority:`). Rank follows the source order (Jira Rank, Projects v2 position, otherwise issue number). Assignees do not become claims. Everything else (estimates, custom fields, watchers, reporter, extra assignees and so on) goes in a collapsed "Imported from" block at the end of the description, with the source link.
+- **Attachments**: links only in v1, nothing downloaded. The report lists Jira attachments that need a Jira login. Copying files waits until Ashlog has file storage.
+- **Text**: Jira ADF is converted to Markdown, and nodes that do not convert are kept as plain text and listed in the report. Imported Markdown is rendered with the same sanitising as any issue.
