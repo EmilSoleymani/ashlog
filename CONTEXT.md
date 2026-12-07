@@ -197,7 +197,7 @@ _Avoid_: Inbox, blocked-on-human list
 ### Notifications
 
 **Notification channel**:
-One destination on a board (a generic webhook, a Discord webhook or a Telegram chat) and the events it receives: new questions, run stale, run dead, GitHub connection failing, CI failure reported. A board may have any number. Only people set them up.
+One destination on a board (a generic webhook, a Discord webhook or a Telegram chat) and the events it receives: new questions, run stale, run dead, GitHub connection failing, CI failure reported, auto-merge paused, auto-merged. A board may have any number. Only people set them up.
 _Avoid_: Integration, hook, subscription
 
 **Channel secret**:
@@ -237,6 +237,22 @@ _Avoid_: CI integration, build hook, pipeline webhook
 **CI failure issue**:
 A Bug that Ashlog files, as the actor "GitHub", when a workflow or status context fails on a repo with CI reporting on: one open issue per repo, branch or tag, and workflow, labelled `ci-failure`, at Needs triage, holding facts and links but never log text. Later failing commits add comments; going green adds a comment and never closes it.
 _Avoid_: Build failure ticket, alert, incident
+
+**Auto-merge**:
+An experimental per-board setting, off by default and a stretch goal after v1, under which Ashlog itself approves and merges an agent's pull request when one of the board's auto-merge rules matches. Agents never merge. It starts in shadow mode, and a Pause button, the `ASHLOG_AUTO_MERGE=off` environment variable or a red default branch after an auto-merge stops it.
+_Avoid_: Agent merge, self-merge, GitHub auto-merge (GitHub's own feature)
+
+**Auto-merge rule**:
+One named set of conditions on a board (model tier, repo, labels, changed paths, ticket type, issue level, pull request size), all of which must hold. Up to 10 per board; any one match qualifies. Label, tier and type count only when a person set them. The fixed checks (green CI, no rework, single pull request and so on) always apply on top.
+_Avoid_: Criteria, policy, merge condition
+
+**Shadow mode**:
+The state in which auto-merge only logs "would merge" decisions to the auto-merge audit and merges nothing. Every board, new or edited rule, and repo without the required ruleset starts or stays there until a person goes live.
+_Avoid_: Dry run, test mode, preview
+
+**Merger App**:
+The recommended way to give auto-merge its write rights: a second private GitHub App per connection with only Contents and Pull requests write, installed on the repos picked for auto-merge, so the connection's own App stays read-only.
+_Avoid_: Write app, bot account
 
 ### Access
 
