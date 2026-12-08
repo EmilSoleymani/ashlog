@@ -142,6 +142,26 @@ export const issueLabels = sqliteTable(
   ],
 );
 
+// Old issue keys of moved issues (CONTEXT.md: Issue key): `number` on
+// `board_id` was once this issue's key. Board numbers are never reused, so an
+// alias never collides with a live key.
+export const issueKeyAliases = sqliteTable(
+  "issue_key_aliases",
+  {
+    boardId: integer("board_id")
+      .notNull()
+      .references(() => boards.id),
+    number: integer("number").notNull(),
+    issueId: integer("issue_id")
+      .notNull()
+      .references(() => issues.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.boardId, t.number] }),
+    index("issue_key_aliases_issue").on(t.issueId),
+  ],
+);
+
 // Blocked-by links (CONTEXT.md: Blocked by): `issue_id` is blocked by
 // `blocker_id`. Either may be on any board. Blocked is computed from these and
 // the blockers' status categories, never stored.
@@ -175,6 +195,8 @@ export const ACTIVITY_ACTIONS = [
   "issue.created",
   "issue.updated",
   "issue.moved",
+  "issue.moved_out",
+  "issue.moved_in",
   "issue.parent_changed",
   "issue.child_added",
   "issue.child_removed",

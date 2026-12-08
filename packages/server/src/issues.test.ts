@@ -227,4 +227,24 @@ describe("blocked-by links over HTTP", () => {
     const again = await send("DELETE", "/issues/ASH-1/blocked-by/ASH-2");
     expect(again.status).toBe(404);
   });
+
+  it("PUT /issues/{ref}/board moves an issue and its children; old keys still find them", async () => {
+    const send = await setup();
+    await send("POST", "/boards", { key: "GAME", name: "Game" });
+    await send("POST", "/boards/ASH/issues", { type: "epic", title: "E" });
+    await send("POST", "/boards/ASH/issues", { type: "story", title: "S" });
+    await send("PUT", "/issues/ASH-2/parent", { parent: "ASH-1" });
+    const child = await send("PUT", "/issues/ASH-2/board", { board: "GAME" });
+    expect(child.status).toBe(409);
+    expect(await child.json()).toMatchObject({ code: "hierarchy_invalid" });
+    const res = await send("PUT", "/issues/ASH-1/board", { board: "GAME", if_version: 1 });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ key: "GAME-1", boardKey: "GAME", version: 2 });
+    expect(await (await send("GET", "/issues/ash-2")).json()).toMatchObject({
+      key: "GAME-2",
+      parentKey: "GAME-1",
+    });
+    const missing = await send("PUT", "/issues/GAME-1/board", { board: "NOPE" });
+    expect(missing.status).toBe(404);
+  });
 });
