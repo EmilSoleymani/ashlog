@@ -7,6 +7,7 @@ import type { Database } from "./db/index.ts";
 import {
   boards,
   columns,
+  issueKeyAliases,
   issues,
   READINESS,
   STATUS_CATEGORIES,
@@ -155,7 +156,7 @@ function selectIssue(db: Database, where: SQL | undefined): Issue | undefined {
 /** An issue key: a board key, a dash and a number, such as ASH-42. */
 const ISSUE_KEY = /^([A-Za-z][A-Za-z0-9]*)-([1-9][0-9]*)$/;
 
-/** Finds an issue by its key (case-insensitive) or by its id. */
+/** Finds an issue by its key (case-insensitive), an old key it had before a board move, or its id. */
 export function getIssue(db: Database, ref: string | number): Issue {
   const text = String(ref).trim();
   let found: Issue | undefined;
@@ -163,7 +164,16 @@ export function getIssue(db: Database, ref: string | number): Issue {
   if (key) {
     const board = findBoardRow(db, key[1] as string);
     if (board) {
-      found = selectIssue(db, and(eq(issues.boardId, board.id), eq(issues.number, Number(key[2]))));
+      const number = Number(key[2]);
+      found = selectIssue(db, and(eq(issues.boardId, board.id), eq(issues.number, number)));
+      const alias = found
+        ? undefined
+        : db
+            .select({ issueId: issueKeyAliases.issueId })
+            .from(issueKeyAliases)
+            .where(and(eq(issueKeyAliases.boardId, board.id), eq(issueKeyAliases.number, number)))
+            .get();
+      if (alias) found = selectIssue(db, eq(issues.id, alias.issueId));
     }
   } else if (/^[1-9][0-9]*$/.test(text)) {
     found = selectIssue(db, eq(issues.id, Number(text)));
@@ -178,7 +188,12 @@ export function getIssue(db: Database, ref: string | number): Issue {
 }
 
 /** The rank just past the top or bottom of a column, leaving out one issue. */
-function edgeRank(db: Database, columnId: number, edge: "top" | "bottom", except = 0): string {
+export function edgeRank(
+  db: Database,
+  columnId: number,
+  edge: "top" | "bottom",
+  except = 0,
+): string {
   const row = db
     .select({ rank: edge === "top" ? max(issues.rank) : min(issues.rank) })
     .from(issues)

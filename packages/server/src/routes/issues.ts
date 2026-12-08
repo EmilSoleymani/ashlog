@@ -7,6 +7,7 @@ import {
   EpicProgressSchema as CoreEpicProgressSchema,
   IssueSchema as CoreIssueSchema,
   MoveIssueSchema as CoreMoveIssueSchema,
+  MoveToBoardSchema as CoreMoveToBoardSchema,
   SetParentSchema as CoreSetParentSchema,
   UpdateIssueSchema as CoreUpdateIssueSchema,
   createIssue,
@@ -15,6 +16,7 @@ import {
   ListIssuesSchema,
   listIssues,
   moveIssue,
+  moveToBoard,
   removeBlocker,
   restoreIssue,
   setParent,
@@ -187,6 +189,15 @@ const MoveIssueSchema = CoreMoveIssueSchema.extend({
   }),
 }).openapi("MoveIssue");
 
+const MoveToBoardSchema = CoreMoveToBoardSchema.extend({
+  board: CoreMoveToBoardSchema.shape.board
+    .clone()
+    .openapi({ description: "The key of the board to move the issue to", example: "GAME" }),
+  if_version: CoreMoveToBoardSchema.shape.if_version.clone().openapi({
+    description: "Apply only if the issue is still at this version; otherwise 409 conflict",
+  }),
+}).openapi("MoveToBoard");
+
 const IssueConflictSchema = ErrorSchema.extend({
   current: IssueSchema.openapi({ description: "The issue as it is now" }),
 }).openapi("IssueConflict");
@@ -247,6 +258,23 @@ const moveIssueRoute = createRoute({
     400: error("Invalid position, or the anchor issue is not in the target column"),
     404: error("No such issue, anchor issue or column on the issue's board"),
     409: json(IssueConflictSchema, "if_version does not match (conflict); `current` is the issue"),
+  },
+});
+
+const moveToBoardRoute = createRoute({
+  method: "put",
+  path: "/issues/{ref}/board",
+  summary:
+    "Move an issue and its descendants to another board; each gets a new key, old keys stay as aliases",
+  request: { params: IssueRefParam, body: body(MoveToBoardSchema) },
+  responses: {
+    200: json(IssueSchema, "The moved issue with its new key; on its own board, unchanged"),
+    400: error("Invalid body (validation_failed)"),
+    404: error("No such issue or board"),
+    409: json(
+      z.union([IssueConflictSchema, ErrorSchema]),
+      "hierarchy_invalid (it has a parent: move the parent instead), column_category_required (the board has no column in a moved issue's status category), or an if_version conflict (`current` is the issue)",
+    ),
   },
 });
 
@@ -378,6 +406,9 @@ export function issueRoutes(db: Database) {
     )
     .openapi(moveIssueRoute, (c) =>
       c.json(moveIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
+    )
+    .openapi(moveToBoardRoute, (c) =>
+      c.json(moveToBoard(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
     )
     .openapi(updateIssueRoute, (c) =>
       c.json(updateIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
