@@ -536,6 +536,16 @@
             "type": "string",
             "maxLength": 65536
           },
+          "readiness": {
+            "type": "string",
+            "enum": [
+              "needs_triage",
+              "needs_info",
+              "ready_for_agent",
+              "ready_for_human"
+            ],
+            "description": "Whether and by whom the issue can be picked up; a closed issue's cannot change"
+          },
           "if_version": {
             "type": "integer",
             "minimum": 1,
@@ -1314,7 +1324,7 @@
         }
       },
       "patch": {
-        "summary": "Change an issue's type, title or description",
+        "summary": "Change an issue's type, title, description or readiness",
         "parameters": [
           {
             "schema": {
@@ -1370,11 +1380,18 @@
             }
           },
           "409": {
-            "description": "if_version does not match (conflict); `current` is the issue",
+            "description": "if_version does not match (conflict; `current` is the issue), or a readiness change on a closed issue (issue_closed)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IssueConflict"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/IssueConflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
                 }
               }
             }

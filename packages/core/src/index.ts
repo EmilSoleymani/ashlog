@@ -52,6 +52,7 @@ export {
   ERROR_CODES,
   type ErrorBody,
   type ErrorCode,
+  issueClosed,
   notFound,
   validationFailed,
 } from "./errors.ts";
@@ -72,6 +73,7 @@ export {
   getIssue,
   type Issue,
   IssueSchema,
+  isClosed,
   type MoveIssueInput,
   MoveIssueSchema,
   moveIssue,

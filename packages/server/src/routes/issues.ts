@@ -37,6 +37,9 @@ const CreateIssueSchema = CoreCreateIssueSchema.extend({
 }).openapi("CreateIssue");
 
 const UpdateIssueSchema = CoreUpdateIssueSchema.extend({
+  readiness: CoreUpdateIssueSchema.shape.readiness.clone().openapi({
+    description: "Whether and by whom the issue can be picked up; a closed issue's cannot change",
+  }),
   if_version: CoreUpdateIssueSchema.shape.if_version.clone().openapi({
     description: "Apply only if the issue is still at this version; otherwise 409 conflict",
   }),
@@ -180,13 +183,16 @@ const getIssueRoute = createRoute({
 const updateIssueRoute = createRoute({
   method: "patch",
   path: "/issues/{ref}",
-  summary: "Change an issue's type, title or description",
+  summary: "Change an issue's type, title, description or readiness",
   request: { params: IssueRefParam, body: body(UpdateIssueSchema) },
   responses: {
     200: json(IssueSchema, "The updated issue"),
     400: error("Invalid title, description or ticket type (validation_failed)"),
     404: error("No issue has this key or id"),
-    409: json(IssueConflictSchema, "if_version does not match (conflict); `current` is the issue"),
+    409: json(
+      z.union([IssueConflictSchema, ErrorSchema]),
+      "if_version does not match (conflict; `current` is the issue), or a readiness change on a closed issue (issue_closed)",
+    ),
   },
 });
 
