@@ -8,6 +8,8 @@ export const ERROR_CODES = {
   board_key_immutable: { status: 400 },
   column_category_required: { status: 409 },
   column_not_empty: { status: 409 },
+  hierarchy_invalid: { status: 409 },
+  parent_cycle: { status: 409 },
   internal: { status: 500 },
 } as const satisfies Record<string, { status: number }>;
 
@@ -55,4 +57,8 @@ export function validationFailed(message: string, hint: string): AshlogError {
 
 export function conflict(message: string, hint: string, current?: unknown): AshlogError {
   return new AshlogError("conflict", message, hint, current);
+}
+
+export function hierarchyInvalid(message: string, hint: string): AshlogError {
+  return new AshlogError("hierarchy_invalid", message, hint);
 }

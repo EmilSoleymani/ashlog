@@ -282,6 +282,14 @@
             "type": "string",
             "description": "Orders the column's issues, highest first; compare as strings"
           },
+          "parentKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The issue this one sits under, on the same board",
+            "example": "ASH-7"
+          },
           "version": {
             "type": "integer",
             "description": "Goes up by one on every change; send it back as if_version"
@@ -306,6 +314,7 @@
           "status",
           "statusCategory",
           "rank",
+          "parentKey",
           "version",
           "createdAt",
           "updatedAt"
@@ -417,6 +426,132 @@
           "status",
           "readiness",
           "rank"
+        ]
+      },
+      "IssueDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Issue"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "children": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ConciseIssue"
+                },
+                "description": "The issues directly under this one, in key order"
+              },
+              "epicProgress": {
+                "$ref": "#/components/schemas/EpicProgress"
+              }
+            },
+            "required": [
+              "children",
+              "epicProgress"
+            ]
+          }
+        ]
+      },
+      "EpicProgress": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "description": "Direct children, canceled ones left out"
+          },
+          "done": {
+            "type": "integer"
+          },
+          "byCategory": {
+            "type": "object",
+            "properties": {
+              "backlog": {
+                "type": "integer"
+              },
+              "todo": {
+                "type": "integer"
+              },
+              "in_progress": {
+                "type": "integer"
+              },
+              "in_review": {
+                "type": "integer"
+              },
+              "done": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "in_review",
+              "done"
+            ],
+            "description": "Direct children per status category; never sub-issues"
+          }
+        },
+        "required": [
+          "total",
+          "done",
+          "byCategory"
+        ],
+        "description": "Epic progress for an epic; null for any other ticket type"
+      },
+      "SetParentConflict": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "current": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Issue"
+                  },
+                  {
+                    "description": "On a conflict: the issue now"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "SetParent": {
+        "type": "object",
+        "properties": {
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The new parent's key or id, or null to clear it",
+            "example": "ASH-7"
+          },
+          "if_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Apply only if the issue is still at this version; otherwise 409 conflict"
+          }
+        },
+        "required": [
+          "parent"
         ]
       },
       "IssueConflict": {
@@ -582,7 +717,10 @@
               "column.removed",
               "issue.created",
               "issue.updated",
-              "issue.moved"
+              "issue.moved",
+              "issue.parent_changed",
+              "issue.child_added",
+              "issue.child_removed"
             ],
             "example": "issue.updated"
           },
@@ -1276,7 +1414,7 @@
     },
     "/issues/{ref}": {
       "get": {
-        "summary": "Get an issue by its key or id",
+        "summary": "Get an issue by its key or id, with its children and, for an epic, epic progress",
         "parameters": [
           {
             "schema": {
@@ -1296,7 +1434,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Issue"
+                  "$ref": "#/components/schemas/IssueDetail"
                 }
               }
             }
@@ -1375,6 +1513,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IssueConflict"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/parent": {
+      "put": {
+        "summary": "Set or clear an issue's parent (same board, three levels at most)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetParent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The issue with its new parent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such issue or parent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "hierarchy_invalid (an epic, another board, or below a sub-issue), parent_cycle (the path is in the message), or an if_version conflict (`current` is the issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetParentConflict"
                 }
               }
             }

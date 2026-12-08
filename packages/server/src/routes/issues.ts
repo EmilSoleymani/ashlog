@@ -1,15 +1,18 @@
 import {
   type ConciseIssueSchema as CoreConciseIssueSchema,
   CreateIssueSchema as CoreCreateIssueSchema,
+  EpicProgressSchema as CoreEpicProgressSchema,
   IssueSchema as CoreIssueSchema,
   MoveIssueSchema as CoreMoveIssueSchema,
+  SetParentSchema as CoreSetParentSchema,
   UpdateIssueSchema as CoreUpdateIssueSchema,
   createIssue,
   type Database,
-  getIssue,
+  getIssueDetail,
   ListIssuesSchema,
   listIssues,
   moveIssue,
+  setParent,
   updateIssue,
 } from "@ashlog/core";
 import { createRoute, z } from "@hono/zod-openapi";
@@ -27,6 +30,9 @@ const IssueSchema = CoreIssueSchema.extend({
   rank: CoreIssueSchema.shape.rank
     .clone()
     .openapi({ description: "Orders the column's issues, highest first; compare as strings" }),
+  parentKey: CoreIssueSchema.shape.parentKey
+    .clone()
+    .openapi({ description: "The issue this one sits under, on the same board", example: "ASH-7" }),
   version: CoreIssueSchema.shape.version
     .clone()
     .openapi({ description: "Goes up by one on every change; send it back as if_version" }),
@@ -50,6 +56,34 @@ const ConciseIssueSchema = IssueSchema.pick({
   readiness: true,
   rank: true,
 } satisfies Record<keyof typeof CoreConciseIssueSchema.shape, true>).openapi("ConciseIssue");
+
+const EpicProgressSchema = CoreEpicProgressSchema.extend({
+  total: CoreEpicProgressSchema.shape.total
+    .clone()
+    .openapi({ description: "Direct children, canceled ones left out" }),
+  byCategory: CoreEpicProgressSchema.shape.byCategory
+    .clone()
+    .openapi({ description: "Direct children per status category; never sub-issues" }),
+}).openapi("EpicProgress");
+
+const IssueDetailSchema = IssueSchema.extend({
+  children: z
+    .array(ConciseIssueSchema)
+    .openapi({ description: "The issues directly under this one, in key order" }),
+  epicProgress: EpicProgressSchema.nullable().openapi({
+    description: "Epic progress for an epic; null for any other ticket type",
+  }),
+}).openapi("IssueDetail");
+
+const SetParentSchema = CoreSetParentSchema.extend({
+  parent: CoreSetParentSchema.shape.parent.clone().openapi({
+    description: "The new parent's key or id, or null to clear it",
+    example: "ASH-7",
+  }),
+  if_version: CoreSetParentSchema.shape.if_version.clone().openapi({
+    description: "Apply only if the issue is still at this version; otherwise 409 conflict",
+  }),
+}).openapi("SetParent");
 
 const IssuePageSchema = z
   .object({
@@ -169,10 +203,10 @@ const moveIssueRoute = createRoute({
 const getIssueRoute = createRoute({
   method: "get",
   path: "/issues/{ref}",
-  summary: "Get an issue by its key or id",
+  summary: "Get an issue by its key or id, with its children and, for an epic, epic progress",
   request: { params: IssueRefParam },
   responses: {
-    200: json(IssueSchema, "The issue"),
+    200: json(IssueDetailSchema, "The issue"),
     404: error("No issue has this key or id"),
   },
 });
@@ -190,6 +224,24 @@ const updateIssueRoute = createRoute({
   },
 });
 
+const setParentRoute = createRoute({
+  method: "put",
+  path: "/issues/{ref}/parent",
+  summary: "Set or clear an issue's parent (same board, three levels at most)",
+  request: { params: IssueRefParam, body: body(SetParentSchema) },
+  responses: {
+    200: json(IssueSchema, "The issue with its new parent"),
+    400: error("Invalid body (validation_failed)"),
+    404: error("No such issue or parent"),
+    409: json(
+      ErrorSchema.extend({
+        current: IssueSchema.optional().openapi({ description: "On a conflict: the issue now" }),
+      }).openapi("SetParentConflict"),
+      "hierarchy_invalid (an epic, another board, or below a sub-issue), parent_cycle (the path is in the message), or an if_version conflict (`current` is the issue)",
+    ),
+  },
+});
+
 export function issueRoutes(db: Database) {
   return newRouter()
     .openapi(createIssueRoute, (c) =>
@@ -198,7 +250,10 @@ export function issueRoutes(db: Database) {
     .openapi(listIssuesRoute, (c) =>
       c.json(listIssues(db, c.req.valid("param").key, c.req.valid("query")), 200),
     )
-    .openapi(getIssueRoute, (c) => c.json(getIssue(db, c.req.valid("param").ref), 200))
+    .openapi(getIssueRoute, (c) => c.json(getIssueDetail(db, c.req.valid("param").ref), 200))
+    .openapi(setParentRoute, (c) =>
+      c.json(setParent(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
+    )
     .openapi(moveIssueRoute, (c) =>
       c.json(moveIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
     )

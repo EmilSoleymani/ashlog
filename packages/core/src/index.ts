@@ -52,10 +52,21 @@ export {
   ERROR_CODES,
   type ErrorBody,
   type ErrorCode,
+  hierarchyInvalid,
   notFound,
   validationFailed,
 } from "./errors.ts";
 export { getHealth, type Health } from "./health.ts";
+export {
+  type EpicProgress,
+  EpicProgressSchema,
+  getIssueDetail,
+  type IssueDetail,
+  IssueDetailSchema,
+  type SetParentInput,
+  SetParentSchema,
+  setParent,
+} from "./hierarchy.ts";
 export {
   type ConciseIssue,
   ConciseIssueSchema,
