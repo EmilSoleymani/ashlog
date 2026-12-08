@@ -165,4 +165,10 @@ export {
   LinkedIssueSchema,
   removeBlocker,
 } from "./links.ts";
+export {
+  ftsQuery,
+  type SearchIssuesInput,
+  SearchIssuesSchema,
+  searchIssues,
+} from "./search.ts";
 export { VERSION } from "./version.ts";

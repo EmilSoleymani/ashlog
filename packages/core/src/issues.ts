@@ -178,7 +178,7 @@ function selectIssue(db: Database, where: SQL | undefined): Issue | undefined {
 }
 
 /** An issue key: a board key, a dash and a number, such as ASH-42. */
-const ISSUE_KEY = /^([A-Za-z][A-Za-z0-9]*)-([1-9][0-9]*)$/;
+export const ISSUE_KEY = /^([A-Za-z][A-Za-z0-9]*)-([1-9][0-9]*)$/;
 
 /** Finds an issue by its key (case-insensitive), an old key it had before a board move, or its id. */
 export function getIssue(db: Database, ref: string | number): Issue {

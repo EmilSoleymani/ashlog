@@ -129,7 +129,7 @@ const SetParentSchema = CoreSetParentSchema.extend({
   }),
 }).openapi("SetParent");
 
-const IssuePageSchema = z
+export const IssuePageSchema = z
   .object({
     issues: z.array(z.union([ConciseIssueSchema, IssueSchema])).openapi({
       description: "Column by column left to right, highest rank first; concise unless detail=full",
@@ -145,7 +145,7 @@ const query = (name: string, description: string) => ({
   param: { name, in: "query" as const },
   description,
 });
-const ListIssuesQuery = z.object({
+export const ListIssuesQuery = z.object({
   status: ListIssuesSchema.shape.status
     .clone()
     .openapi(query("status", "Only this column (an id)")),

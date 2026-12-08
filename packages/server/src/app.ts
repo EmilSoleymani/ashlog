@@ -7,6 +7,7 @@ import { epicNoteRoutes } from "./routes/epic-notes.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { issueRoutes } from "./routes/issues.ts";
 import { labelRoutes } from "./routes/labels.ts";
+import { searchRoutes } from "./routes/search.ts";
 
 export interface AppOptions {
   db: Database;
@@ -28,6 +29,7 @@ export function createApp({ db }: AppOptions) {
   app.route("/", boardRoutes(db));
   app.route("/", issueRoutes(db));
   app.route("/", labelRoutes(db));
+  app.route("/", searchRoutes(db));
   app.route("/", commentRoutes(db));
   app.route("/", epicNoteRoutes(db));
   app.route("/", activityRoutes(db));
