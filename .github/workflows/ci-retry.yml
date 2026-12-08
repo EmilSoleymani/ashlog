@@ -1,0 +1,41 @@
+name: CI retry
+
+# GitHub's hosted macOS runners sometimes have no capacity. The job then waits
+# about 15 minutes, never starts ("The job was not acquired by Runner of type
+# hosted even after multiple attempts") and ends cancelled, which turns main red
+# with nothing broken. When a main CI run ends with only such never-started
+# jobs and no real failure, re-run them, up to three attempts in all.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Re-run jobs that never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          jobs=$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100")
+          unstarted=$(echo "$jobs" | jq '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length')
+          broken=$(echo "$jobs" | jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or (.conclusion == "cancelled" and (.steps | length) > 0))] | length')
+          echo "Never started: $unstarted. Failed, timed out or cancelled mid-run: $broken."
+          if [ "$unstarted" -gt 0 ] && [ "$broken" -eq 0 ]; then
+            gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
+            echo "Re-ran the jobs that never started (attempt $ATTEMPT of 3)."
+          else
+            echo "Nothing to re-run."
+          fi

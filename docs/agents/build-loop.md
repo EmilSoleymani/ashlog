@@ -20,11 +20,12 @@ Read `CONTEXT.md` and the ADRs that touch your ticket before writing code. Use t
    ```
    Read its comments (`gh api 'repos/EmilSoleymani/ashlog/issues/<log>/comments?per_page=100&page=N'`; page until a page comes back short). Comments are oldest first.
 2. **Paused?** If the newest comment starting `Paused, needs you` has no later comment from the owner whose body is `resume`, exit without doing anything.
-3. **Main red?** Look at the latest CI run on main:
+3. **Main red?** Look at the jobs of the latest CI run on main:
    ```sh
-   gh api 'repos/EmilSoleymani/ashlog/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1' --jq '.workflow_runs[0] | {status, conclusion, html_url}'
+   run=$(gh api 'repos/EmilSoleymani/ashlog/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1' --jq '.workflow_runs[0].id')
+   gh api "repos/EmilSoleymani/ashlog/actions/runs/$run/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or (.conclusion == "cancelled" and (.steps | length) > 0)) | .name]'
    ```
-   If it `completed` with any conclusion other than `success`, exit. Log `Skipped: main is red` only if your log's newest comment is not already that line.
+   If that list is not empty, main is red: exit. Log `Skipped: main is red` only if your log's newest comment is not already that line. A job `cancelled` with no steps never got a runner (GitHub's macOS pool runs out of capacity at times); that is not red, and the `CI retry` workflow re-runs it.
 4. **Two failures in a row?** If your log's last two outcome comments both start `Gave up` or `Failed`, comment `Paused, needs you: the last two runs ended without a PR. Comment "resume" to restart.` and exit. Questions, PRs and rework do not count as failures.
 
 ## 2. Pick one piece of work
