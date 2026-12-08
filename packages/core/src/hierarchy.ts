@@ -8,6 +8,7 @@ import { boards, columns, issues, STATUS_CATEGORIES } from "./db/schema.ts";
 import { AshlogError, conflict, hierarchyInvalid } from "./errors.ts";
 import { type ConciseIssue, ConciseIssueSchema } from "./issue-list.ts";
 import { getIssue, type Issue, IssueSchema, issueFields, parse, withKeys } from "./issues.ts";
+import { LinkedIssueSchema, linkedIssues } from "./links.ts";
 
 export const SetParentSchema = z.object({
   /** The new parent's key or id, or null to clear the parent. */
@@ -37,6 +38,10 @@ export const IssueDetailSchema = IssueSchema.extend({
   children: z.array(ConciseIssueSchema),
   /** Only for an epic: its direct children counted by status category. */
   epicProgress: EpicProgressSchema.nullable(),
+  /** The issues it is blocked by, open or closed, in key order. */
+  blockedBy: z.array(LinkedIssueSchema),
+  /** The issues blocked by it, in key order. */
+  blocks: z.array(LinkedIssueSchema),
 });
 export type IssueDetail = z.infer<typeof IssueDetailSchema>;
 
@@ -69,6 +74,7 @@ export function getIssueDetail(db: Database, ref: string | number): IssueDetail 
     ...issue,
     children: children.map((c): ConciseIssue => ConciseIssueSchema.parse(c)),
     epicProgress,
+    ...linkedIssues(db, issue),
   };
 }
 

@@ -1,4 +1,6 @@
 import {
+  addBlocker,
+  AddBlockerSchema as CoreAddBlockerSchema,
   type ConciseIssueSchema as CoreConciseIssueSchema,
   CreateIssueSchema as CoreCreateIssueSchema,
   EpicProgressSchema as CoreEpicProgressSchema,
@@ -12,6 +14,7 @@ import {
   ListIssuesSchema,
   listIssues,
   moveIssue,
+  removeBlocker,
   setParent,
   updateIssue,
 } from "@ashlog/core";
@@ -33,6 +36,9 @@ export const IssueSchema = CoreIssueSchema.extend({
   parentKey: CoreIssueSchema.shape.parentKey
     .clone()
     .openapi({ description: "The issue this one sits under, on the same board", example: "ASH-7" }),
+  blocked: CoreIssueSchema.shape.blocked.clone().openapi({
+    description: "Computed on every read: some issue it is blocked by is still open",
+  }),
   version: CoreIssueSchema.shape.version
     .clone()
     .openapi({ description: "Goes up by one on every change; send it back as if_version" }),
@@ -69,6 +75,17 @@ const EpicProgressSchema = CoreEpicProgressSchema.extend({
     .openapi({ description: "Direct children per status category; never sub-issues" }),
 }).openapi("EpicProgress");
 
+const LinkedIssueSchema = ConciseIssueSchema.extend({
+  open: z.boolean().openapi({ description: "False once it is closed (Done or Canceled)" }),
+}).openapi("LinkedIssue");
+
+const AddBlockerSchema = CoreAddBlockerSchema.extend({
+  blocker: CoreAddBlockerSchema.shape.blocker.clone().openapi({
+    description: "The blocking issue's key or id, on any board",
+    example: "GAME-3",
+  }),
+}).openapi("AddBlocker");
+
 const IssueDetailSchema = IssueSchema.extend({
   children: z
     .array(ConciseIssueSchema)
@@ -76,6 +93,12 @@ const IssueDetailSchema = IssueSchema.extend({
   epicProgress: EpicProgressSchema.nullable().openapi({
     description: "Epic progress for an epic; null for any other ticket type",
   }),
+  blockedBy: z
+    .array(LinkedIssueSchema)
+    .openapi({ description: "The issues it is blocked by, open or closed, in key order" }),
+  blocks: z
+    .array(LinkedIssueSchema)
+    .openapi({ description: "The issues blocked by it, in key order" }),
 }).openapi("IssueDetail");
 
 const SetParentSchema = CoreSetParentSchema.extend({
@@ -118,6 +141,9 @@ const ListIssuesQuery = z.object({
   label: ListIssuesSchema.shape.label
     .clone()
     .openapi(query("label", "Only issues with this label; repeat it for several")),
+  blocked: ListIssuesSchema.shape.blocked
+    .clone()
+    .openapi(query("blocked", "true: only Blocked issues; false: only issues that are not")),
   labelMatch: ListIssuesSchema.shape.labelMatch
     .clone()
     .openapi(
@@ -256,6 +282,40 @@ const setParentRoute = createRoute({
   },
 });
 
+const BlockerParams = IssueRefParam.extend({
+  blocker: z.string().openapi({
+    param: { name: "blocker", in: "path" },
+    description: "The blocking issue's key or id",
+    example: "GAME-3",
+  }),
+});
+
+const addBlockerRoute = createRoute({
+  method: "post",
+  path: "/issues/{ref}/blocked-by",
+  summary: "Record that an issue is blocked by another, on any board",
+  request: { params: IssueRefParam, body: body(AddBlockerSchema) },
+  responses: {
+    200: json(IssueSchema, "The issue, with Blocked recomputed; an existing link changes nothing"),
+    400: error("Invalid body (validation_failed)"),
+    404: error("No such issue or blocker"),
+    409: error(
+      "link_cycle (the path is in the message) or link_invalid (one sits under the other)",
+    ),
+  },
+});
+
+const removeBlockerRoute = createRoute({
+  method: "delete",
+  path: "/issues/{ref}/blocked-by/{blocker}",
+  summary: "Remove a blocked-by link",
+  request: { params: BlockerParams },
+  responses: {
+    200: json(IssueSchema, "The issue, with Blocked recomputed"),
+    404: error("No such issue, or it is not blocked by that issue"),
+  },
+});
+
 export function issueRoutes(db: Database) {
   return newRouter()
     .openapi(createIssueRoute, (c) =>
@@ -268,6 +328,13 @@ export function issueRoutes(db: Database) {
     .openapi(setParentRoute, (c) =>
       c.json(setParent(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
     )
+    .openapi(addBlockerRoute, (c) =>
+      c.json(addBlocker(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
+    )
+    .openapi(removeBlockerRoute, (c) => {
+      const { ref, blocker } = c.req.valid("param");
+      return c.json(removeBlocker(db, c.get("actor"), ref, blocker), 200);
+    })
     .openapi(moveIssueRoute, (c) =>
       c.json(moveIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
     )

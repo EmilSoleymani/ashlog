@@ -114,4 +114,12 @@ export {
   unlabelIssue,
   updateLabel,
 } from "./labels.ts";
+export {
+  type AddBlockerInput,
+  AddBlockerSchema,
+  addBlocker,
+  type LinkedIssue,
+  LinkedIssueSchema,
+  removeBlocker,
+} from "./links.ts";
 export { VERSION } from "./version.ts";

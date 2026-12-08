@@ -45,7 +45,7 @@ describe("issues over HTTP", () => {
     const send = await setup();
     const res = await send("POST", "/boards/ASH/issues", { type: "task", title: "T" });
     const created = (await res.json()) as { id: number };
-    const detail = { ...created, children: [], epicProgress: null };
+    const detail = { ...created, children: [], epicProgress: null, blockedBy: [], blocks: [] };
     expect(await (await send("GET", "/issues/ash-1")).json()).toEqual(detail);
     expect(await (await send("GET", `/issues/${created.id}`)).json()).toEqual(detail);
     const missing = await send("GET", "/issues/ASH-9");
@@ -181,5 +181,50 @@ describe("parents and epic progress over HTTP", () => {
     expect(await stale.json()).toMatchObject({ code: "conflict", current: { key: "ASH-3" } });
     const bad = await send("PUT", "/issues/ASH-3/parent", { parent: true });
     expect(bad.status).toBe(400);
+  });
+});
+
+describe("blocked-by links over HTTP", () => {
+  it("POST adds a link across boards; GET shows both sides; the list filters on blocked", async () => {
+    const send = await setup();
+    await send("POST", "/boards", { key: "GAME", name: "Game" });
+    await send("POST", "/boards/ASH/issues", { type: "story", title: "A" });
+    await send("POST", "/boards/ASH/issues", { type: "story", title: "B" });
+    await send("POST", "/boards/GAME/issues", { type: "task", title: "G" });
+    const add = await send("POST", "/issues/ASH-1/blocked-by", { blocker: "game-1" });
+    expect(add.status).toBe(200);
+    expect(await add.json()).toMatchObject({ key: "ASH-1", blocked: true, version: 1 });
+    expect(await (await send("GET", "/issues/ASH-1")).json()).toMatchObject({
+      blocked: true,
+      blockedBy: [{ key: "GAME-1", open: true }],
+      blocks: [],
+    });
+    expect(await (await send("GET", "/issues/GAME-1")).json()).toMatchObject({
+      blocked: false,
+      blocks: [{ key: "ASH-1", open: true }],
+    });
+    const keys = async (q: string) =>
+      (
+        (await (await send("GET", `/boards/ASH/issues?${q}`)).json()) as {
+          issues: { key: string }[];
+        }
+      ).issues.map((i) => i.key);
+    expect(await keys("blocked=true")).toEqual(["ASH-1"]);
+    expect(await keys("blocked=false")).toEqual(["ASH-2"]);
+  });
+
+  it("POST refuses a cycle with 409; DELETE removes a link, then 404s", async () => {
+    const send = await setup();
+    await send("POST", "/boards/ASH/issues", { type: "story", title: "A" });
+    await send("POST", "/boards/ASH/issues", { type: "story", title: "B" });
+    await send("POST", "/issues/ASH-1/blocked-by", { blocker: "ASH-2" });
+    const cycle = await send("POST", "/issues/ASH-2/blocked-by", { blocker: "ASH-1" });
+    expect(cycle.status).toBe(409);
+    expect(await cycle.json()).toMatchObject({ code: "link_cycle" });
+    const removed = await send("DELETE", "/issues/ASH-1/blocked-by/ash-2");
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toMatchObject({ blocked: false });
+    const again = await send("DELETE", "/issues/ASH-1/blocked-by/ASH-2");
+    expect(again.status).toBe(404);
   });
 });

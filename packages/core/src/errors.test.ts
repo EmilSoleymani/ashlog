@@ -30,6 +30,8 @@ describe("AshlogError", () => {
       "label_archived",
       "label_name_taken",
       "label_other_board",
+      "link_cycle",
+      "link_invalid",
       "not_found",
       "parent_cycle",
       "validation_failed",

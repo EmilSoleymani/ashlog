@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, lt, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, or, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
@@ -41,6 +41,10 @@ export const ListIssuesSchema = z.object({
     .transform((l) => (Array.isArray(l) ? l : [l]))
     .optional(),
   labelMatch: z.enum(["all", "any"]).default("all"),
+  /** true: only Blocked issues; false: only issues that are not. */
+  blocked: z
+    .union([z.boolean(), z.enum(["true", "false"]).transform((b) => b === "true")])
+    .optional(),
   detail: z.enum(["concise", "full"]).default("concise"),
   limit: z.coerce.number().int().min(1).max(PAGE_MAX).default(ISSUE_PAGE_SIZE),
   cursor: z.string().optional(),
@@ -87,13 +91,16 @@ export function listIssues(db: Database, boardKey: string, input: ListIssuesInpu
   const query = parse(
     ListIssuesSchema,
     input,
-    `Filters are status (a column id), statusCategory, type, readiness and label (labelMatch all or any); limit is 1-${PAGE_MAX}.`,
+    `Filters are status (a column id), statusCategory, type, readiness, blocked (true or false) and label (labelMatch all or any); limit is 1-${PAGE_MAX}.`,
   );
   const where: (SQL | undefined)[] = [eq(issues.boardId, board.id)];
   if (query.status !== undefined) where.push(eq(issues.columnId, query.status));
   if (query.statusCategory) where.push(eq(columns.category, query.statusCategory));
   if (query.type) where.push(eq(issues.type, query.type));
   if (query.readiness) where.push(eq(issues.readiness, query.readiness));
+  if (query.blocked !== undefined) {
+    where.push(sql`${issueFields.blocked} = ${query.blocked ? 1 : 0}`);
+  }
   const labelIds = (query.label ?? []).map((name) => {
     const label = findLabel(db, board.id, name.trim());
     if (!label) {

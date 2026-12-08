@@ -53,6 +53,8 @@ export const IssueSchema = z.object({
   parentKey: z.string().nullable(),
   /** The names of its labels, sorted. */
   labels: z.array(z.string()),
+  /** Computed on every read: some issue it is blocked by is still open. */
+  blocked: z.boolean(),
   version: z.number().int(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -107,12 +109,19 @@ export const issueFields = {
   parentNumber: sql<
     number | null
   >`(select p.number from ${issues} p where p.id = ${issues.parentId})`,
+  // Blocked (CONTEXT.md): some blocker sits outside the Done and Canceled categories.
+  blocked: sql<number>`exists (select 1 from issue_links l
+    join issues b on b.id = l.blocker_id join columns c on c.id = b.column_id
+    where l.issue_id = ${issues.id} and c.category not in ('done', 'canceled'))`,
   version: issues.version,
   createdAt: issues.createdAt,
   updatedAt: issues.updatedAt,
 };
 
-type IssueRow = Omit<Issue, "key" | "labels" | "parentKey"> & { parentNumber: number | null };
+type IssueRow = Omit<Issue, "key" | "labels" | "parentKey" | "blocked"> & {
+  parentNumber: number | null;
+  blocked: number | boolean;
+};
 
 /** Completes issue rows with their keys, parent keys and labels. */
 export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
@@ -120,9 +129,10 @@ export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
     db,
     rows.map((r) => r.id),
   );
-  return rows.map(({ parentNumber, ...row }) => ({
+  return rows.map(({ parentNumber, blocked, ...row }) => ({
     key: `${row.boardKey}-${row.number}`,
     ...row,
+    blocked: Boolean(blocked),
     parentKey: parentNumber === null ? null : `${row.boardKey}-${parentNumber}`,
     labels: names.get(row.id) ?? [],
   }));
