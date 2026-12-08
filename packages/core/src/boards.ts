@@ -6,7 +6,7 @@ import { type Actor, checkActor, DEFAULT_OWNER_ID } from "./actors.ts";
 import { type BoardRow, findBoardRow, getBoardRow } from "./board-rows.ts";
 import { addDefaultColumns, ColumnSchema, columnsByBoard } from "./columns.ts";
 import type { Database } from "./db/index.ts";
-import { boards } from "./db/schema.ts";
+import { boards, MODEL_TIERS } from "./db/schema.ts";
 import { AshlogError, validationFailed } from "./errors.ts";
 
 export { DEFAULT_OWNER_ID };
@@ -34,7 +34,7 @@ export const UpdateBoardSchema = createInsertSchema(boards, {
   key: z.string(),
   name: boardName,
 })
-  .pick({ key: true, name: true })
+  .pick({ key: true, name: true, defaultModelTier: true })
   .partial();
 export type UpdateBoardInput = z.infer<typeof UpdateBoardSchema>;
 
@@ -45,7 +45,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const where = issue?.path.length ? ` at ${issue.path.join(".")}` : "";
   throw validationFailed(
     `Invalid board${where}: ${issue?.message ?? "validation failed"}.`,
-    `Board names are 1-${NAME_MAX} characters.`,
+    `Board names are 1-${NAME_MAX} characters; default model tiers are ${MODEL_TIERS.join(", ")}.`,
   );
 }
 
@@ -116,7 +116,10 @@ export function getBoard(db: Database, key: string): Board {
   return withColumnsOne(db, getBoardRow(db, key));
 }
 
-/** Renames a board. Its key cannot change in v1, because issue keys carry it. */
+/**
+ * Renames a board or sets its default model tier. Its key cannot change in v1,
+ * because issue keys carry it.
+ */
 export function updateBoard(
   db: Database,
   actor: Actor,
@@ -134,15 +137,23 @@ export function updateBoard(
       "Board keys are fixed at creation because issue keys carry them. Change the name instead.",
     );
   }
-  if (changes.name === undefined || changes.name === board.name) return board;
+  const next = {
+    name: changes.name ?? board.name,
+    defaultModelTier: changes.defaultModelTier ?? board.defaultModelTier,
+  };
+  const changed = diff(board, { ...board, ...next }, ["name", "defaultModelTier"]);
+  if (Object.keys(changed).length === 0) return board;
   const updatedAt = now.toISOString();
-  const updated = { ...board, name: changes.name, updatedAt };
+  const updated = { ...board, ...next, updatedAt };
   db.transaction(() => {
-    db.update(boards).set({ name: updated.name, updatedAt }).where(eq(boards.id, board.id)).run();
+    db.update(boards)
+      .set({ ...next, updatedAt })
+      .where(eq(boards.id, board.id))
+      .run();
     recordActivity(db, actor, {
       boardId: board.id,
       action: "board.updated",
-      changes: diff(board, updated, ["name"]),
+      changes: changed,
       at: updatedAt,
     });
   });

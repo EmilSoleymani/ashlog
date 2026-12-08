@@ -68,6 +68,15 @@
             "type": "string",
             "description": "The board's owner"
           },
+          "defaultModelTier": {
+            "type": "string",
+            "enum": [
+              "frontier",
+              "standard",
+              "light"
+            ],
+            "description": "The model tier of issues whose whole parent chain sets none"
+          },
           "createdAt": {
             "type": "string"
           },
@@ -87,6 +96,7 @@
           "key",
           "name",
           "ownerId",
+          "defaultModelTier",
           "createdAt",
           "updatedAt",
           "columns"
@@ -167,6 +177,15 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "defaultModelTier": {
+            "type": "string",
+            "enum": [
+              "frontier",
+              "standard",
+              "light"
+            ],
+            "description": "The model tier of issues whose whole parent chain sets none"
           }
         }
       },
@@ -259,6 +278,24 @@
               "ready_for_human"
             ]
           },
+          "modelTier": {
+            "type": "string",
+            "enum": [
+              "frontier",
+              "standard",
+              "light"
+            ],
+            "description": "Effective model tier: the issue's own, else its nearest ancestor's, else the board default"
+          },
+          "modelTierSource": {
+            "type": "string",
+            "enum": [
+              "set",
+              "inherited",
+              "board_default"
+            ],
+            "description": "set: the issue's own tier; inherited: from its parent chain; board_default: the board's"
+          },
           "columnId": {
             "type": "integer",
             "description": "The column the issue sits in (its status)"
@@ -320,6 +357,8 @@
           "title",
           "description",
           "readiness",
+          "modelTier",
+          "modelTierSource",
           "columnId",
           "status",
           "statusCategory",
@@ -748,6 +787,19 @@
               "ready_for_human"
             ],
             "description": "Whether and by whom the issue can be picked up; a closed issue's cannot change"
+          },
+          "modelTier": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "frontier",
+              "standard",
+              "light",
+              null
+            ],
+            "description": "The issue's own model tier; null clears it so it inherits again"
           },
           "if_version": {
             "type": "integer",
@@ -1226,7 +1278,7 @@
         }
       },
       "patch": {
-        "summary": "Rename a board",
+        "summary": "Rename a board or set its default model tier",
         "parameters": [
           {
             "schema": {
@@ -1260,7 +1312,7 @@
             }
           },
           "400": {
-            "description": "Invalid name, or an attempt to change the key (board_key_immutable)",
+            "description": "Invalid name or model tier, or an attempt to change the key (board_key_immutable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1639,6 +1691,21 @@
             "required": false,
             "description": "Only this readiness",
             "name": "readiness",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "frontier",
+                "standard",
+                "light"
+              ],
+              "description": "Only issues whose effective model tier is this one"
+            },
+            "required": false,
+            "description": "Only issues whose effective model tier is this one",
+            "name": "modelTier",
             "in": "query"
           },
           {

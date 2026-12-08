@@ -32,6 +32,9 @@ const ColumnSchema = CoreColumnSchema.extend({
 const BoardSchema = CoreBoardSchema.extend({
   key: CoreBoardSchema.shape.key.clone().openapi({ example: "ASH" }),
   ownerId: CoreBoardSchema.shape.ownerId.clone().openapi({ description: "The board's owner" }),
+  defaultModelTier: CoreBoardSchema.shape.defaultModelTier.clone().openapi({
+    description: "The model tier of issues whose whole parent chain sets none",
+  }),
   columns: z.array(ColumnSchema).openapi({ description: "The board's columns, left to right" }),
 }).openapi("Board");
 
@@ -58,6 +61,9 @@ const CreateBoardSchema = CoreCreateBoardSchema.extend({
 const UpdateBoardSchema = CoreUpdateBoardSchema.extend({
   key: CoreUpdateBoardSchema.shape.key.clone().openapi({
     description: "Board keys cannot change; a different key fails with board_key_immutable",
+  }),
+  defaultModelTier: CoreUpdateBoardSchema.shape.defaultModelTier.clone().openapi({
+    description: "The model tier of issues whose whole parent chain sets none",
   }),
 }).openapi("UpdateBoard");
 
@@ -115,14 +121,14 @@ const getBoardRoute = createRoute({
 const updateBoardRoute = createRoute({
   method: "patch",
   path: "/boards/{key}",
-  summary: "Rename a board",
+  summary: "Rename a board or set its default model tier",
   request: {
     params: KeyParam,
     body: { required: true, content: { "application/json": { schema: UpdateBoardSchema } } },
   },
   responses: {
     200: json(BoardSchema, "The updated board"),
-    400: error("Invalid name, or an attempt to change the key (board_key_immutable)"),
+    400: error("Invalid name or model tier, or an attempt to change the key (board_key_immutable)"),
     404: error("No board has this key"),
   },
 });

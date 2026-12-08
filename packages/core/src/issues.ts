@@ -8,6 +8,7 @@ import {
   boards,
   columns,
   issues,
+  MODEL_TIERS,
   READINESS,
   STATUS_CATEGORIES,
   TICKET_TYPES,
@@ -23,8 +24,11 @@ import {
 import { labelNamesByIssue } from "./labels.ts";
 import { rankBetween } from "./rank.ts";
 
-export { READINESS, TICKET_TYPES };
+export { MODEL_TIERS, READINESS, TICKET_TYPES };
 export type TicketType = (typeof TICKET_TYPES)[number];
+export type ModelTier = (typeof MODEL_TIERS)[number];
+/** Where an issue's effective model tier comes from. */
+export const MODEL_TIER_SOURCES = ["set", "inherited", "board_default"] as const;
 export type Readiness = (typeof READINESS)[number];
 
 const TITLE_MAX = 255;
@@ -43,6 +47,10 @@ export const IssueSchema = z.object({
   title: z.string(),
   description: z.string(),
   readiness: z.enum(READINESS),
+  /** The effective model tier: its own, else its nearest ancestor's, else the board default. */
+  modelTier: z.enum(MODEL_TIERS),
+  /** set on the issue, inherited from an ancestor, or the board default. */
+  modelTierSource: z.enum(MODEL_TIER_SOURCES),
   columnId: z.number().int(),
   /** The name of the column the issue sits in. */
   status: z.string(),
@@ -74,6 +82,8 @@ export const UpdateIssueSchema = z.object({
   description: description.optional(),
   /** Whether and by whom the issue can be picked up; only an open issue's can change. */
   readiness: z.enum(READINESS).optional(),
+  /** The issue's own model tier; null clears it so it inherits again. */
+  modelTier: z.enum(MODEL_TIERS).nullable().optional(),
   if_version: z.number().int().min(1).optional(),
 });
 export type UpdateIssueInput = z.input<typeof UpdateIssueSchema>;
@@ -93,6 +103,18 @@ export function parse<T>(
   );
 }
 
+// Model tier (CONTEXT.md): the issue's own tier, else the nearest ancestor's
+// (the hierarchy is at most three levels, so two hops), else the board default.
+const parentTier = sql`(select p.model_tier from issues p where p.id = ${issues.parentId})`;
+const grandparentTier = sql`(select g.model_tier from issues p
+  join issues g on g.id = p.parent_id where p.id = ${issues.parentId})`;
+export const effectiveModelTier = sql<ModelTier>`coalesce(${issues.modelTier}, ${parentTier},
+  ${grandparentTier}, ${boards.defaultModelTier})`;
+const modelTierSource = sql<(typeof MODEL_TIER_SOURCES)[number]>`case
+  when ${issues.modelTier} is not null then 'set'
+  when coalesce(${parentTier}, ${grandparentTier}) is not null then 'inherited'
+  else 'board_default' end`;
+
 export const issueFields = {
   id: issues.id,
   boardKey: boards.key,
@@ -101,6 +123,8 @@ export const issueFields = {
   title: issues.title,
   description: issues.description,
   readiness: issues.readiness,
+  modelTier: effectiveModelTier,
+  modelTierSource,
   columnId: issues.columnId,
   status: columns.name,
   statusCategory: columns.category,
@@ -251,8 +275,8 @@ export const isClosed = (issue: Pick<Issue, "statusCategory">): boolean =>
   issue.statusCategory === "done" || issue.statusCategory === "canceled";
 
 /**
- * Changes an issue's type, title, description or readiness. Only an open
- * issue's readiness can change. With `if_version`, the update
+ * Changes an issue's type, title, description, readiness or own model tier
+ * (null clears it). Only an open issue's readiness can change. With `if_version`, the update
  * applies only if the issue is still at that version; otherwise it fails with a
  * conflict carrying the current issue.
  */
@@ -274,11 +298,18 @@ export function updateIssue(
         issue,
       );
     }
+    const own = db
+      .select({ modelTier: issues.modelTier })
+      .from(issues)
+      .where(eq(issues.id, issue.id))
+      .get();
+    const before = { ...issue, modelTier: own?.modelTier ?? null };
     const next = {
       type: changes.type ?? issue.type,
       title: changes.title ?? issue.title,
       description: changes.description ?? issue.description,
       readiness: changes.readiness ?? issue.readiness,
+      modelTier: changes.modelTier === undefined ? before.modelTier : changes.modelTier,
     };
     if (next.type !== issue.type) checkTypeChange(db, issue, next.type);
     if (next.readiness !== issue.readiness && isClosed(issue)) {
@@ -287,29 +318,23 @@ export function updateIssue(
         "Move it to an open column first if it needs more work.",
       );
     }
-    if (
-      next.type === issue.type &&
-      next.title === issue.title &&
-      next.description === issue.description &&
-      next.readiness === issue.readiness
-    ) {
-      return issue;
-    }
+    const fields = ["type", "title", "description", "readiness", "modelTier"] as const;
+    const changed = diff(before, { ...before, ...next }, fields);
+    if (Object.keys(changed).length === 0) return issue;
     const updatedAt = now.toISOString();
     const version = issue.version + 1;
     db.update(issues)
       .set({ ...next, version, updatedAt })
       .where(eq(issues.id, issue.id))
       .run();
-    const updated = { ...issue, ...next, version, updatedAt };
     recordActivity(db, actor, {
       boardId: getBoardRow(db, issue.boardKey).id,
       issueId: issue.id,
       action: "issue.updated",
-      changes: diff(issue, updated, ["type", "title", "description", "readiness"]),
+      changes: changed,
       at: updatedAt,
     });
-    return updated;
+    return getIssue(db, issue.id);
   });
 }
 
