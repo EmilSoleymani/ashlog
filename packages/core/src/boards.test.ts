@@ -32,6 +32,7 @@ describe("boards", () => {
       key: "ASH",
       name: "Ashlog",
       ownerId: DEFAULT_OWNER_ID,
+      archivedAt: null,
       createdAt: t0.toISOString(),
       updatedAt: t0.toISOString(),
       columns: expect.any(Array),

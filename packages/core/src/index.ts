@@ -10,6 +10,7 @@ export {
   listIssueActivity,
 } from "./activity.ts";
 export { type Actor, ActorSchema, DEFAULT_PERSON } from "./actors.ts";
+export { archiveBoard, archiveIssue, restoreBoard, restoreIssue } from "./archive.ts";
 export { type MoveToBoardInput, MoveToBoardSchema, moveToBoard } from "./board-move.ts";
 export {
   BOARD_KEY_PATTERN,

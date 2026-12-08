@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "de5b6886-346b-4e54-92ae-8401c48d775b",
-  "prevIds": ["a8171ee5-6194-4f41-ae17-a7fb72132412", "f14447d1-e37f-4ff5-9e86-c3d7aab269b8"],
+  "id": "98e23de7-bf27-4df6-b4c7-17605f4d80d3",
+  "prevIds": ["21397722-8819-4016-bf2f-69745a489de0", "f14447d1-e37f-4ff5-9e86-c3d7aab269b8"],
   "ddl": [
     {
       "name": "activity",
@@ -201,6 +201,16 @@
       "notNull": true,
       "autoincrement": false,
       "default": "1",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "boards",
+      "name": "archived_at",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
       "generated": null,
       "entityType": "columns"
     },
@@ -551,6 +561,16 @@
       "notNull": true,
       "autoincrement": false,
       "default": "1",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "issues",
+      "name": "archived_at",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
       "generated": null,
       "entityType": "columns"
     },

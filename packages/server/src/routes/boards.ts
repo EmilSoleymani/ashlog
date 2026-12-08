@@ -1,5 +1,6 @@
 import {
   addColumn,
+  archiveBoard,
   AddColumnSchema as CoreAddColumnSchema,
   BoardSchema as CoreBoardSchema,
   ColumnSchema as CoreColumnSchema,
@@ -12,6 +13,7 @@ import {
   listBoards,
   listColumns,
   removeColumn,
+  restoreBoard,
   updateBoard,
   updateColumn,
 } from "@ashlog/core";
@@ -32,6 +34,9 @@ const ColumnSchema = CoreColumnSchema.extend({
 const BoardSchema = CoreBoardSchema.extend({
   key: CoreBoardSchema.shape.key.clone().openapi({ example: "ASH" }),
   ownerId: CoreBoardSchema.shape.ownerId.clone().openapi({ description: "The board's owner" }),
+  archivedAt: CoreBoardSchema.shape.archivedAt.clone().openapi({
+    description: "When it was archived; null unless it is archived",
+  }),
   columns: z.array(ColumnSchema).openapi({ description: "The board's columns, left to right" }),
 }).openapi("Board");
 
@@ -96,8 +101,45 @@ const listBoardsRoute = createRoute({
   method: "get",
   path: "/boards",
   summary: "List boards",
+  request: {
+    query: z.object({
+      includeArchived: z
+        .enum(["true", "false"])
+        .optional()
+        .openapi({
+          param: { name: "includeArchived", in: "query" },
+          description: "true: archived boards are listed too",
+        }),
+    }),
+  },
   responses: {
-    200: json(z.object({ boards: z.array(BoardSchema) }), "Every board, oldest first"),
+    200: json(
+      z.object({ boards: z.array(BoardSchema) }),
+      "Every board that is not archived, oldest first",
+    ),
+    400: error("Invalid includeArchived (validation_failed)"),
+  },
+});
+
+const archiveBoardRoute = createRoute({
+  method: "post",
+  path: "/boards/{key}/archive",
+  summary: "Archive a board: it and its issues leave lists but are still found by key",
+  request: { params: KeyParam },
+  responses: {
+    200: json(BoardSchema, "The archived board; archiving it again changes nothing"),
+    404: error("No board has this key"),
+  },
+});
+
+const restoreBoardRoute = createRoute({
+  method: "post",
+  path: "/boards/{key}/restore",
+  summary: "Restore an archived board",
+  request: { params: KeyParam },
+  responses: {
+    200: json(BoardSchema, "The restored board; restoring it again changes nothing"),
+    404: error("No board has this key"),
   },
 });
 
@@ -187,7 +229,16 @@ export function boardRoutes(db: Database) {
     .openapi(createBoardRoute, (c) =>
       c.json(createBoard(db, c.get("actor"), c.req.valid("json")), 201),
     )
-    .openapi(listBoardsRoute, (c) => c.json({ boards: listBoards(db) }, 200))
+    .openapi(listBoardsRoute, (c) => {
+      const includeArchived = c.req.valid("query").includeArchived === "true";
+      return c.json({ boards: listBoards(db, { includeArchived }) }, 200);
+    })
+    .openapi(archiveBoardRoute, (c) =>
+      c.json(archiveBoard(db, c.get("actor"), c.req.valid("param").key), 200),
+    )
+    .openapi(restoreBoardRoute, (c) =>
+      c.json(restoreBoard(db, c.get("actor"), c.req.valid("param").key), 200),
+    )
     .openapi(getBoardRoute, (c) => c.json(getBoard(db, c.req.valid("param").key), 200))
     .openapi(updateBoardRoute, (c) =>
       c.json(updateBoard(db, c.get("actor"), c.req.valid("param").key, c.req.valid("json")), 200),

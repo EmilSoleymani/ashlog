@@ -1,5 +1,6 @@
 import {
   addBlocker,
+  archiveIssue,
   AddBlockerSchema as CoreAddBlockerSchema,
   type ConciseIssueSchema as CoreConciseIssueSchema,
   CreateIssueSchema as CoreCreateIssueSchema,
@@ -17,6 +18,7 @@ import {
   moveIssue,
   moveToBoard,
   removeBlocker,
+  restoreIssue,
   setParent,
   updateIssue,
 } from "@ashlog/core";
@@ -44,6 +46,9 @@ export const IssueSchema = CoreIssueSchema.extend({
   version: CoreIssueSchema.shape.version
     .clone()
     .openapi({ description: "Goes up by one on every change; send it back as if_version" }),
+  archivedAt: CoreIssueSchema.shape.archivedAt.clone().openapi({
+    description: "When it was archived; null unless it is archived",
+  }),
 }).openapi("Issue");
 
 const CreateIssueSchema = CoreCreateIssueSchema.extend({
@@ -150,6 +155,14 @@ const ListIssuesQuery = z.object({
     .clone()
     .openapi(
       query("labelMatch", "all (default): issues with every label given; any: with at least one"),
+    ),
+  includeArchived: ListIssuesSchema.shape.includeArchived
+    .clone()
+    .openapi(
+      query(
+        "includeArchived",
+        "true: archived issues are listed too, and an archived board's issues are listed at all",
+      ),
     ),
   detail: ListIssuesSchema.shape.detail
     .clone()
@@ -310,6 +323,28 @@ const setParentRoute = createRoute({
   },
 });
 
+const archiveIssueRoute = createRoute({
+  method: "post",
+  path: "/issues/{ref}/archive",
+  summary: "Archive an issue: it leaves lists but keeps its key, parent, children and links",
+  request: { params: IssueRefParam },
+  responses: {
+    200: json(IssueSchema, "The archived issue; archiving it again changes nothing"),
+    404: error("No issue has this key or id"),
+  },
+});
+
+const restoreIssueRoute = createRoute({
+  method: "post",
+  path: "/issues/{ref}/restore",
+  summary: "Restore an archived issue",
+  request: { params: IssueRefParam },
+  responses: {
+    200: json(IssueSchema, "The restored issue; restoring it again changes nothing"),
+    404: error("No issue has this key or id"),
+  },
+});
+
 const BlockerParams = IssueRefParam.extend({
   blocker: z.string().openapi({
     param: { name: "blocker", in: "path" },
@@ -363,6 +398,12 @@ export function issueRoutes(db: Database) {
       const { ref, blocker } = c.req.valid("param");
       return c.json(removeBlocker(db, c.get("actor"), ref, blocker), 200);
     })
+    .openapi(archiveIssueRoute, (c) =>
+      c.json(archiveIssue(db, c.get("actor"), c.req.valid("param").ref), 200),
+    )
+    .openapi(restoreIssueRoute, (c) =>
+      c.json(restoreIssue(db, c.get("actor"), c.req.valid("param").ref), 200),
+    )
     .openapi(moveIssueRoute, (c) =>
       c.json(moveIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
     )
