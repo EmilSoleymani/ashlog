@@ -13,11 +13,14 @@ describe("AshlogError", () => {
     });
   });
 
-  it("maps every starting code", () => {
+  it("maps every code", () => {
     expect(validationFailed("m", "h").status).toBe(400);
     expect(conflict("m", "h").status).toBe(409);
     expect(new AshlogError("internal", "m", "h").status).toBe(500);
     expect(Object.keys(ERROR_CODES).sort()).toEqual([
+      "board_key_immutable",
+      "board_key_invalid",
+      "board_key_taken",
       "conflict",
       "internal",
       "not_found",
