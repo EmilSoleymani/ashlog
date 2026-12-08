@@ -33,8 +33,10 @@ describe("AshlogError", () => {
       "label_other_board",
       "link_cycle",
       "link_invalid",
+      "not_an_epic",
       "not_found",
       "parent_cycle",
+      "update_too_long",
       "validation_failed",
     ]);
   });

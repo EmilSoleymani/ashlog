@@ -27,6 +27,8 @@ export const ActivitySchema = z.object({
   labelId: z.number().int().nullable(),
   /** The comment, when a comment was added or edited. */
   commentId: z.number().int().nullable(),
+  /** The epic note, when one was added or edited. */
+  noteId: z.number().int().nullable(),
   changes: z.record(z.string(), ChangeSchema),
   actor: ActorSchema,
   createdAt: z.string(),
@@ -61,6 +63,7 @@ interface ActivityEntry {
   columnId?: number;
   labelId?: number;
   commentId?: number;
+  noteId?: number;
   action: ActivityAction;
   changes: Changes;
   at: string;
@@ -75,6 +78,7 @@ export function recordActivity(db: Database, actor: Actor, entry: ActivityEntry)
       columnId: entry.columnId ?? null,
       labelId: entry.labelId ?? null,
       commentId: entry.commentId ?? null,
+      noteId: entry.noteId ?? null,
       action: entry.action,
       changes: JSON.stringify(entry.changes),
       actorKind: actor.kind,
@@ -111,6 +115,7 @@ function page(db: Database, where: SQL | undefined, cursor: string | undefined):
       columnId: activity.columnId,
       labelId: activity.labelId,
       commentId: activity.commentId,
+      noteId: activity.noteId,
       changes: activity.changes,
       actorKind: activity.actorKind,
       actorId: activity.actorId,
@@ -131,6 +136,7 @@ function page(db: Database, where: SQL | undefined, cursor: string | undefined):
     columnId: r.columnId,
     labelId: r.labelId,
     commentId: r.commentId,
+    noteId: r.noteId,
     changes: JSON.parse(r.changes) as Changes,
     actor: { kind: r.actorKind, id: r.actorId },
     createdAt: r.createdAt,
