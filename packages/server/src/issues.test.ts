@@ -66,3 +66,51 @@ describe("issues over HTTP", () => {
     });
   });
 });
+
+describe("listing and moving issues over HTTP", () => {
+  it("GET lists concise issues, filters, and pages with a cursor", async () => {
+    const send = await setup();
+    for (const title of ["a", "b", "c"]) {
+      await send("POST", "/boards/ASH/issues", { type: "task", title });
+    }
+    await send("PATCH", "/issues/ASH-3", { type: "bug" });
+    const res = await send("GET", "/boards/ash/issues?limit=2");
+    expect(res.status).toBe(200);
+    const page = (await res.json()) as { issues: { key: string }[]; nextCursor: string };
+    expect(page.issues).toEqual([
+      expect.objectContaining({ key: "ASH-1", status: "Todo", readiness: "needs_triage" }),
+      expect.objectContaining({ key: "ASH-2" }),
+    ]);
+    expect(page.issues[0]).not.toHaveProperty("description");
+    const next = await send("GET", `/boards/ASH/issues?limit=2&cursor=${page.nextCursor}`);
+    expect(await next.json()).toMatchObject({ issues: [{ key: "ASH-3" }], nextCursor: null });
+    const bugs = await send("GET", "/boards/ASH/issues?type=bug&statusCategory=todo&detail=full");
+    expect(await bugs.json()).toMatchObject({ issues: [{ key: "ASH-3", description: "" }] });
+    const bad = await send("GET", "/boards/ASH/issues?statusCategory=later");
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ code: "validation_failed" });
+  });
+
+  it("POST /move sets the column and rank, and refuses a bad anchor", async () => {
+    const send = await setup();
+    await send("POST", "/boards/ASH/issues", { type: "task", title: "a" });
+    await send("POST", "/boards/ASH/issues", { type: "task", title: "b" });
+    const top = await send("POST", "/issues/ASH-2/move", { position: { before: "ASH-1" } });
+    expect(top.status).toBe(200);
+    expect(await top.json()).toMatchObject({ key: "ASH-2", version: 2 });
+    const order = (await (await send("GET", "/boards/ASH/issues")).json()) as {
+      issues: { key: string }[];
+    };
+    expect(order.issues.map((i) => i.key)).toEqual(["ASH-2", "ASH-1"]);
+    const { columns } = (await (await send("GET", "/boards/ASH/columns")).json()) as {
+      columns: { id: number; name: string }[];
+    };
+    const done = columns.find((c) => c.name === "Done")?.id;
+    const moved = await send("POST", "/issues/ASH-1/move", { columnId: done });
+    expect(await moved.json()).toMatchObject({ status: "Done", statusCategory: "done" });
+    const bad = await send("POST", "/issues/ASH-2/move", { position: { after: "ASH-2" } });
+    expect(bad.status).toBe(400);
+    const stale = await send("POST", "/issues/ASH-2/move", { position: "bottom", if_version: 1 });
+    expect(stale.status).toBe(409);
+  });
+});

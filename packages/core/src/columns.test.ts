@@ -163,6 +163,7 @@ describe("columns", () => {
         type: "task",
         title: "Held",
         readiness: "needs_triage",
+        rank: "V",
         createdAt: t0.toISOString(),
         updatedAt: t0.toISOString(),
       })

@@ -57,12 +57,24 @@ export {
 } from "./errors.ts";
 export { getHealth, type Health } from "./health.ts";
 export {
+  type ConciseIssue,
+  ConciseIssueSchema,
+  ISSUE_PAGE_SIZE,
+  type IssuePage,
+  type ListIssuesInput,
+  ListIssuesSchema,
+  listIssues,
+} from "./issue-list.ts";
+export {
   type CreateIssueInput,
   CreateIssueSchema,
   createIssue,
   getIssue,
   type Issue,
   IssueSchema,
+  type MoveIssueInput,
+  MoveIssueSchema,
+  moveIssue,
   READINESS,
   type Readiness,
   TICKET_TYPES,

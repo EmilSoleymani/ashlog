@@ -1,10 +1,15 @@
 import {
+  type ConciseIssueSchema as CoreConciseIssueSchema,
   CreateIssueSchema as CoreCreateIssueSchema,
   IssueSchema as CoreIssueSchema,
+  MoveIssueSchema as CoreMoveIssueSchema,
   UpdateIssueSchema as CoreUpdateIssueSchema,
   createIssue,
   type Database,
   getIssue,
+  ListIssuesSchema,
+  listIssues,
+  moveIssue,
   updateIssue,
 } from "@ashlog/core";
 import { createRoute, z } from "@hono/zod-openapi";
@@ -18,6 +23,10 @@ const IssueSchema = CoreIssueSchema.extend({
   columnId: CoreIssueSchema.shape.columnId
     .clone()
     .openapi({ description: "The column the issue sits in (its status)" }),
+  status: CoreIssueSchema.shape.status.clone().openapi({ description: "The column's name" }),
+  rank: CoreIssueSchema.shape.rank
+    .clone()
+    .openapi({ description: "Orders the column's issues, highest first; compare as strings" }),
   version: CoreIssueSchema.shape.version
     .clone()
     .openapi({ description: "Goes up by one on every change; send it back as if_version" }),
@@ -32,6 +41,67 @@ const UpdateIssueSchema = CoreUpdateIssueSchema.extend({
     description: "Apply only if the issue is still at this version; otherwise 409 conflict",
   }),
 }).openapi("UpdateIssue");
+
+const ConciseIssueSchema = IssueSchema.pick({
+  key: true,
+  title: true,
+  type: true,
+  status: true,
+  readiness: true,
+  rank: true,
+} satisfies Record<keyof typeof CoreConciseIssueSchema.shape, true>).openapi("ConciseIssue");
+
+const IssuePageSchema = z
+  .object({
+    issues: z.array(z.union([ConciseIssueSchema, IssueSchema])).openapi({
+      description: "Column by column left to right, highest rank first; concise unless detail=full",
+    }),
+    nextCursor: z
+      .string()
+      .nullable()
+      .openapi({ description: "Pass as `cursor` for the next page; null on the last page" }),
+  })
+  .openapi("IssuePage");
+
+const query = (name: string, description: string) => ({
+  param: { name, in: "query" as const },
+  description,
+});
+const ListIssuesQuery = z.object({
+  status: ListIssuesSchema.shape.status
+    .clone()
+    .openapi(query("status", "Only this column (an id)")),
+  statusCategory: ListIssuesSchema.shape.statusCategory
+    .clone()
+    .openapi(query("statusCategory", "Only columns of this status category")),
+  type: ListIssuesSchema.shape.type.clone().openapi(query("type", "Only this ticket type")),
+  readiness: ListIssuesSchema.shape.readiness
+    .clone()
+    .openapi(query("readiness", "Only this readiness")),
+  detail: ListIssuesSchema.shape.detail
+    .clone()
+    .openapi(
+      query("detail", "concise: key, title, type, status, readiness, rank; full: everything"),
+    ),
+  limit: ListIssuesSchema.shape.limit.clone().openapi(query("limit", "Issues per page, 1-100")),
+  cursor: ListIssuesSchema.shape.cursor
+    .clone()
+    .openapi(query("cursor", "nextCursor of the last page")),
+});
+
+const MoveIssueSchema = CoreMoveIssueSchema.extend({
+  columnId: CoreMoveIssueSchema.shape.columnId
+    .clone()
+    .openapi({ description: "The column to move to; the issue's own column when left out" }),
+  position: CoreMoveIssueSchema.shape.position.clone().openapi({
+    description:
+      'Where in the column: "top", "bottom", { "before": key } (just above) or { "after": key } (just below). Default "top"',
+    example: { after: "ASH-7" },
+  }),
+  if_version: CoreMoveIssueSchema.shape.if_version.clone().openapi({
+    description: "Apply only if the issue is still at this version; otherwise 409 conflict",
+  }),
+}).openapi("MoveIssue");
 
 const IssueConflictSchema = ErrorSchema.extend({
   current: IssueSchema.openapi({ description: "The issue as it is now" }),
@@ -71,6 +141,31 @@ const createIssueRoute = createRoute({
   },
 });
 
+const listIssuesRoute = createRoute({
+  method: "get",
+  path: "/boards/{key}/issues",
+  summary: "List a board's issues, filtered, 25 a page",
+  request: { params: BoardKeyParam, query: ListIssuesQuery },
+  responses: {
+    200: json(IssuePageSchema, "A page of issues"),
+    400: error("Invalid filter, limit or cursor (validation_failed)"),
+    404: error("No board has this key"),
+  },
+});
+
+const moveIssueRoute = createRoute({
+  method: "post",
+  path: "/issues/{ref}/move",
+  summary: "Move an issue to a column and a place in it (its status and rank)",
+  request: { params: IssueRefParam, body: body(MoveIssueSchema) },
+  responses: {
+    200: json(IssueSchema, "The moved issue"),
+    400: error("Invalid position, or the anchor issue is not in the target column"),
+    404: error("No such issue, anchor issue or column on the issue's board"),
+    409: json(IssueConflictSchema, "if_version does not match (conflict); `current` is the issue"),
+  },
+});
+
 const getIssueRoute = createRoute({
   method: "get",
   path: "/issues/{ref}",
@@ -100,7 +195,13 @@ export function issueRoutes(db: Database) {
     .openapi(createIssueRoute, (c) =>
       c.json(createIssue(db, c.get("actor"), c.req.valid("param").key, c.req.valid("json")), 201),
     )
+    .openapi(listIssuesRoute, (c) =>
+      c.json(listIssues(db, c.req.valid("param").key, c.req.valid("query")), 200),
+    )
     .openapi(getIssueRoute, (c) => c.json(getIssue(db, c.req.valid("param").ref), 200))
+    .openapi(moveIssueRoute, (c) =>
+      c.json(moveIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
+    )
     .openapi(updateIssueRoute, (c) =>
       c.json(updateIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
     );

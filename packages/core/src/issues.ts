@@ -1,11 +1,19 @@
-import { and, asc, eq, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lt, max, min, ne, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { created, diff, recordActivity } from "./activity.ts";
 import { type Actor, checkActor } from "./actors.ts";
 import { findBoardRow, getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
-import { boards, columns, issues, READINESS, TICKET_TYPES } from "./db/schema.ts";
+import {
+  boards,
+  columns,
+  issues,
+  READINESS,
+  STATUS_CATEGORIES,
+  TICKET_TYPES,
+} from "./db/schema.ts";
 import { AshlogError, conflict, notFound, validationFailed } from "./errors.ts";
+import { rankBetween } from "./rank.ts";
 
 export { READINESS, TICKET_TYPES };
 export type TicketType = (typeof TICKET_TYPES)[number];
@@ -28,6 +36,11 @@ export const IssueSchema = z.object({
   description: z.string(),
   readiness: z.enum(READINESS),
   columnId: z.number().int(),
+  /** The name of the column the issue sits in. */
+  status: z.string(),
+  statusCategory: z.enum(STATUS_CATEGORIES),
+  /** Orders the issues in a column, highest first. */
+  rank: z.string(),
   version: z.number().int(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -49,18 +62,22 @@ export const UpdateIssueSchema = z.object({
 });
 export type UpdateIssueInput = z.input<typeof UpdateIssueSchema>;
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
+export function parse<T>(
+  schema: z.ZodType<T, unknown>,
+  input: unknown,
+  hint = `Titles are 1-${TITLE_MAX} characters; ticket types are ${TICKET_TYPES.join(", ")}.`,
+): T {
   const result = schema.safeParse(input);
   if (result.success) return result.data;
   const issue = result.error.issues[0];
   const where = issue?.path.length ? ` at ${issue.path.join(".")}` : "";
   throw validationFailed(
-    `Invalid issue${where}: ${issue?.message ?? "validation failed"}.`,
-    `Titles are 1-${TITLE_MAX} characters; ticket types are ${TICKET_TYPES.join(", ")}.`,
+    `Invalid request${where}: ${issue?.message ?? "validation failed"}.`,
+    hint,
   );
 }
 
-const issueFields = {
+export const issueFields = {
   id: issues.id,
   boardKey: boards.key,
   number: issues.number,
@@ -69,6 +86,9 @@ const issueFields = {
   description: issues.description,
   readiness: issues.readiness,
   columnId: issues.columnId,
+  status: columns.name,
+  statusCategory: columns.category,
+  rank: issues.rank,
   version: issues.version,
   createdAt: issues.createdAt,
   updatedAt: issues.updatedAt,
@@ -76,13 +96,14 @@ const issueFields = {
 
 type IssueRow = Omit<Issue, "key">;
 
-const withKey = (row: IssueRow): Issue => ({ key: `${row.boardKey}-${row.number}`, ...row });
+export const withKey = (row: IssueRow): Issue => ({ key: `${row.boardKey}-${row.number}`, ...row });
 
 function selectIssue(db: Database, where: SQL | undefined): Issue | undefined {
   const row = db
     .select(issueFields)
     .from(issues)
     .innerJoin(boards, eq(issues.boardId, boards.id))
+    .innerJoin(columns, eq(issues.columnId, columns.id))
     .where(where)
     .get();
   return row && withKey(row);
@@ -113,9 +134,20 @@ export function getIssue(db: Database, ref: string | number): Issue {
   return found;
 }
 
+/** The rank just past the top or bottom of a column, leaving out one issue. */
+function edgeRank(db: Database, columnId: number, edge: "top" | "bottom", except = 0): string {
+  const row = db
+    .select({ rank: edge === "top" ? max(issues.rank) : min(issues.rank) })
+    .from(issues)
+    .where(and(eq(issues.columnId, columnId), ne(issues.id, except)))
+    .get();
+  const rank = row?.rank ?? null;
+  return edge === "top" ? rankBetween(rank ?? "", null) : rankBetween("", rank);
+}
+
 /**
  * Creates an issue on a board. It takes the board's next number, starts at
- * readiness Needs triage, and sits in the board's first Todo column.
+ * readiness Needs triage, and sits at the bottom of the board's first Todo column.
  */
 export function createIssue(
   db: Database,
@@ -156,6 +188,7 @@ export function createIssue(
         title: fields.title,
         description: fields.description ?? "",
         readiness: "needs_triage",
+        rank: edgeRank(db, todo.id, "bottom"),
         createdAt: at,
         updatedAt: at,
       })
@@ -165,7 +198,7 @@ export function createIssue(
       boardId: board.id,
       issueId: issue.id,
       action: "issue.created",
-      changes: created(issue, ["type", "title", "description", "readiness", "columnId"]),
+      changes: created(issue, ["type", "title", "description", "readiness", "columnId", "rank"]),
       at,
     });
     return issue.id;
@@ -223,5 +256,118 @@ export function updateIssue(
       at: updatedAt,
     });
     return updated;
+  });
+}
+
+const IssueRef = z.union([z.string().min(1), z.number().int()]);
+
+export const MoveIssueSchema = z.object({
+  /** The column to move to; the issue's own column when left out. */
+  columnId: z.number().int().optional(),
+  /** Where in the column: top, bottom, or just above (before) or below (after) another issue. */
+  position: z
+    .union([
+      z.enum(["top", "bottom"]),
+      z.strictObject({ before: IssueRef }),
+      z.strictObject({ after: IssueRef }),
+    ])
+    .default("top"),
+  if_version: z.number().int().min(1).optional(),
+});
+export type MoveIssueInput = z.input<typeof MoveIssueSchema>;
+
+/** The rank of the nearest issue above (higher) or below (lower) `rank` in a column. */
+function neighbour(
+  db: Database,
+  columnId: number,
+  rank: string,
+  side: "above" | "below",
+  except: number,
+) {
+  return (
+    db
+      .select({ rank: issues.rank })
+      .from(issues)
+      .where(
+        and(
+          eq(issues.columnId, columnId),
+          ne(issues.id, except),
+          side === "above" ? gt(issues.rank, rank) : lt(issues.rank, rank),
+        ),
+      )
+      .orderBy(side === "above" ? asc(issues.rank) : desc(issues.rank))
+      .get()?.rank ?? null
+  );
+}
+
+/**
+ * Moves an issue to a column (its status) and a place in that column (its rank).
+ * Only the moved issue's rank changes; the rest of the column keeps theirs.
+ */
+export function moveIssue(
+  db: Database,
+  actor: Actor,
+  ref: string | number,
+  input: MoveIssueInput,
+  now = new Date(),
+): Issue {
+  checkActor(actor);
+  const hint =
+    'Send a columnId on the issue\'s board and a position: "top", "bottom", { "before": key } or { "after": key }.';
+  const { columnId, position, if_version: ifVersion } = parse(MoveIssueSchema, input, hint);
+  return db.transaction(() => {
+    const issue = getIssue(db, ref);
+    if (ifVersion !== undefined && ifVersion !== issue.version) {
+      throw conflict(
+        `Issue ${issue.key} is at version ${issue.version}, not ${ifVersion}.`,
+        "Someone changed it since you read it. Check `current`, then retry with its version.",
+        issue,
+      );
+    }
+    const board = getBoardRow(db, issue.boardKey);
+    const target = columnId ?? issue.columnId;
+    const column = db
+      .select({ id: columns.id })
+      .from(columns)
+      .where(and(eq(columns.id, target), eq(columns.boardId, board.id)))
+      .get();
+    if (!column) {
+      throw notFound(
+        `Board ${board.key} has no column ${target}.`,
+        `List its columns with GET /boards/${board.key}/columns.`,
+      );
+    }
+    let rank: string;
+    if (position === "top" || position === "bottom") {
+      rank = edgeRank(db, target, position, issue.id);
+    } else {
+      const anchorRef = "before" in position ? position.before : position.after;
+      const anchor = getIssue(db, anchorRef);
+      if (anchor.id === issue.id || anchor.columnId !== target) {
+        throw validationFailed(
+          `Cannot place ${issue.key} next to ${anchor.key}.`,
+          "Place an issue next to another issue already in the target column.",
+        );
+      }
+      rank =
+        "before" in position
+          ? rankBetween(anchor.rank, neighbour(db, target, anchor.rank, "above", issue.id))
+          : rankBetween(neighbour(db, target, anchor.rank, "below", issue.id) ?? "", anchor.rank);
+    }
+    const updatedAt = now.toISOString();
+    const version = issue.version + 1;
+    db.update(issues)
+      .set({ columnId: target, rank, version, updatedAt })
+      .where(eq(issues.id, issue.id))
+      .run();
+    const moved = getIssue(db, issue.id);
+    recordActivity(db, actor, {
+      boardId: board.id,
+      issueId: issue.id,
+      action: "issue.moved",
+      changes: diff(issue, moved, ["columnId", "status", "rank"]),
+      at: updatedAt,
+    });
+    return moved;
   });
 }
