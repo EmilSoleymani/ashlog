@@ -113,4 +113,33 @@ describe("listing and moving issues over HTTP", () => {
     const stale = await send("POST", "/issues/ASH-2/move", { position: "bottom", if_version: 1 });
     expect(stale.status).toBe(409);
   });
+
+  it("PATCH sets readiness, the list filters by it, and a closed issue gets 409 issue_closed", async () => {
+    const send = await setup();
+    await send("POST", "/boards/ASH/issues", { type: "task", title: "a" });
+    await send("POST", "/boards/ASH/issues", { type: "task", title: "b" });
+    const ready = await send("PATCH", "/issues/ASH-2", { readiness: "ready_for_agent" });
+    expect(ready.status).toBe(200);
+    expect(await ready.json()).toMatchObject({ readiness: "ready_for_agent", version: 2 });
+    const list = await send("GET", "/boards/ASH/issues?readiness=ready_for_agent");
+    expect(await list.json()).toMatchObject({ issues: [{ key: "ASH-2" }], nextCursor: null });
+    const bad = await send("PATCH", "/issues/ASH-1", { readiness: "ready" });
+    expect(bad.status).toBe(400);
+    const { columns } = (await (await send("GET", "/boards/ASH/columns")).json()) as {
+      columns: { id: number; name: string }[];
+    };
+    await send("POST", "/issues/ASH-1/move", {
+      columnId: columns.find((c) => c.name === "Done")?.id,
+    });
+    const closed = await send("PATCH", "/issues/ASH-1", { readiness: "ready_for_human" });
+    expect(closed.status).toBe(409);
+    expect(await closed.json()).toMatchObject({ code: "issue_closed" });
+    const activity = (await (await send("GET", "/issues/ASH-2/activity")).json()) as {
+      activity: unknown[];
+    };
+    expect(activity.activity[0]).toMatchObject({
+      action: "issue.updated",
+      changes: { readiness: { from: "needs_triage", to: "ready_for_agent" } },
+    });
+  });
 });

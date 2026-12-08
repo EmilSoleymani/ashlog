@@ -11,6 +11,7 @@ export const ERROR_CODES = {
   label_name_taken: { status: 409 },
   label_archived: { status: 409 },
   label_other_board: { status: 400 },
+  issue_closed: { status: 409 },
   internal: { status: 500 },
 } as const satisfies Record<string, { status: number }>;
 
@@ -58,4 +59,8 @@ export function validationFailed(message: string, hint: string): AshlogError {
 
 export function conflict(message: string, hint: string, current?: unknown): AshlogError {
   return new AshlogError("conflict", message, hint, current);
+}
+
+export function issueClosed(message: string, hint: string): AshlogError {
+  return new AshlogError("issue_closed", message, hint);
 }

@@ -12,7 +12,7 @@ import {
   STATUS_CATEGORIES,
   TICKET_TYPES,
 } from "./db/schema.ts";
-import { AshlogError, conflict, notFound, validationFailed } from "./errors.ts";
+import { AshlogError, conflict, issueClosed, notFound, validationFailed } from "./errors.ts";
 import { labelNamesByIssue } from "./labels.ts";
 import { rankBetween } from "./rank.ts";
 
@@ -61,6 +61,8 @@ export const UpdateIssueSchema = z.object({
   type: type.optional(),
   title: title.optional(),
   description: description.optional(),
+  /** Whether and by whom the issue can be picked up; only an open issue's can change. */
+  readiness: z.enum(READINESS).optional(),
   if_version: z.number().int().min(1).optional(),
 });
 export type UpdateIssueInput = z.input<typeof UpdateIssueSchema>;
@@ -220,8 +222,13 @@ export function createIssue(
   return getIssue(db, id);
 }
 
+/** Closed (CONTEXT.md): the issue's column is in the Done or Canceled category. */
+export const isClosed = (issue: Pick<Issue, "statusCategory">): boolean =>
+  issue.statusCategory === "done" || issue.statusCategory === "canceled";
+
 /**
- * Changes an issue's type, title or description. With `if_version`, the update
+ * Changes an issue's type, title, description or readiness. Only an open
+ * issue's readiness can change. With `if_version`, the update
  * applies only if the issue is still at that version; otherwise it fails with a
  * conflict carrying the current issue.
  */
@@ -247,11 +254,19 @@ export function updateIssue(
       type: changes.type ?? issue.type,
       title: changes.title ?? issue.title,
       description: changes.description ?? issue.description,
+      readiness: changes.readiness ?? issue.readiness,
     };
+    if (next.readiness !== issue.readiness && isClosed(issue)) {
+      throw issueClosed(
+        `Issue ${issue.key} is closed (${issue.status}), so its readiness cannot change.`,
+        "Move it to an open column first if it needs more work.",
+      );
+    }
     if (
       next.type === issue.type &&
       next.title === issue.title &&
-      next.description === issue.description
+      next.description === issue.description &&
+      next.readiness === issue.readiness
     ) {
       return issue;
     }
@@ -266,7 +281,7 @@ export function updateIssue(
       boardId: getBoardRow(db, issue.boardKey).id,
       issueId: issue.id,
       action: "issue.updated",
-      changes: diff(issue, updated, ["type", "title", "description"]),
+      changes: diff(issue, updated, ["type", "title", "description", "readiness"]),
       at: updatedAt,
     });
     return updated;
