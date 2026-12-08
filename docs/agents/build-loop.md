@@ -97,9 +97,9 @@ For rework, push to the PR's existing branch, reply to each review comment sayin
 The owner tests on their own machine (macOS, Node 26 and pnpm already installed, the repo already cloned). Write numbered steps they can paste in order:
 
 1. Fetch and switch to the PR branch, then `pnpm install` and `pnpm check` (the same lint, typecheck and tests as CI).
-2. Start what the change touches on a throwaway database, for example `pnpm start --db /tmp/ashlog-test.db`. Use an absolute `--db` path (`pnpm start` runs from `packages/cli`) and no `--` before the flags (pnpm passes it through and the server then ignores them).
+2. Start what the change touches on a throwaway database: `pnpm start:test` serves on `/tmp/ashlog-test.db`. For another path use an absolute `--db` path (`pnpm start --db /abs/path.db`; `pnpm start` runs from `packages/cli`) and no `--` before the flags (pnpm passes it through and the server then ignores them).
 3. Exercise the change itself: `curl` commands for routes, `ashlog` commands for the CLI, or what to click and where for UI work. Give the expected output or status for each, including at least one error case where the change has one.
-4. Any setup a behaviour needs to show up (an existing database, a second start), and how to clean up.
+4. Any setup a behaviour needs to show up (an existing database, a second start), and how to clean up (`pnpm cleanup` deletes `/tmp/ashlog-test.db*`).
 
 Run the steps yourself before posting them and fix any that do not work. For a change with nothing to run (docs or config only), say so and list what to read instead.
 

@@ -1,9 +1,11 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { listColumns } from "../columns.ts";
 import { createTestDatabase, latestSchemaVersion, openDatabase, schemaVersion } from "./index.ts";
+import { applyMigrations, closeSqlite, openSqlite } from "./sqlite.ts";
 
 let dir: string;
 beforeEach(() => {
@@ -58,6 +60,34 @@ describe("openDatabase", () => {
     second.close();
     expect(backups()).toEqual([]);
     expect(existsSync(path)).toBe(true);
+  });
+});
+
+describe("the columns migration", () => {
+  it("gives boards made before columns existed the six default columns", () => {
+    const path = join(dir, "ashlog.db");
+    const migrations = fileURLToPath(new URL("../../migrations", import.meta.url));
+    const before = join(dir, "migrations");
+    for (const name of readdirSync(migrations).filter((n) => n < "20261208134142")) {
+      cpSync(join(migrations, name), join(before, name), { recursive: true });
+    }
+    const old = openSqlite(path);
+    applyMigrations(old, before);
+    old.$client.exec(
+      "INSERT INTO boards (key, name, owner_id, created_at, updated_at) VALUES ('ASH', 'Ashlog', 'default', 't', 't')",
+    );
+    closeSqlite(old);
+
+    const opened = openDatabase(path);
+    expect(listColumns(opened.db, "ASH").map((c) => [c.position, c.category])).toEqual([
+      [0, "backlog"],
+      [1, "todo"],
+      [2, "in_progress"],
+      [3, "in_review"],
+      [4, "done"],
+      [5, "canceled"],
+    ]);
+    opened.close();
   });
 });
 

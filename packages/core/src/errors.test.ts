@@ -21,6 +21,8 @@ describe("AshlogError", () => {
       "board_key_immutable",
       "board_key_invalid",
       "board_key_taken",
+      "column_category_required",
+      "column_not_empty",
       "conflict",
       "internal",
       "not_found",
