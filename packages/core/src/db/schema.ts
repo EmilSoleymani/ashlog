@@ -89,3 +89,41 @@ export const issues = sqliteTable(
   },
   (t) => [uniqueIndex("issues_board_number_unique").on(t.boardId, t.number)],
 );
+
+// The kinds of actor (CONTEXT.md: Actor). Agents join in phase 2 with tokens.
+export const ACTOR_KINDS = ["person"] as const;
+
+// What a change did, named `<subject>.<verb>`.
+export const ACTIVITY_ACTIONS = [
+  "board.created",
+  "board.updated",
+  "column.added",
+  "column.updated",
+  "column.removed",
+  "issue.created",
+  "issue.updated",
+] as const;
+
+// One change to a board or issue (CONTEXT.md: Activity). Append-only: the core
+// only ever inserts rows. `changes` is JSON: field name -> { from, to }.
+// `column_id` has no foreign key because removed columns keep their activity.
+export const activity = sqliteTable(
+  "activity",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    boardId: integer("board_id")
+      .notNull()
+      .references(() => boards.id),
+    issueId: integer("issue_id").references(() => issues.id),
+    columnId: integer("column_id"),
+    action: text("action", { enum: ACTIVITY_ACTIONS }).notNull(),
+    changes: text("changes").notNull(),
+    actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
+    actorId: text("actor_id").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [
+    index("activity_board_id").on(t.boardId, t.id),
+    index("activity_issue_id").on(t.issueId, t.id),
+  ],
+);

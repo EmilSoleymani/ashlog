@@ -1,5 +1,7 @@
 import { and, asc, eq, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
+import { created, diff, recordActivity } from "./activity.ts";
+import { type Actor, checkActor } from "./actors.ts";
 import { findBoardRow, getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
 import { boards, columns, issues, READINESS, TICKET_TYPES } from "./db/schema.ts";
@@ -117,10 +119,12 @@ export function getIssue(db: Database, ref: string | number): Issue {
  */
 export function createIssue(
   db: Database,
+  actor: Actor,
   boardKey: string,
   input: CreateIssueInput,
   now = new Date(),
 ): Issue {
+  checkActor(actor);
   const board = getBoardRow(db, boardKey);
   const fields = parse(CreateIssueSchema, input);
   const at = now.toISOString();
@@ -142,7 +146,7 @@ export function createIssue(
     if (!taken || !todo) {
       throw new AshlogError("internal", `Board ${board.key} has no Todo column.`, "Add one.");
     }
-    return db
+    const issue = db
       .insert(issues)
       .values({
         boardId: board.id,
@@ -155,8 +159,16 @@ export function createIssue(
         createdAt: at,
         updatedAt: at,
       })
-      .returning({ id: issues.id })
-      .get().id;
+      .returning()
+      .get();
+    recordActivity(db, actor, {
+      boardId: board.id,
+      issueId: issue.id,
+      action: "issue.created",
+      changes: created(issue, ["type", "title", "description", "readiness", "columnId"]),
+      at,
+    });
+    return issue.id;
   });
   return getIssue(db, id);
 }
@@ -168,10 +180,12 @@ export function createIssue(
  */
 export function updateIssue(
   db: Database,
+  actor: Actor,
   ref: string | number,
   input: UpdateIssueInput,
   now = new Date(),
 ): Issue {
+  checkActor(actor);
   const { if_version: ifVersion, ...changes } = parse(UpdateIssueSchema, input);
   return db.transaction(() => {
     const issue = getIssue(db, ref);
@@ -200,6 +214,14 @@ export function updateIssue(
       .set({ ...next, version, updatedAt })
       .where(eq(issues.id, issue.id))
       .run();
-    return { ...issue, ...next, version, updatedAt };
+    const updated = { ...issue, ...next, version, updatedAt };
+    recordActivity(db, actor, {
+      boardId: getBoardRow(db, issue.boardKey).id,
+      issueId: issue.id,
+      action: "issue.updated",
+      changes: diff(issue, updated, ["type", "title", "description"]),
+      at: updatedAt,
+    });
+    return updated;
   });
 }

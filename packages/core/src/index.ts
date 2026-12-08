@@ -1,4 +1,16 @@
 export {
+  ACTIVITY_ACTIONS,
+  ACTIVITY_PAGE_SIZE,
+  type Activity,
+  type ActivityAction,
+  type ActivityPage,
+  ActivityPageSchema,
+  ActivitySchema,
+  listBoardActivity,
+  listIssueActivity,
+} from "./activity.ts";
+export { type Actor, ActorSchema, DEFAULT_PERSON } from "./actors.ts";
+export {
   BOARD_KEY_PATTERN,
   type Board,
   BoardSchema,

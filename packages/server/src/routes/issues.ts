@@ -98,10 +98,10 @@ const updateIssueRoute = createRoute({
 export function issueRoutes(db: Database) {
   return newRouter()
     .openapi(createIssueRoute, (c) =>
-      c.json(createIssue(db, c.req.valid("param").key, c.req.valid("json")), 201),
+      c.json(createIssue(db, c.get("actor"), c.req.valid("param").key, c.req.valid("json")), 201),
     )
     .openapi(getIssueRoute, (c) => c.json(getIssue(db, c.req.valid("param").ref), 200))
     .openapi(updateIssueRoute, (c) =>
-      c.json(updateIssue(db, c.req.valid("param").ref, c.req.valid("json")), 200),
+      c.json(updateIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
     );
 }
