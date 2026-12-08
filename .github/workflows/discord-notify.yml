@@ -1,0 +1,50 @@
+name: Discord notify
+
+# ADR 0013: build task runs comment as the owner, so GitHub never notifies them.
+# This posts to Discord when an issue gets needs-info or needs-triage, and when
+# a build task pauses itself on its task log ("Paused, needs you").
+# Set the DISCORD_WEBHOOK_URL repository secret to turn it on; without it the
+# job skips quietly.
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: >-
+      (github.event_name == 'issues' &&
+        (github.event.label.name == 'needs-info' || github.event.label.name == 'needs-triage')) ||
+      (github.event_name == 'issue_comment' &&
+        contains(github.event.issue.labels.*.name, 'task-log') &&
+        startsWith(github.event.comment.body, 'Paused, needs you'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Post to Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          EVENT: ${{ github.event_name }}
+          LABEL: ${{ github.event.label.name }}
+          NUMBER: ${{ github.event.issue.number }}
+          TITLE: ${{ github.event.issue.title }}
+          URL: ${{ github.event.comment.html_url || github.event.issue.html_url }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "DISCORD_WEBHOOK_URL is not set; skipping."
+            exit 0
+          fi
+          if [ "$EVENT" = "issue_comment" ]; then
+            headline="A build task paused itself and needs you"
+          elif [ "$LABEL" = "needs-info" ]; then
+            headline="A build task has a question for you"
+          else
+            headline="An issue needs triage"
+          fi
+          payload=$(jq -n --arg h "$headline" --arg n "$NUMBER" --arg t "$TITLE" --arg u "$URL" \
+            '{username: "Ashlog build", allowed_mentions: {parse: []}, content: "**\($h)**\n#\($n) \($t)\n<\($u)>"}')
+          curl -fsS -H "Content-Type: application/json" -d "$payload" "$WEBHOOK"

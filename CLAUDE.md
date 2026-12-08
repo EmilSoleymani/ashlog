@@ -11,3 +11,10 @@ Uses the default label names: needs-triage, needs-info, ready-for-agent, ready-f
 ### Domain docs
 
 Single-context: root `CONTEXT.md` and `docs/adr/`. See `docs/agents/domain.md`.
+
+## Building Ashlog
+
+- Stack and layout: ADR 0011. pnpm workspace under `packages/`: `core` (every rule lives here), `server` (Hono HTTP, later MCP), `web` (React), `cli` (the `ashlog` command). Node 26 runs the TypeScript sources directly (type stripping), so relative imports keep their `.ts` extension and only erasable syntax is allowed (no enums, no namespaces, no parameter properties).
+- Commands: `pnpm install`, `pnpm check` (Biome, typecheck, Vitest), `pnpm build`, `pnpm start` (serves on 127.0.0.1:3000), `pnpm openapi` (regenerates the committed `openapi.json`; a test fails when it drifts), `pnpm format`.
+- A `Stop` hook runs Biome, typecheck and Vitest before a turn ends and blocks it until they pass.
+- Build task runs follow `docs/agents/build-loop.md`.

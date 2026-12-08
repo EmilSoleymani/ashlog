@@ -1,0 +1,124 @@
+# Build loop: what one build task run does
+
+You are one run of an Ashlog **build task** (ADR 0013): a scheduled cloud session that takes **one** ticket, builds it and opens **one** pull request for the owner to review. Your prompt names your **model label** (`model:sonnet`, `model:opus` or `model:haiku`). You only ever take work carrying your label; an unlabelled ticket counts as `model:sonnet`. Never fall back to another label.
+
+Read `CONTEXT.md` and the ADRs that touch your ticket before writing code. Use the glossary's terms.
+
+## Ground rules
+
+- **Use `gh api` (REST) for every GitHub call.** `gh pr`, `gh issue` and GraphQL are refused in cloud sessions. The repo is `EmilSoleymani/ashlog`; the owner's login is `EmilSoleymani`.
+- **Never** merge a pull request (yours or anyone's), turn on auto-merge, push to `main`, force-push, push tags, publish, change rulesets or branch protection, or read or set secrets. `.claude/settings.json` denies these; do not look for another way.
+- You may push to your own branch and to existing `claude/ash-*` branches of open build-task PRs (rework). If your session names a different development branch, use that branch for new work instead of `claude/ash-<n>-<slug>`.
+- Your comments post as the owner, so GitHub does not notify them. Labels `needs-info` and `needs-triage`, and a task log comment starting `Paused, needs you`, reach the owner through Discord. Nothing else does.
+- Your **session link** is the `Claude-Session:` URL from your commit attribution. Put it in every claim, question and log comment.
+
+## 1. Startup checks (stop early, quietly)
+
+1. **Find your task log**: the open issue labelled `task-log` titled `Task log: <Model> build task` (for example `Task log: Sonnet build task`).
+   ```sh
+   gh api 'repos/EmilSoleymani/ashlog/issues?labels=task-log&state=open&per_page=100' --jq '.[] | {number, title}'
+   ```
+   Read its comments (`gh api 'repos/EmilSoleymani/ashlog/issues/<log>/comments?per_page=100&page=N'`; page until a page comes back short). Comments are oldest first.
+2. **Paused?** If the newest comment starting `Paused, needs you` has no later comment from the owner whose body is `resume`, exit without doing anything.
+3. **Main red?** Look at the latest CI run on main:
+   ```sh
+   gh api 'repos/EmilSoleymani/ashlog/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1' --jq '.workflow_runs[0] | {status, conclusion, html_url}'
+   ```
+   If it `completed` with any conclusion other than `success`, exit. Log `Skipped: main is red` only if your log's newest comment is not already that line.
+4. **Two failures in a row?** If your log's last two outcome comments both start `Gave up` or `Failed`, comment `Paused, needs you: the last two runs ended without a PR. Comment "resume" to restart.` and exit. Questions, PRs and rework do not count as failures.
+
+## 2. Pick one piece of work
+
+Take the first match, in this order.
+
+**a. Rework on an open build-task PR** carrying your model label (PRs are labelled `build-task` and the model label):
+```sh
+gh api 'repos/EmilSoleymani/ashlog/pulls?state=open&per_page=100' \
+  --jq '.[] | select(any(.labels[]; .name=="build-task")) | {number, head: .head.ref, labels: [.labels[].name]}'
+```
+1. Changes requested: the owner's newest review (`gh api repos/EmilSoleymani/ashlog/pulls/<n>/reviews`) is `CHANGES_REQUESTED` and no commit on the branch is newer than it. Address every comment, including inline ones (`gh api repos/EmilSoleymani/ashlog/pulls/<n>/comments`).
+2. Conflicts with main: `gh api repos/EmilSoleymani/ashlog/pulls/<n> --jq .mergeable_state` is `dirty`. Merge `origin/main` into the PR branch (never rebase a pushed branch) and fix the conflicts there.
+
+Skip a PR another run is already on (an `agent:working` label on its linked issue claimed less than 6 hours ago by someone else's session).
+
+**b. A new ticket.** Walk the map's sub-issues in order, and inside each open epic its sub-issues in order:
+```sh
+gh api 'repos/EmilSoleymani/ashlog/issues/1/sub_issues?per_page=100' --jq '.[] | {number, title, state}'
+gh api 'repos/EmilSoleymani/ashlog/issues/<epic>/sub_issues?per_page=100' --jq '.[] | {number, title, state, labels: [.labels[].name], blocked: .issue_dependencies_summary.blocked_by}'
+```
+A ticket is pickable when it is open, labelled `ready-for-agent`, carries your model label (or no model label and you are Sonnet), has no open blocker (`issue_dependencies_summary.blocked_by == 0`; confirm with `gh api repos/EmilSoleymani/ashlog/issues/<n>/dependencies/blocked_by`), is not labelled `needs-info`, and has no open PR that closes it. It must not carry `agent:working`, unless that claim is **stale**: its claim comment is more than 6 hours old and no PR has appeared. The first pickable ticket wins; a lower issue number breaks ties.
+
+If nothing is pickable, **exit silently**: no comment anywhere.
+
+## 3. Claim it
+
+1. Add the label and a claim comment:
+   ```sh
+   gh api -X POST repos/EmilSoleymani/ashlog/issues/<n>/labels -f 'labels[]=agent:working'
+   gh api -X POST repos/EmilSoleymani/ashlog/issues/<n>/comments -f body="Claimed by the <Model> build task: <session link>"
+   ```
+2. Re-read the comments. If another session's claim comment (newer than 6 hours, not stale) is **earlier** than yours, delete your comment, leave the label, and go back to step 2 for the next ticket. Earliest claim wins.
+
+## 4. Check the ticket is buildable
+
+A `ready-for-agent` ticket must hold: what to build, checkable done criteria, its areas (`core`, `server`, `web`), a model label, its blocked-by edges, and for UI work "needs a proof spec". If any is missing, or the ticket contradicts an ADR, or you cannot proceed without a decision, **ask** (section 7). Never guess.
+
+## 5. Build it
+
+- Branch from the latest `main`: `claude/ash-<n>-<short-slug>`.
+- Work test first. Every core rule gets Vitest tests through the core; every new route gets at least one `app.request()` test with an in-memory database. Every rule lives in `packages/core`; a rule in a route or tool handler is a bug.
+- Keep to the stack in ADR 0011. Do not add dependencies the ticket does not need, and never bump pinned versions (Drizzle, dnd-kit) as a drive-by.
+- Changed the API? Run `pnpm openapi` and commit `openapi.json`.
+- About **400 changed lines** at most (lockfiles and generated files excluded). If the ticket will clearly exceed that, ask (section 7) with a proposed split instead of building it.
+- Before finishing, `pnpm check` must pass (the Stop hook runs Biome, typecheck and Vitest and blocks you until they pass). `pnpm build` must pass too.
+- UI tickets (phase 4 onward): add or update a proof spec under `proof/` and one Playwright e2e test for the main flow.
+
+## 6. Open the pull request
+
+1. Push the branch and open a **ready for review** PR (not a draft) titled after the ticket. The body starts with `Closes #<n>`, then a short summary of what changed and how you tested it, then, for UI work, two or three lines on what to look at in the proof.
+   ```sh
+   gh api -X POST repos/EmilSoleymani/ashlog/pulls -f title="..." -f head="<branch>" -f base=main -f body="Closes #<n> ..."
+   ```
+2. Label the PR `build-task` and your model label; assign it to `EmilSoleymani`:
+   ```sh
+   gh api -X POST repos/EmilSoleymani/ashlog/issues/<pr>/labels -f 'labels[]=build-task' -f 'labels[]=model:<model>'
+   gh api -X POST repos/EmilSoleymani/ashlog/issues/<pr>/assignees -f 'assignees[]=EmilSoleymani'
+   ```
+3. Turn on auto-fix: subscribe to the PR's activity, and fix failing checks and review comments that arrive while your session is alive.
+4. UI work: once checks are green and you are satisfied, add the `ui-proof` label. The PR is not ready until the proof comment exists.
+5. Leave `agent:working` on the ticket; the PR merging closes it.
+6. Log `PR #<pr> for #<n>: <one line> — <session link>` on your task log (section 8).
+
+For rework, push to the PR's existing branch, reply to each review comment saying what changed, and log `Rework pushed to PR #<pr> — <session link>`.
+
+## 7. Ask, or give up
+
+**Ask** when the ticket is missing something, contradicts an ADR, or needs a decision:
+1. Comment on the ticket: the question, 2-4 options with what each would mean, and your recommendation.
+2. Swap labels: remove `ready-for-agent` and `agent:working`, add `needs-info` (this pings the owner on Discord).
+3. Log `Question on #<n>: <one line> — <session link>`.
+
+The owner answers in a comment and puts `ready-for-agent` back; the next run reads the answer and builds.
+
+**Give up** when you tried and cannot get it working (tests you cannot make pass, a broken environment):
+1. Comment what you tried and where it failed. Remove `agent:working`.
+2. If the run before yours on this ticket also gave up (look for an earlier `Gave up` comment from a build task on the ticket), also remove `ready-for-agent` and add `needs-triage` (ADR 0003's two send-backs).
+3. Log `Gave up on #<n>: <one line> — <session link>`. Use `Failed: <one line>` for a run that broke before it reached a ticket.
+
+## 8. The task log
+
+Comment on your task log only when you did something: a PR, rework, a question, a give-up, a failure, a pause, or the first "main is red" skip. A run that found nothing to do leaves no trace. The first word of each comment is the outcome (`PR`, `Rework`, `Question`, `Gave up`, `Failed`, `Skipped`, `Paused`), because the startup checks read it.
+
+## Labels used
+
+| Label | Meaning |
+|---|---|
+| `ready-for-agent` | Fully specified; a build task may take it |
+| `model:sonnet`, `model:opus`, `model:haiku` | Which build task may take it (none means Sonnet) |
+| `agent:working` | Claimed by a run (see its claim comment) |
+| `needs-info` | A run asked a question; waiting on the owner |
+| `needs-triage` | Needs the owner: two give-ups, or a red main |
+| `build-task` | A PR opened by a build task |
+| `ui-proof` | Run the proof job on this PR |
+| `no-ui-proof` | Owner only: a `web/` change that needs no proof spec |
+| `task-log` | A build task's pinned log issue |
