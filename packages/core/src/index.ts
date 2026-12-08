@@ -39,6 +39,20 @@ export {
   updateColumn,
 } from "./columns.ts";
 export {
+  type AddCommentInput,
+  AddCommentSchema,
+  addComment,
+  COMMENT_PAGE_SIZE,
+  type Comment,
+  type CommentPage,
+  CommentPageSchema,
+  CommentSchema,
+  type EditCommentInput,
+  EditCommentSchema,
+  editComment,
+  listComments,
+} from "./comments.ts";
+export {
   createTestDatabase,
   type Database,
   latestSchemaVersion,

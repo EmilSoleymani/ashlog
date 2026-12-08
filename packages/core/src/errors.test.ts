@@ -23,6 +23,7 @@ describe("AshlogError", () => {
       "board_key_taken",
       "column_category_required",
       "column_not_empty",
+      "comment_not_author",
       "conflict",
       "hierarchy_invalid",
       "internal",

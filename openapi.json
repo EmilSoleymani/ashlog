@@ -866,6 +866,114 @@
           "label"
         ]
       },
+      "CommentPage": {
+        "type": "object",
+        "properties": {
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            },
+            "description": "Up to 25 comments, oldest first"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; null on the last page"
+          }
+        },
+        "required": [
+          "comments",
+          "nextCursor"
+        ]
+      },
+      "Comment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "issueKey": {
+            "type": "string",
+            "example": "ASH-42"
+          },
+          "body": {
+            "type": "string",
+            "description": "Markdown"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "editedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the author last edited it; null if never"
+          }
+        },
+        "required": [
+          "id",
+          "issueKey",
+          "body",
+          "actor",
+          "createdAt",
+          "editedAt"
+        ]
+      },
+      "Actor": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "description": "Whoever made the change"
+      },
+      "AddComment": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Markdown, 1-65536 characters, not only whitespace",
+            "example": "Repro steps are in the description."
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "EditComment": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Markdown, 1-65536 characters, not only whitespace",
+            "example": "Repro steps are in the description."
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
       "ActivityPage": {
         "type": "object",
         "properties": {
@@ -916,7 +1024,9 @@
               "issue.blocking_added",
               "issue.blocking_removed",
               "label.created",
-              "label.updated"
+              "label.updated",
+              "comment.added",
+              "comment.edited"
             ],
             "example": "issue.updated"
           },
@@ -940,6 +1050,13 @@
               "null"
             ],
             "description": "The label changed, or attached or detached, if any"
+          },
+          "commentId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The comment added or edited, if any"
           },
           "changes": {
             "type": "object",
@@ -971,30 +1088,11 @@
           "issueKey",
           "columnId",
           "labelId",
+          "commentId",
           "changes",
           "actor",
           "createdAt"
         ]
-      },
-      "Actor": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "person"
-            ]
-          },
-          "id": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "kind",
-          "id"
-        ],
-        "description": "Whoever made the change"
       }
     },
     "parameters": {}
@@ -2391,6 +2489,206 @@
           },
           "404": {
             "description": "No such issue, or no such label on its board",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/comments": {
+      "get": {
+        "summary": "List an issue's comments, oldest first",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "nextCursor of the last page"
+            },
+            "required": false,
+            "description": "nextCursor of the last page",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the issue's comments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The cursor is not one this API gave out (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No issue has this key or id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a comment to an issue",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddComment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new comment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty or too long body (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No issue has this key or id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/comments/{id}": {
+      "patch": {
+        "summary": "Edit your own comment",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 7
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditComment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The edited comment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty or too long body (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Someone else wrote the comment (comment_not_author)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such issue, or no such comment on it",
             "content": {
               "application/json": {
                 "schema": {
