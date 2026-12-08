@@ -1,9 +1,11 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { createInsertSchema, createSelectSchema } from "drizzle-orm/zod";
 import { z } from "zod";
+import { type BoardRow, findBoardRow, getBoardRow } from "./board-rows.ts";
+import { addDefaultColumns, ColumnSchema, columnsByBoard } from "./columns.ts";
 import type { Database } from "./db/index.ts";
 import { boards } from "./db/schema.ts";
-import { AshlogError, notFound, validationFailed } from "./errors.ts";
+import { AshlogError, validationFailed } from "./errors.ts";
 
 /** The single owner every board belongs to in v1 (CONTEXT.md: Owner). */
 export const DEFAULT_OWNER_ID = "default";
@@ -13,7 +15,8 @@ export const BOARD_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,9}$/;
 
 const NAME_MAX = 100;
 
-export const BoardSchema = createSelectSchema(boards);
+/** A board with its columns, left to right. */
+export const BoardSchema = createSelectSchema(boards).extend({ columns: z.array(ColumnSchema) });
 export type Board = z.infer<typeof BoardSchema>;
 
 const boardName = z.string().trim().min(1).max(NAME_MAX);
@@ -53,18 +56,22 @@ function checkKey(key: string): void {
   }
 }
 
-function findBoard(db: Database, key: string): Board | undefined {
-  return db
-    .select()
-    .from(boards)
-    .where(eq(sql`lower(${boards.key})`, key.toLowerCase()))
-    .get();
+function withColumns(db: Database, rows: BoardRow[]): Board[] {
+  const byBoard = columnsByBoard(
+    db,
+    rows.map((b) => b.id),
+  );
+  return rows.map((b) => ({ ...b, columns: byBoard.get(b.id) ?? [] }));
+}
+
+function withColumnsOne(db: Database, row: BoardRow): Board {
+  return withColumns(db, [row])[0] as Board;
 }
 
 export function createBoard(db: Database, input: CreateBoardInput, now = new Date()): Board {
   const { key, name } = parse(CreateBoardSchema, input);
   checkKey(key);
-  if (findBoard(db, key)) {
+  if (findBoardRow(db, key)) {
     throw new AshlogError(
       "board_key_taken",
       `Board key ${key} is already taken.`,
@@ -72,22 +79,25 @@ export function createBoard(db: Database, input: CreateBoardInput, now = new Dat
     );
   }
   const at = now.toISOString();
-  return db
-    .insert(boards)
-    .values({ key, name, ownerId: DEFAULT_OWNER_ID, createdAt: at, updatedAt: at })
-    .returning()
-    .get();
+  const row = db.transaction(() => {
+    const created = db
+      .insert(boards)
+      .values({ key, name, ownerId: DEFAULT_OWNER_ID, createdAt: at, updatedAt: at })
+      .returning()
+      .get();
+    addDefaultColumns(db, created.id, at);
+    return created;
+  });
+  return withColumnsOne(db, row);
 }
 
 export function listBoards(db: Database): Board[] {
-  return db.select().from(boards).orderBy(asc(boards.id)).all();
+  return withColumns(db, db.select().from(boards).orderBy(asc(boards.id)).all());
 }
 
 /** Finds a board by its key, ignoring case. */
 export function getBoard(db: Database, key: string): Board {
-  const board = findBoard(db, key);
-  if (!board) throw notFound(`Board ${key} not found.`, "List boards with GET /boards.");
-  return board;
+  return withColumnsOne(db, getBoardRow(db, key));
 }
 
 /** Renames a board. Its key cannot change in v1, because issue keys carry it. */

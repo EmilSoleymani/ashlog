@@ -32,6 +32,7 @@ describe("boards", () => {
       ownerId: DEFAULT_OWNER_ID,
       createdAt: t0.toISOString(),
       updatedAt: t0.toISOString(),
+      columns: expect.any(Array),
     });
   });
 

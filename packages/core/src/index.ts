@@ -13,6 +13,20 @@ export {
   updateBoard,
 } from "./boards.ts";
 export {
+  type AddColumnInput,
+  AddColumnSchema,
+  addColumn,
+  type Column,
+  ColumnSchema,
+  listColumns,
+  removeColumn,
+  STATUS_CATEGORIES,
+  type StatusCategory,
+  type UpdateColumnInput,
+  UpdateColumnSchema,
+  updateColumn,
+} from "./columns.ts";
+export {
   createTestDatabase,
   type Database,
   latestSchemaVersion,

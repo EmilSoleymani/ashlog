@@ -1,12 +1,19 @@
 import {
+  addColumn,
+  AddColumnSchema as CoreAddColumnSchema,
   BoardSchema as CoreBoardSchema,
+  ColumnSchema as CoreColumnSchema,
   CreateBoardSchema as CoreCreateBoardSchema,
   UpdateBoardSchema as CoreUpdateBoardSchema,
+  UpdateColumnSchema as CoreUpdateColumnSchema,
   createBoard,
   type Database,
   getBoard,
   listBoards,
+  listColumns,
+  removeColumn,
   updateBoard,
+  updateColumn,
 } from "@ashlog/core";
 import { createRoute, z } from "@hono/zod-openapi";
 import { ErrorSchema, newRouter } from "../errors.ts";
@@ -15,10 +22,30 @@ import { ErrorSchema, newRouter } from "../errors.ts";
 // routes only add OpenAPI names and examples. The core builds its schemas before
 // @hono/zod-openapi adds `.openapi()` to Zod, so each one is cloned first to pick
 // up that method.
+const ColumnSchema = CoreColumnSchema.extend({
+  category: CoreColumnSchema.shape.category.clone().openapi({ description: "Status category" }),
+  position: CoreColumnSchema.shape.position
+    .clone()
+    .openapi({ description: "0-based place in the board's left-to-right flow" }),
+}).openapi("Column");
+
 const BoardSchema = CoreBoardSchema.extend({
   key: CoreBoardSchema.shape.key.clone().openapi({ example: "ASH" }),
   ownerId: CoreBoardSchema.shape.ownerId.clone().openapi({ description: "The board's owner" }),
+  columns: z.array(ColumnSchema).openapi({ description: "The board's columns, left to right" }),
 }).openapi("Board");
+
+const AddColumnSchema = CoreAddColumnSchema.extend({
+  position: CoreAddColumnSchema.shape.position
+    .clone()
+    .openapi({ description: "Where to insert it; defaults to the right end" }),
+}).openapi("AddColumn");
+
+const UpdateColumnSchema = CoreUpdateColumnSchema.extend({
+  position: CoreUpdateColumnSchema.shape.position
+    .clone()
+    .openapi({ description: "Move it here, shifting the columns in between" }),
+}).openapi("UpdateColumn");
 
 // Key rules are checked in the core so they answer with board_key_* codes.
 const CreateBoardSchema = CoreCreateBoardSchema.extend({
@@ -36,6 +63,13 @@ const UpdateBoardSchema = CoreUpdateBoardSchema.extend({
 
 const KeyParam = z.object({
   key: z.string().openapi({ param: { name: "key", in: "path" }, example: "ASH" }),
+});
+
+const ColumnParams = KeyParam.extend({
+  id: z.coerce
+    .number()
+    .int()
+    .openapi({ param: { name: "id", in: "path" }, example: 2 }),
 });
 
 const json = <T extends z.ZodType>(schema: T, description: string) => ({
@@ -93,6 +127,61 @@ const updateBoardRoute = createRoute({
   },
 });
 
+const listColumnsRoute = createRoute({
+  method: "get",
+  path: "/boards/{key}/columns",
+  summary: "List a board's columns, left to right",
+  request: { params: KeyParam },
+  responses: {
+    200: json(z.object({ columns: z.array(ColumnSchema) }), "The board's columns"),
+    404: error("No board has this key"),
+  },
+});
+
+const addColumnRoute = createRoute({
+  method: "post",
+  path: "/boards/{key}/columns",
+  summary: "Add a column",
+  request: {
+    params: KeyParam,
+    body: { required: true, content: { "application/json": { schema: AddColumnSchema } } },
+  },
+  responses: {
+    201: json(ColumnSchema, "The new column"),
+    400: error("Invalid name, category or position (validation_failed)"),
+    404: error("No board has this key"),
+  },
+});
+
+const updateColumnRoute = createRoute({
+  method: "patch",
+  path: "/boards/{key}/columns/{id}",
+  summary: "Rename or reorder a column",
+  request: {
+    params: ColumnParams,
+    body: { required: true, content: { "application/json": { schema: UpdateColumnSchema } } },
+  },
+  responses: {
+    200: json(ColumnSchema, "The updated column"),
+    400: error("Invalid name or position (validation_failed)"),
+    404: error("No such board, or no such column on it"),
+  },
+});
+
+const removeColumnRoute = createRoute({
+  method: "delete",
+  path: "/boards/{key}/columns/{id}",
+  summary: "Remove an empty column",
+  request: { params: ColumnParams },
+  responses: {
+    204: { description: "The column is gone" },
+    404: error("No such board, or no such column on it"),
+    409: error(
+      "It is the board's last Todo or Done column (column_category_required), or it holds issues (column_not_empty)",
+    ),
+  },
+});
+
 export function boardRoutes(db: Database) {
   return newRouter()
     .openapi(createBoardRoute, (c) => c.json(createBoard(db, c.req.valid("json")), 201))
@@ -100,5 +189,20 @@ export function boardRoutes(db: Database) {
     .openapi(getBoardRoute, (c) => c.json(getBoard(db, c.req.valid("param").key), 200))
     .openapi(updateBoardRoute, (c) =>
       c.json(updateBoard(db, c.req.valid("param").key, c.req.valid("json")), 200),
-    );
+    )
+    .openapi(listColumnsRoute, (c) =>
+      c.json({ columns: listColumns(db, c.req.valid("param").key) }, 200),
+    )
+    .openapi(addColumnRoute, (c) =>
+      c.json(addColumn(db, c.req.valid("param").key, c.req.valid("json")), 201),
+    )
+    .openapi(updateColumnRoute, (c) => {
+      const { key, id } = c.req.valid("param");
+      return c.json(updateColumn(db, key, id, c.req.valid("json")), 200);
+    })
+    .openapi(removeColumnRoute, (c) => {
+      const { key, id } = c.req.valid("param");
+      removeColumn(db, key, id);
+      return c.body(null, 204);
+    });
 }
