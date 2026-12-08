@@ -25,6 +25,7 @@ describe("AshlogError", () => {
       "column_not_empty",
       "conflict",
       "internal",
+      "issue_closed",
       "not_found",
       "validation_failed",
     ]);
