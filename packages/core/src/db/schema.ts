@@ -28,6 +28,9 @@ export const boards = sqliteTable(
     // The number the board's next issue gets. Only ever goes up, so numbers are
     // never reused, even after an issue is archived or moved away.
     nextIssueNumber: integer("next_issue_number").notNull().default(1),
+    // Set while the board is archived (CONTEXT.md: Archived). Its issues are then
+    // hidden from lists but still found by key.
+    archivedAt: text("archived_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
@@ -78,6 +81,8 @@ export const READINESS = [
 // first (see rank.ts). `version` goes up by one on every change, for
 // `if_version` checks (ADR 0010). `parent_id` is the issue it sits under, on
 // the same board; the core keeps the hierarchy at three levels (ADR 0002).
+// Issues and boards are never deleted (a database trigger refuses it); archiving
+// is the only way to remove one.
 export const issues = sqliteTable(
   "issues",
   {
@@ -96,6 +101,8 @@ export const issues = sqliteTable(
     rank: text("rank").notNull(),
     parentId: integer("parent_id").references((): AnySQLiteColumn => issues.id),
     version: integer("version").notNull().default(1),
+    // Set while the issue is archived: hidden from lists, still found by key and linked.
+    archivedAt: text("archived_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
@@ -169,12 +176,16 @@ export const ACTOR_KINDS = ["person"] as const;
 export const ACTIVITY_ACTIONS = [
   "board.created",
   "board.updated",
+  "board.archived",
+  "board.restored",
   "column.added",
   "column.updated",
   "column.removed",
   "issue.created",
   "issue.updated",
   "issue.moved",
+  "issue.archived",
+  "issue.restored",
   "issue.parent_changed",
   "issue.child_added",
   "issue.child_removed",

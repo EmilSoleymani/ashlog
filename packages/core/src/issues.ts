@@ -56,6 +56,8 @@ export const IssueSchema = z.object({
   /** Computed on every read: some issue it is blocked by is still open. */
   blocked: z.boolean(),
   version: z.number().int(),
+  /** When it was archived; null unless it is archived. */
+  archivedAt: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -114,6 +116,7 @@ export const issueFields = {
     join issues b on b.id = l.blocker_id join columns c on c.id = b.column_id
     where l.issue_id = ${issues.id} and c.category not in ('done', 'canceled'))`,
   version: issues.version,
+  archivedAt: issues.archivedAt,
   createdAt: issues.createdAt,
   updatedAt: issues.updatedAt,
 };

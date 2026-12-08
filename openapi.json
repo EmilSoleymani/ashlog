@@ -68,6 +68,13 @@
             "type": "string",
             "description": "The board's owner"
           },
+          "archivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was archived; null unless it is archived"
+          },
           "createdAt": {
             "type": "string"
           },
@@ -87,6 +94,7 @@
           "key",
           "name",
           "ownerId",
+          "archivedAt",
           "createdAt",
           "updatedAt",
           "columns"
@@ -304,6 +312,13 @@
             "type": "integer",
             "description": "Goes up by one on every change; send it back as if_version"
           },
+          "archivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was archived; null unless it is archived"
+          },
           "createdAt": {
             "type": "string"
           },
@@ -328,6 +343,7 @@
           "labels",
           "blocked",
           "version",
+          "archivedAt",
           "createdAt",
           "updatedAt"
         ]
@@ -900,12 +916,16 @@
             "enum": [
               "board.created",
               "board.updated",
+              "board.archived",
+              "board.restored",
               "column.added",
               "column.updated",
               "column.removed",
               "issue.created",
               "issue.updated",
               "issue.moved",
+              "issue.archived",
+              "issue.restored",
               "issue.parent_changed",
               "issue.child_added",
               "issue.child_removed",
@@ -1065,9 +1085,25 @@
       },
       "get": {
         "summary": "List boards",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "true: archived boards are listed too"
+            },
+            "required": false,
+            "description": "true: archived boards are listed too",
+            "name": "includeArchived",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Every board, oldest first",
+            "description": "Every board that is not archived, oldest first",
             "content": {
               "application/json": {
                 "schema": {
@@ -1083,6 +1119,92 @@
                   "required": [
                     "boards"
                   ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid includeArchived (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/archive": {
+      "post": {
+        "summary": "Archive a board: it and its issues leave lists but are still found by key",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The archived board; archiving it again changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/restore": {
+      "post": {
+        "summary": "Restore an archived board",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The restored board; restoring it again changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -1601,6 +1723,28 @@
           },
           {
             "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              ],
+              "default": false,
+              "description": "true: archived issues are listed too, and an archived board's issues are listed at all"
+            },
+            "required": false,
+            "description": "true: archived issues are listed too, and an archived board's issues are listed at all",
+            "name": "includeArchived",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "string",
               "enum": [
                 "concise",
@@ -1967,6 +2111,86 @@
           },
           "404": {
             "description": "No such issue, or it is not blocked by that issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/archive": {
+      "post": {
+        "summary": "Archive an issue: it leaves lists but keeps its key, parent, children and links",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The archived issue; archiving it again changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No issue has this key or id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/restore": {
+      "post": {
+        "summary": "Restore an archived issue",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The restored issue; restoring it again changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No issue has this key or id",
             "content": {
               "application/json": {
                 "schema": {

@@ -78,9 +78,10 @@ describe("issues", () => {
     expect(createIssue(db, person, "ASH", { type: "task", title: "a" }).key).toBe("ASH-1");
     expect(createIssue(db, person, "ASH", { type: "task", title: "b" }).key).toBe("ASH-2");
     expect(createIssue(db, person, "KIN", { type: "task", title: "c" }).key).toBe("KIN-1");
-    // Even if the newest issue's row went away, its number stays used.
+    // Even if the newest issue's row went away (which the database refuses
+    // outside this test), its number stays used.
     const third = createIssue(db, person, "ASH", { type: "task", title: "c" });
-    db.$client.exec("PRAGMA foreign_keys = OFF");
+    db.$client.exec("PRAGMA foreign_keys = OFF; DROP TRIGGER issues_no_delete");
     db.delete(issues).run();
     expect(createIssue(db, person, "ASH", { type: "task", title: "d" }).number).toBe(
       third.number + 1,
