@@ -1,0 +1,83 @@
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createTestDatabase, latestSchemaVersion, openDatabase, schemaVersion } from "./index.ts";
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "ashlog-db-"));
+});
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const backups = () => readdirSync(dir).filter((f) => f.endsWith(".bak"));
+
+describe("openDatabase", () => {
+  it("knows at least one migration", () => {
+    expect(latestSchemaVersion()).toBeGreaterThan(0);
+  });
+
+  it("migrates a new file without a backup, since there is nothing to save", () => {
+    const opened = openDatabase(join(dir, "ashlog.db"));
+    expect(opened.backupPath).toBeUndefined();
+    expect(schemaVersion(opened.db)).toBe(latestSchemaVersion());
+    opened.close();
+    expect(backups()).toEqual([]);
+  });
+
+  it("saves a copy next to an existing file before migrating it", () => {
+    const path = join(dir, "ashlog.db");
+    // An empty but existing file stands in for a database from an older version.
+    const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+    const old = new DatabaseSync(path);
+    old.exec("CREATE TABLE legacy (x INTEGER); INSERT INTO legacy VALUES (42);");
+    old.close();
+
+    const opened = openDatabase(path, new Date("2026-12-08T10:00:00Z"));
+    expect(opened.backupPath).toBe(`${path}.v0-2026-12-08T10-00-00-000Z.bak`);
+    expect(schemaVersion(opened.db)).toBe(latestSchemaVersion());
+    opened.close();
+
+    const backup = new DatabaseSync(opened.backupPath as string);
+    expect(backup.prepare("SELECT x FROM legacy").get()).toEqual({ x: 42 });
+    expect(backup.prepare("SELECT name FROM sqlite_master WHERE name = 'meta'").get()).toBe(
+      undefined,
+    );
+    backup.close();
+  });
+
+  it("does not migrate or back up again on a second start", () => {
+    const path = join(dir, "ashlog.db");
+    openDatabase(path).close();
+    const second = openDatabase(path);
+    expect(second.backupPath).toBeUndefined();
+    expect(schemaVersion(second.db)).toBe(latestSchemaVersion());
+    second.close();
+    expect(backups()).toEqual([]);
+    expect(existsSync(path)).toBe(true);
+  });
+});
+
+describe("createTestDatabase", () => {
+  it("gives each call its own fresh, fully migrated database", () => {
+    const a = createTestDatabase();
+    const b = createTestDatabase();
+    a.$client.exec("INSERT INTO meta (key, value) VALUES ('k', 'a')");
+    expect(b.$client.prepare("SELECT count(*) AS n FROM meta").get()).toEqual({ n: 0 });
+    expect(schemaVersion(a)).toBe(latestSchemaVersion());
+  });
+});
+
+describe("the database module", () => {
+  it("is the only place that imports node:sqlite", () => {
+    const root = fileURLToPath(new URL("../../../", import.meta.url));
+    const importers = readdirSync(root, { recursive: true, encoding: "utf8" })
+      .filter((f) => /^[a-z]+[/\\]src[/\\].*\.tsx?$/.test(f) && !f.endsWith(".test.ts"))
+      .filter((f) => /from "node:sqlite"/.test(readFileSync(join(root, f), "utf8")))
+      .map((f) => relative(root, join(root, f)).replaceAll("\\", "/"));
+    expect(importers).toEqual(["core/src/db/sqlite.ts"]);
+  });
+});

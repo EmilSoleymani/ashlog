@@ -1,20 +1,29 @@
+import { openDatabase } from "@ashlog/core";
 import { type ServerType, serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 
 export interface StartOptions {
   port: number;
   hostname: string;
+  /** The SQLite file. Migrations run on start, after a backup copy when needed. */
+  dbPath: string;
 }
 
 export interface StartedServer {
   url: string;
+  backupPath: string | undefined;
   close: () => Promise<void>;
 }
 
 export function startServer(options: StartOptions): Promise<StartedServer> {
-  const app = createApp();
+  const database = openDatabase(options.dbPath);
+  const app = createApp({ db: database.db });
   return new Promise((resolve, reject) => {
     let server: ServerType | undefined;
+    const fail = (err: unknown) => {
+      database.close();
+      reject(err);
+    };
     try {
       server = serve(
         { fetch: app.fetch, port: options.port, hostname: options.hostname },
@@ -22,14 +31,21 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
           const s = server as ServerType;
           resolve({
             url: `http://${options.hostname}:${info.port}`,
+            backupPath: database.backupPath,
             close: () =>
-              new Promise<void>((done, fail) => s.close((err) => (err ? fail(err) : done()))),
+              new Promise<void>((done, failClose) =>
+                s.close((err) => {
+                  database.close();
+                  if (err) failClose(err);
+                  else done();
+                }),
+              ),
           });
         },
       );
-      server.on("error", reject);
+      server.on("error", fail);
     } catch (err) {
-      reject(err);
+      fail(err);
     }
   });
 }
