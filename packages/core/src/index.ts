@@ -44,4 +44,19 @@ export {
   validationFailed,
 } from "./errors.ts";
 export { getHealth, type Health } from "./health.ts";
+export {
+  type CreateIssueInput,
+  CreateIssueSchema,
+  createIssue,
+  getIssue,
+  type Issue,
+  IssueSchema,
+  READINESS,
+  type Readiness,
+  TICKET_TYPES,
+  type TicketType,
+  type UpdateIssueInput,
+  UpdateIssueSchema,
+  updateIssue,
+} from "./issues.ts";
 export { VERSION } from "./version.ts";

@@ -17,6 +17,9 @@ export const boards = sqliteTable(
     key: text("key").notNull(),
     name: text("name").notNull(),
     ownerId: text("owner_id").notNull(),
+    // The number the board's next issue gets. Only ever goes up, so numbers are
+    // never reused, even after an issue is archived or moved away.
+    nextIssueNumber: integer("next_issue_number").notNull().default(1),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
@@ -51,14 +54,38 @@ export const columns = sqliteTable(
   (t) => [index("columns_board_position").on(t.boardId, t.position)],
 );
 
-// Issues arrive with their fields in a later migration; for now a row only ties an
-// issue to its board and column, so a column holding issues cannot be removed.
-export const issues = sqliteTable("issues", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  boardId: integer("board_id")
-    .notNull()
-    .references(() => boards.id),
-  columnId: integer("column_id")
-    .notNull()
-    .references(() => columns.id),
-});
+// The kinds of issue (CONTEXT.md: Ticket type). A field, never a label.
+export const TICKET_TYPES = ["epic", "story", "task", "bug", "spike"] as const;
+
+// Whether and by whom an open issue can be picked up (CONTEXT.md: Readiness).
+export const READINESS = [
+  "needs_triage",
+  "needs_info",
+  "ready_for_agent",
+  "ready_for_human",
+] as const;
+
+// An issue belongs to one board and sits in one of its columns (its status). Its
+// key is the board key plus `number`. `version` goes up by one on every change,
+// for `if_version` checks (ADR 0010).
+export const issues = sqliteTable(
+  "issues",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    boardId: integer("board_id")
+      .notNull()
+      .references(() => boards.id),
+    columnId: integer("column_id")
+      .notNull()
+      .references(() => columns.id),
+    number: integer("number").notNull(),
+    type: text("type", { enum: TICKET_TYPES }).notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    readiness: text("readiness", { enum: READINESS }).notNull(),
+    version: integer("version").notNull().default(1),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [uniqueIndex("issues_board_number_unique").on(t.boardId, t.number)],
+);
