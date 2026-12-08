@@ -3,7 +3,10 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { DEFAULT_PERSON } from "../actors.ts";
 import { listColumns } from "../columns.ts";
+import { listIssues } from "../issue-list.ts";
+import { createIssue } from "../issues.ts";
 import { createTestDatabase, latestSchemaVersion, openDatabase, schemaVersion } from "./index.ts";
 import { applyMigrations, closeSqlite, openSqlite } from "./sqlite.ts";
 
@@ -87,6 +90,34 @@ describe("the columns migration", () => {
       [4, "done"],
       [5, "canceled"],
     ]);
+    opened.close();
+  });
+});
+
+describe("the rank migration", () => {
+  it("ranks existing issues, older first, and new issues go below them", () => {
+    const path = join(dir, "ashlog.db");
+    const migrations = fileURLToPath(new URL("../../migrations", import.meta.url));
+    const before = join(dir, "migrations");
+    for (const name of readdirSync(migrations).filter((n) => n < "20261208142532")) {
+      cpSync(join(migrations, name), join(before, name), { recursive: true });
+    }
+    const old = openSqlite(path);
+    applyMigrations(old, before);
+    old.$client.exec(`
+      INSERT INTO boards (key, name, owner_id, next_issue_number, created_at, updated_at)
+        VALUES ('ASH', 'Ashlog', 'default', 12, 't', 't');
+      INSERT INTO columns (board_id, name, category, position, created_at, updated_at)
+        VALUES (1, 'Todo', 'todo', 0, 't', 't'), (1, 'Done', 'done', 1, 't', 't');
+      INSERT INTO issues (board_id, column_id, number, type, title, readiness, created_at, updated_at)
+        VALUES (1, 1, 11, 'task', 'eleven', 'needs_triage', 't', 't'),
+               (1, 1, 2, 'task', 'two', 'needs_triage', 't', 't');`);
+    closeSqlite(old);
+
+    const opened = openDatabase(path);
+    createIssue(opened.db, DEFAULT_PERSON, "ASH", { type: "task", title: "new" });
+    const keys = listIssues(opened.db, "ASH").issues.map((i) => i.key);
+    expect(keys).toEqual(["ASH-2", "ASH-11", "ASH-12"]);
     opened.close();
   });
 });

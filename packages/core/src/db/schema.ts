@@ -66,8 +66,9 @@ export const READINESS = [
 ] as const;
 
 // An issue belongs to one board and sits in one of its columns (its status). Its
-// key is the board key plus `number`. `version` goes up by one on every change,
-// for `if_version` checks (ADR 0010).
+// key is the board key plus `number`. `rank` orders a column's issues, highest
+// first (see rank.ts). `version` goes up by one on every change, for
+// `if_version` checks (ADR 0010).
 export const issues = sqliteTable(
   "issues",
   {
@@ -83,11 +84,15 @@ export const issues = sqliteTable(
     title: text("title").notNull(),
     description: text("description").notNull().default(""),
     readiness: text("readiness", { enum: READINESS }).notNull(),
+    rank: text("rank").notNull(),
     version: integer("version").notNull().default(1),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
-  (t) => [uniqueIndex("issues_board_number_unique").on(t.boardId, t.number)],
+  (t) => [
+    uniqueIndex("issues_board_number_unique").on(t.boardId, t.number),
+    index("issues_column_rank").on(t.columnId, t.rank),
+  ],
 );
 
 // The kinds of actor (CONTEXT.md: Actor). Agents join in phase 2 with tokens.
@@ -102,6 +107,7 @@ export const ACTIVITY_ACTIONS = [
   "column.removed",
   "issue.created",
   "issue.updated",
+  "issue.moved",
 ] as const;
 
 // One change to a board or issue (CONTEXT.md: Activity). Append-only: the core
