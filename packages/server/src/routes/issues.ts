@@ -1,11 +1,13 @@
 import {
   addBlocker,
+  archiveIssue,
   AddBlockerSchema as CoreAddBlockerSchema,
   type ConciseIssueSchema as CoreConciseIssueSchema,
   CreateIssueSchema as CoreCreateIssueSchema,
   EpicProgressSchema as CoreEpicProgressSchema,
   IssueSchema as CoreIssueSchema,
   MoveIssueSchema as CoreMoveIssueSchema,
+  MoveToBoardSchema as CoreMoveToBoardSchema,
   SetParentSchema as CoreSetParentSchema,
   UpdateIssueSchema as CoreUpdateIssueSchema,
   createIssue,
@@ -14,7 +16,9 @@ import {
   ListIssuesSchema,
   listIssues,
   moveIssue,
+  moveToBoard,
   removeBlocker,
+  restoreIssue,
   setParent,
   updateIssue,
 } from "@ashlog/core";
@@ -50,6 +54,9 @@ export const IssueSchema = CoreIssueSchema.extend({
   version: CoreIssueSchema.shape.version
     .clone()
     .openapi({ description: "Goes up by one on every change; send it back as if_version" }),
+  archivedAt: CoreIssueSchema.shape.archivedAt.clone().openapi({
+    description: "When it was archived; null unless it is archived",
+  }),
 }).openapi("Issue");
 
 const CreateIssueSchema = CoreCreateIssueSchema.extend({
@@ -163,6 +170,14 @@ const ListIssuesQuery = z.object({
     .openapi(
       query("labelMatch", "all (default): issues with every label given; any: with at least one"),
     ),
+  includeArchived: ListIssuesSchema.shape.includeArchived
+    .clone()
+    .openapi(
+      query(
+        "includeArchived",
+        "true: archived issues are listed too, and an archived board's issues are listed at all",
+      ),
+    ),
   detail: ListIssuesSchema.shape.detail
     .clone()
     .openapi(
@@ -187,6 +202,15 @@ const MoveIssueSchema = CoreMoveIssueSchema.extend({
     description: "Apply only if the issue is still at this version; otherwise 409 conflict",
   }),
 }).openapi("MoveIssue");
+
+const MoveToBoardSchema = CoreMoveToBoardSchema.extend({
+  board: CoreMoveToBoardSchema.shape.board
+    .clone()
+    .openapi({ description: "The key of the board to move the issue to", example: "GAME" }),
+  if_version: CoreMoveToBoardSchema.shape.if_version.clone().openapi({
+    description: "Apply only if the issue is still at this version; otherwise 409 conflict",
+  }),
+}).openapi("MoveToBoard");
 
 const IssueConflictSchema = ErrorSchema.extend({
   current: IssueSchema.openapi({ description: "The issue as it is now" }),
@@ -251,6 +275,23 @@ const moveIssueRoute = createRoute({
   },
 });
 
+const moveToBoardRoute = createRoute({
+  method: "put",
+  path: "/issues/{ref}/board",
+  summary:
+    "Move an issue and its descendants to another board; each gets a new key, old keys stay as aliases",
+  request: { params: IssueRefParam, body: body(MoveToBoardSchema) },
+  responses: {
+    200: json(IssueSchema, "The moved issue with its new key; on its own board, unchanged"),
+    400: error("Invalid body (validation_failed)"),
+    404: error("No such issue or board"),
+    409: json(
+      z.union([IssueConflictSchema, ErrorSchema]),
+      "hierarchy_invalid (it has a parent: move the parent instead), column_category_required (the board has no column in a moved issue's status category), or an if_version conflict (`current` is the issue)",
+    ),
+  },
+});
+
 const getIssueRoute = createRoute({
   method: "get",
   path: "/issues/{ref}",
@@ -293,6 +334,28 @@ const setParentRoute = createRoute({
       }).openapi("SetParentConflict"),
       "hierarchy_invalid (an epic, another board, or below a sub-issue), parent_cycle (the path is in the message), or an if_version conflict (`current` is the issue)",
     ),
+  },
+});
+
+const archiveIssueRoute = createRoute({
+  method: "post",
+  path: "/issues/{ref}/archive",
+  summary: "Archive an issue: it leaves lists but keeps its key, parent, children and links",
+  request: { params: IssueRefParam },
+  responses: {
+    200: json(IssueSchema, "The archived issue; archiving it again changes nothing"),
+    404: error("No issue has this key or id"),
+  },
+});
+
+const restoreIssueRoute = createRoute({
+  method: "post",
+  path: "/issues/{ref}/restore",
+  summary: "Restore an archived issue",
+  request: { params: IssueRefParam },
+  responses: {
+    200: json(IssueSchema, "The restored issue; restoring it again changes nothing"),
+    404: error("No issue has this key or id"),
   },
 });
 
@@ -349,8 +412,17 @@ export function issueRoutes(db: Database) {
       const { ref, blocker } = c.req.valid("param");
       return c.json(removeBlocker(db, c.get("actor"), ref, blocker), 200);
     })
+    .openapi(archiveIssueRoute, (c) =>
+      c.json(archiveIssue(db, c.get("actor"), c.req.valid("param").ref), 200),
+    )
+    .openapi(restoreIssueRoute, (c) =>
+      c.json(restoreIssue(db, c.get("actor"), c.req.valid("param").ref), 200),
+    )
     .openapi(moveIssueRoute, (c) =>
       c.json(moveIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
+    )
+    .openapi(moveToBoardRoute, (c) =>
+      c.json(moveToBoard(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
     )
     .openapi(updateIssueRoute, (c) =>
       c.json(updateIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),

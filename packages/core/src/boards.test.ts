@@ -33,6 +33,7 @@ describe("boards", () => {
       name: "Ashlog",
       ownerId: DEFAULT_OWNER_ID,
       defaultModelTier: "standard",
+      archivedAt: null,
       createdAt: t0.toISOString(),
       updatedAt: t0.toISOString(),
       columns: expect.any(Array),

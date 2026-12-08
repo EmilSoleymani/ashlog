@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "c259d5e0-5953-4816-a1cc-96d1d6cecbaa",
-  "prevIds": ["a8171ee5-6194-4f41-ae17-a7fb72132412", "f14447d1-e37f-4ff5-9e86-c3d7aab269b8"],
+  "id": "98e23de7-bf27-4df6-b4c7-17605f4d80d3",
+  "prevIds": ["21397722-8819-4016-bf2f-69745a489de0", "f14447d1-e37f-4ff5-9e86-c3d7aab269b8"],
   "ddl": [
     {
       "name": "activity",
@@ -18,6 +18,10 @@
     },
     {
       "name": "comments",
+      "entityType": "tables"
+    },
+    {
+      "name": "issue_key_aliases",
       "entityType": "tables"
     },
     {
@@ -202,11 +206,11 @@
     },
     {
       "table": "boards",
-      "name": "default_model_tier",
+      "name": "archived_at",
       "type": "text",
-      "notNull": true,
+      "notNull": false,
       "autoincrement": false,
-      "default": "'standard'",
+      "default": null,
       "generated": null,
       "entityType": "columns"
     },
@@ -371,6 +375,36 @@
       "entityType": "columns"
     },
     {
+      "table": "issue_key_aliases",
+      "name": "board_id",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "issue_key_aliases",
+      "name": "number",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "issue_key_aliases",
+      "name": "issue_id",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "issue_labels",
       "name": "issue_id",
       "type": "integer",
@@ -522,21 +556,21 @@
     },
     {
       "table": "issues",
-      "name": "model_tier",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "issues",
       "name": "version",
       "type": "integer",
       "notNull": true,
       "autoincrement": false,
       "default": "1",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "issues",
+      "name": "archived_at",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
       "generated": null,
       "entityType": "columns"
     },
@@ -737,6 +771,20 @@
       "entityType": "indexes"
     },
     {
+      "table": "issue_key_aliases",
+      "name": "issue_key_aliases_issue",
+      "columns": [
+        {
+          "value": "issue_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
       "table": "issue_labels",
       "name": "issue_labels_label",
       "columns": [
@@ -877,6 +925,28 @@
       "entityType": "fks"
     },
     {
+      "table": "issue_key_aliases",
+      "name": "fk_issue_key_aliases_board_id_boards_id_fk",
+      "columns": ["board_id"],
+      "tableTo": "boards",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "issue_key_aliases",
+      "name": "fk_issue_key_aliases_issue_id_issues_id_fk",
+      "columns": ["issue_id"],
+      "tableTo": "issues",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "issue_labels",
       "name": "fk_issue_labels_issue_id_issues_id_fk",
       "columns": ["issue_id"],
@@ -963,6 +1033,13 @@
       "onDelete": "NO ACTION",
       "nameExplicit": false,
       "entityType": "fks"
+    },
+    {
+      "table": "issue_key_aliases",
+      "name": "issue_key_aliases_pk",
+      "columns": ["board_id", "number"],
+      "nameExplicit": false,
+      "entityType": "pks"
     },
     {
       "table": "issue_labels",

@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, isNull } from "drizzle-orm";
 import { createInsertSchema, createSelectSchema } from "drizzle-orm/zod";
 import { z } from "zod";
 import { created, diff, recordActivity } from "./activity.ts";
@@ -107,8 +107,15 @@ export function createBoard(
   return withColumnsOne(db, row);
 }
 
-export function listBoards(db: Database): Board[] {
-  return withColumns(db, db.select().from(boards).orderBy(asc(boards.id)).all());
+/** Every board, oldest first; archived boards only with `includeArchived`. */
+export function listBoards(db: Database, { includeArchived = false } = {}): Board[] {
+  const rows = db
+    .select()
+    .from(boards)
+    .where(includeArchived ? undefined : isNull(boards.archivedAt))
+    .orderBy(asc(boards.id))
+    .all();
+  return withColumns(db, rows);
 }
 
 /** Finds a board by its key, ignoring case. */

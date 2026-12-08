@@ -36,6 +36,9 @@ export const boards = sqliteTable(
     defaultModelTier: text("default_model_tier", { enum: MODEL_TIERS })
       .notNull()
       .default("standard"),
+    // Set while the board is archived (CONTEXT.md: Archived). Its issues are then
+    // hidden from lists but still found by key.
+    archivedAt: text("archived_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
@@ -87,6 +90,8 @@ export const READINESS = [
 // `if_version` checks (ADR 0010). `parent_id` is the issue it sits under, on
 // the same board; the core keeps the hierarchy at three levels (ADR 0002).
 // `model_tier` is only the issue's own tier; the effective one is computed.
+// Issues and boards are never deleted (a database trigger refuses it); archiving
+// is the only way to remove one.
 export const issues = sqliteTable(
   "issues",
   {
@@ -107,6 +112,8 @@ export const issues = sqliteTable(
     // The issue's own model tier; null takes its parent's, then the board's default.
     modelTier: text("model_tier", { enum: MODEL_TIERS }),
     version: integer("version").notNull().default(1),
+    // Set while the issue is archived: hidden from lists, still found by key and linked.
+    archivedAt: text("archived_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
@@ -153,6 +160,26 @@ export const issueLabels = sqliteTable(
   ],
 );
 
+// Old issue keys of moved issues (CONTEXT.md: Issue key): `number` on
+// `board_id` was once this issue's key. Board numbers are never reused, so an
+// alias never collides with a live key.
+export const issueKeyAliases = sqliteTable(
+  "issue_key_aliases",
+  {
+    boardId: integer("board_id")
+      .notNull()
+      .references(() => boards.id),
+    number: integer("number").notNull(),
+    issueId: integer("issue_id")
+      .notNull()
+      .references(() => issues.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.boardId, t.number] }),
+    index("issue_key_aliases_issue").on(t.issueId),
+  ],
+);
+
 // Blocked-by links (CONTEXT.md: Blocked by): `issue_id` is blocked by
 // `blocker_id`. Either may be on any board. Blocked is computed from these and
 // the blockers' status categories, never stored.
@@ -180,12 +207,18 @@ export const ACTOR_KINDS = ["person"] as const;
 export const ACTIVITY_ACTIONS = [
   "board.created",
   "board.updated",
+  "board.archived",
+  "board.restored",
   "column.added",
   "column.updated",
   "column.removed",
   "issue.created",
   "issue.updated",
   "issue.moved",
+  "issue.moved_out",
+  "issue.moved_in",
+  "issue.archived",
+  "issue.restored",
   "issue.parent_changed",
   "issue.child_added",
   "issue.child_removed",
@@ -199,13 +232,16 @@ export const ACTIVITY_ACTIONS = [
   "label.updated",
   "comment.added",
   "comment.edited",
+  "epic_note.added",
+  "epic_note.edited",
 ] as const;
 
 // One change to a board or issue (CONTEXT.md: Activity). Append-only: the core
 // only ever inserts rows. `changes` is JSON: field name -> { from, to }.
 // `column_id` has no foreign key because removed columns keep their activity;
 // `label_id` names the label of a label.* or issue.(un)labeled change, and
-// `comment_id` the comment of a comment.* change.
+// `comment_id` the comment of a comment.* change, and `note_id` the epic note
+// of an epic_note.* change.
 export const activity = sqliteTable(
   "activity",
   {
@@ -217,6 +253,7 @@ export const activity = sqliteTable(
     columnId: integer("column_id"),
     labelId: integer("label_id"),
     commentId: integer("comment_id"),
+    noteId: integer("note_id"),
     action: text("action", { enum: ACTIVITY_ACTIONS }).notNull(),
     changes: text("changes").notNull(),
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
@@ -246,4 +283,40 @@ export const comments = sqliteTable(
     editedAt: text("edited_at"),
   },
   (t) => [index("comments_issue_id").on(t.issueId, t.id)],
+);
+
+// The four kinds of epic note (CONTEXT.md: Epic notes).
+export const EPIC_NOTE_KINDS = ["decision", "risk", "learning", "update"] as const;
+
+// A typed entry on an epic. `fields` is JSON holding the kind's own fields
+// (title, what, why, state and so on); the core validates them per kind.
+export const epicNotes = sqliteTable(
+  "epic_notes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    issueId: integer("issue_id")
+      .notNull()
+      .references(() => issues.id),
+    kind: text("kind", { enum: EPIC_NOTE_KINDS }).notNull(),
+    fields: text("fields").notNull(),
+    actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
+    actorId: text("actor_id").notNull(),
+    createdAt: text("created_at").notNull(),
+    editedAt: text("edited_at"),
+  },
+  (t) => [index("epic_notes_issue_kind").on(t.issueId, t.kind, t.id)],
+);
+
+// The issues an epic note lists as related. They may be on any board.
+export const epicNoteIssues = sqliteTable(
+  "epic_note_issues",
+  {
+    noteId: integer("note_id")
+      .notNull()
+      .references(() => epicNotes.id),
+    issueId: integer("issue_id")
+      .notNull()
+      .references(() => issues.id),
+  },
+  (t) => [primaryKey({ columns: [t.noteId, t.issueId] })],
 );

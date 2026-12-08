@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, lt, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
@@ -55,6 +55,10 @@ export const ListIssuesSchema = z.object({
   blocked: z
     .union([z.boolean(), z.enum(["true", "false"]).transform((b) => b === "true")])
     .optional(),
+  /** true: archived issues, and the issues of an archived board, are listed too. */
+  includeArchived: z
+    .union([z.boolean(), z.enum(["true", "false"]).transform((b) => b === "true")])
+    .default(false),
   detail: z.enum(["concise", "full"]).default("concise"),
   limit: z.coerce.number().int().min(1).max(PAGE_MAX).default(ISSUE_PAGE_SIZE),
   cursor: z.string().optional(),
@@ -101,9 +105,12 @@ export function listIssues(db: Database, boardKey: string, input: ListIssuesInpu
   const query = parse(
     ListIssuesSchema,
     input,
-    `Filters are status (a column id), statusCategory, type, readiness, modelTier, blocked (true or false) and label (labelMatch all or any); limit is 1-${PAGE_MAX}.`,
+    `Filters are status (a column id), statusCategory, type, readiness, modelTier, blocked, includeArchived (both true or false) and label (labelMatch all or any); limit is 1-${PAGE_MAX}.`,
   );
+  // An archived board's issues are hidden like archived issues are.
+  if (board.archivedAt !== null && !query.includeArchived) return { issues: [], nextCursor: null };
   const where: (SQL | undefined)[] = [eq(issues.boardId, board.id)];
+  if (!query.includeArchived) where.push(isNull(issues.archivedAt));
   if (query.status !== undefined) where.push(eq(issues.columnId, query.status));
   if (query.statusCategory) where.push(eq(columns.category, query.statusCategory));
   if (query.type) where.push(eq(issues.type, query.type));
