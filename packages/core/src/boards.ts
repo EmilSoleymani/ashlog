@@ -1,0 +1,113 @@
+import { asc, eq, sql } from "drizzle-orm";
+import { createInsertSchema, createSelectSchema } from "drizzle-orm/zod";
+import { z } from "zod";
+import type { Database } from "./db/index.ts";
+import { boards } from "./db/schema.ts";
+import { AshlogError, notFound, validationFailed } from "./errors.ts";
+
+/** The single owner every board belongs to in v1 (CONTEXT.md: Owner). */
+export const DEFAULT_OWNER_ID = "default";
+
+/** 2-10 uppercase letters or digits, starting with a letter. */
+export const BOARD_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,9}$/;
+
+const NAME_MAX = 100;
+
+export const BoardSchema = createSelectSchema(boards);
+export type Board = z.infer<typeof BoardSchema>;
+
+const boardName = z.string().trim().min(1).max(NAME_MAX);
+
+export const CreateBoardSchema = createInsertSchema(boards, {
+  key: z.string(),
+  name: boardName,
+}).pick({ key: true, name: true });
+export type CreateBoardInput = z.infer<typeof CreateBoardSchema>;
+
+export const UpdateBoardSchema = createInsertSchema(boards, {
+  key: z.string(),
+  name: boardName,
+})
+  .pick({ key: true, name: true })
+  .partial();
+export type UpdateBoardInput = z.infer<typeof UpdateBoardSchema>;
+
+function parse<T>(schema: z.ZodType<T>, input: unknown): T {
+  const result = schema.safeParse(input);
+  if (result.success) return result.data;
+  const issue = result.error.issues[0];
+  const where = issue?.path.length ? ` at ${issue.path.join(".")}` : "";
+  throw validationFailed(
+    `Invalid board${where}: ${issue?.message ?? "validation failed"}.`,
+    `Board names are 1-${NAME_MAX} characters.`,
+  );
+}
+
+function checkKey(key: string): void {
+  if (!BOARD_KEY_PATTERN.test(key)) {
+    throw new AshlogError(
+      "board_key_invalid",
+      `"${key}" is not a valid board key.`,
+      "Use 2-10 uppercase letters or digits, starting with a letter, such as ASH.",
+    );
+  }
+}
+
+function findBoard(db: Database, key: string): Board | undefined {
+  return db
+    .select()
+    .from(boards)
+    .where(eq(sql`lower(${boards.key})`, key.toLowerCase()))
+    .get();
+}
+
+export function createBoard(db: Database, input: CreateBoardInput, now = new Date()): Board {
+  const { key, name } = parse(CreateBoardSchema, input);
+  checkKey(key);
+  if (findBoard(db, key)) {
+    throw new AshlogError(
+      "board_key_taken",
+      `Board key ${key} is already taken.`,
+      "Choose another key; keys are unique across boards, ignoring case.",
+    );
+  }
+  const at = now.toISOString();
+  return db
+    .insert(boards)
+    .values({ key, name, ownerId: DEFAULT_OWNER_ID, createdAt: at, updatedAt: at })
+    .returning()
+    .get();
+}
+
+export function listBoards(db: Database): Board[] {
+  return db.select().from(boards).orderBy(asc(boards.id)).all();
+}
+
+/** Finds a board by its key, ignoring case. */
+export function getBoard(db: Database, key: string): Board {
+  const board = findBoard(db, key);
+  if (!board) throw notFound(`Board ${key} not found.`, "List boards with GET /boards.");
+  return board;
+}
+
+/** Renames a board. Its key cannot change in v1, because issue keys carry it. */
+export function updateBoard(
+  db: Database,
+  key: string,
+  input: UpdateBoardInput,
+  now = new Date(),
+): Board {
+  const board = getBoard(db, key);
+  const changes = parse(UpdateBoardSchema, input);
+  if (changes.key !== undefined && changes.key !== board.key) {
+    throw new AshlogError(
+      "board_key_immutable",
+      `Board ${board.key} cannot change its key.`,
+      "Board keys are fixed at creation because issue keys carry them. Change the name instead.",
+    );
+  }
+  if (changes.name === undefined || changes.name === board.name) return board;
+  const updatedAt = now.toISOString();
+  db.update(boards).set({ name: changes.name, updatedAt }).where(eq(boards.id, board.id)).run();
+  return { ...board, name: changes.name, updatedAt };
+}

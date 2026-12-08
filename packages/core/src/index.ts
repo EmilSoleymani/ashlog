@@ -1,4 +1,18 @@
 export {
+  BOARD_KEY_PATTERN,
+  type Board,
+  BoardSchema,
+  type CreateBoardInput,
+  CreateBoardSchema,
+  createBoard,
+  DEFAULT_OWNER_ID,
+  getBoard,
+  listBoards,
+  type UpdateBoardInput,
+  UpdateBoardSchema,
+  updateBoard,
+} from "./boards.ts";
+export {
   createTestDatabase,
   type Database,
   latestSchemaVersion,

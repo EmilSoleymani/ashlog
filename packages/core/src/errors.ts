@@ -3,6 +3,9 @@ export const ERROR_CODES = {
   not_found: { status: 404 },
   validation_failed: { status: 400 },
   conflict: { status: 409 },
+  board_key_invalid: { status: 400 },
+  board_key_taken: { status: 409 },
+  board_key_immutable: { status: 400 },
   internal: { status: 500 },
 } as const satisfies Record<string, { status: number }>;
 
