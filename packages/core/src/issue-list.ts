@@ -6,12 +6,20 @@ import {
   boards,
   columns,
   issues,
+  MODEL_TIERS,
   READINESS,
   STATUS_CATEGORIES,
   TICKET_TYPES,
 } from "./db/schema.ts";
 import { validationFailed } from "./errors.ts";
-import { type Issue, IssueSchema, issueFields, parse, withKeys } from "./issues.ts";
+import {
+  effectiveModelTier,
+  type Issue,
+  IssueSchema,
+  issueFields,
+  parse,
+  withKeys,
+} from "./issues.ts";
 import { findLabel, issuesWithLabels } from "./labels.ts";
 
 /** Issue lists hold this many issues a page unless asked for another size (ADR 0010). */
@@ -35,6 +43,8 @@ export const ListIssuesSchema = z.object({
   statusCategory: z.enum(STATUS_CATEGORIES).optional(),
   type: z.enum(TICKET_TYPES).optional(),
   readiness: z.enum(READINESS).optional(),
+  /** Only issues whose effective model tier is this one. */
+  modelTier: z.enum(MODEL_TIERS).optional(),
   /** Label names: only issues carrying every one of them, or any one with labelMatch=any. */
   label: z
     .union([z.string(), z.array(z.string())])
@@ -95,7 +105,7 @@ export function listIssues(db: Database, boardKey: string, input: ListIssuesInpu
   const query = parse(
     ListIssuesSchema,
     input,
-    `Filters are status (a column id), statusCategory, type, readiness, blocked, includeArchived (both true or false) and label (labelMatch all or any); limit is 1-${PAGE_MAX}.`,
+    `Filters are status (a column id), statusCategory, type, readiness, modelTier, blocked, includeArchived (both true or false) and label (labelMatch all or any); limit is 1-${PAGE_MAX}.`,
   );
   // An archived board's issues are hidden like archived issues are.
   if (board.archivedAt !== null && !query.includeArchived) return { issues: [], nextCursor: null };
@@ -105,6 +115,7 @@ export function listIssues(db: Database, boardKey: string, input: ListIssuesInpu
   if (query.statusCategory) where.push(eq(columns.category, query.statusCategory));
   if (query.type) where.push(eq(issues.type, query.type));
   if (query.readiness) where.push(eq(issues.readiness, query.readiness));
+  if (query.modelTier) where.push(sql`${effectiveModelTier} = ${query.modelTier}`);
   if (query.blocked !== undefined) {
     where.push(sql`${issueFields.blocked} = ${query.blocked ? 1 : 0}`);
   }

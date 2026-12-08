@@ -16,6 +16,10 @@ export const meta = sqliteTable("meta", {
   value: text("value").notNull(),
 });
 
+// The class of model an issue recommends (CONTEXT.md: Model tier, ADR 0008),
+// highest first. Fixed and the same on every board.
+export const MODEL_TIERS = ["frontier", "standard", "light"] as const;
+
 // A board owns its issues (ADR 0001). Its key prefixes every issue key, so it
 // never changes after creation in v1.
 export const boards = sqliteTable(
@@ -28,6 +32,10 @@ export const boards = sqliteTable(
     // The number the board's next issue gets. Only ever goes up, so numbers are
     // never reused, even after an issue is archived or moved away.
     nextIssueNumber: integer("next_issue_number").notNull().default(1),
+    // The model tier of issues whose whole parent chain sets none.
+    defaultModelTier: text("default_model_tier", { enum: MODEL_TIERS })
+      .notNull()
+      .default("standard"),
     // Set while the board is archived (CONTEXT.md: Archived). Its issues are then
     // hidden from lists but still found by key.
     archivedAt: text("archived_at"),
@@ -81,6 +89,7 @@ export const READINESS = [
 // first (see rank.ts). `version` goes up by one on every change, for
 // `if_version` checks (ADR 0010). `parent_id` is the issue it sits under, on
 // the same board; the core keeps the hierarchy at three levels (ADR 0002).
+// `model_tier` is only the issue's own tier; the effective one is computed.
 // Issues and boards are never deleted (a database trigger refuses it); archiving
 // is the only way to remove one.
 export const issues = sqliteTable(
@@ -100,6 +109,8 @@ export const issues = sqliteTable(
     readiness: text("readiness", { enum: READINESS }).notNull(),
     rank: text("rank").notNull(),
     parentId: integer("parent_id").references((): AnySQLiteColumn => issues.id),
+    // The issue's own model tier; null takes its parent's, then the board's default.
+    modelTier: text("model_tier", { enum: MODEL_TIERS }),
     version: integer("version").notNull().default(1),
     // Set while the issue is archived: hidden from lists, still found by key and linked.
     archivedAt: text("archived_at"),

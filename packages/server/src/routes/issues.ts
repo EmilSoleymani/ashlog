@@ -40,6 +40,14 @@ export const IssueSchema = CoreIssueSchema.extend({
   parentKey: CoreIssueSchema.shape.parentKey
     .clone()
     .openapi({ description: "The issue this one sits under, on the same board", example: "ASH-7" }),
+  modelTier: CoreIssueSchema.shape.modelTier.clone().openapi({
+    description:
+      "Effective model tier: the issue's own, else its nearest ancestor's, else the board default",
+  }),
+  modelTierSource: CoreIssueSchema.shape.modelTierSource.clone().openapi({
+    description:
+      "set: the issue's own tier; inherited: from its parent chain; board_default: the board's",
+  }),
   blocked: CoreIssueSchema.shape.blocked.clone().openapi({
     description: "Computed on every read: some issue it is blocked by is still open",
   }),
@@ -58,6 +66,9 @@ const CreateIssueSchema = CoreCreateIssueSchema.extend({
 const UpdateIssueSchema = CoreUpdateIssueSchema.extend({
   readiness: CoreUpdateIssueSchema.shape.readiness.clone().openapi({
     description: "Whether and by whom the issue can be picked up; a closed issue's cannot change",
+  }),
+  modelTier: CoreUpdateIssueSchema.shape.modelTier.clone().openapi({
+    description: "The issue's own model tier; null clears it so it inherits again",
   }),
   if_version: CoreUpdateIssueSchema.shape.if_version.clone().openapi({
     description: "Apply only if the issue is still at this version; otherwise 409 conflict",
@@ -145,6 +156,9 @@ const ListIssuesQuery = z.object({
   readiness: ListIssuesSchema.shape.readiness
     .clone()
     .openapi(query("readiness", "Only this readiness")),
+  modelTier: ListIssuesSchema.shape.modelTier
+    .clone()
+    .openapi(query("modelTier", "Only issues whose effective model tier is this one")),
   label: ListIssuesSchema.shape.label
     .clone()
     .openapi(query("label", "Only issues with this label; repeat it for several")),
