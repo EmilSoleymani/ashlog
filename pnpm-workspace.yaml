@@ -1,0 +1,4 @@
+packages:
+  - packages/*
+minimumReleaseAgeExclude:
+  - hono@4.13.24
