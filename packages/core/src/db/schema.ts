@@ -142,6 +142,26 @@ export const issueLabels = sqliteTable(
   ],
 );
 
+// Blocked-by links (CONTEXT.md: Blocked by): `issue_id` is blocked by
+// `blocker_id`. Either may be on any board. Blocked is computed from these and
+// the blockers' status categories, never stored.
+export const issueLinks = sqliteTable(
+  "issue_links",
+  {
+    issueId: integer("issue_id")
+      .notNull()
+      .references(() => issues.id),
+    blockerId: integer("blocker_id")
+      .notNull()
+      .references(() => issues.id),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.issueId, t.blockerId] }),
+    index("issue_links_blocker").on(t.blockerId),
+  ],
+);
+
 // The kinds of actor (CONTEXT.md: Actor). Agents join in phase 2 with tokens.
 export const ACTOR_KINDS = ["person"] as const;
 
@@ -160,6 +180,10 @@ export const ACTIVITY_ACTIONS = [
   "issue.child_removed",
   "issue.labeled",
   "issue.unlabeled",
+  "issue.blocker_added",
+  "issue.blocker_removed",
+  "issue.blocking_added",
+  "issue.blocking_removed",
   "label.created",
   "label.updated",
 ] as const;

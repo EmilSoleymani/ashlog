@@ -10,6 +10,8 @@ export const ERROR_CODES = {
   column_not_empty: { status: 409 },
   hierarchy_invalid: { status: 409 },
   parent_cycle: { status: 409 },
+  link_invalid: { status: 409 },
+  link_cycle: { status: 409 },
   label_name_taken: { status: 409 },
   label_archived: { status: 409 },
   label_other_board: { status: 400 },

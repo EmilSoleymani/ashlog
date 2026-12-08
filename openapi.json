@@ -296,6 +296,10 @@
               "type": "string"
             }
           },
+          "blocked": {
+            "type": "boolean",
+            "description": "Computed on every read: some issue it is blocked by is still open"
+          },
           "version": {
             "type": "integer",
             "description": "Goes up by one on every change; send it back as if_version"
@@ -322,6 +326,7 @@
           "rank",
           "parentKey",
           "labels",
+          "blocked",
           "version",
           "createdAt",
           "updatedAt"
@@ -452,11 +457,27 @@
               },
               "epicProgress": {
                 "$ref": "#/components/schemas/EpicProgress"
+              },
+              "blockedBy": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LinkedIssue"
+                },
+                "description": "The issues it is blocked by, open or closed, in key order"
+              },
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LinkedIssue"
+                },
+                "description": "The issues blocked by it, in key order"
               }
             },
             "required": [
               "children",
-              "epicProgress"
+              "epicProgress",
+              "blockedBy",
+              "blocks"
             ]
           }
         ]
@@ -510,6 +531,25 @@
         ],
         "description": "Epic progress for an epic; null for any other ticket type"
       },
+      "LinkedIssue": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ConciseIssue"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "boolean",
+                "description": "False once it is closed (Done or Canceled)"
+              }
+            },
+            "required": [
+              "open"
+            ]
+          }
+        ]
+      },
       "SetParentConflict": {
         "allOf": [
           {
@@ -559,6 +599,27 @@
         },
         "required": [
           "parent"
+        ]
+      },
+      "AddBlocker": {
+        "type": "object",
+        "properties": {
+          "blocker": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "description": "The blocking issue's key or id, on any board",
+            "example": "GAME-3"
+          }
+        },
+        "required": [
+          "blocker"
         ]
       },
       "IssueConflict": {
@@ -850,6 +911,10 @@
               "issue.child_removed",
               "issue.labeled",
               "issue.unlabeled",
+              "issue.blocker_added",
+              "issue.blocker_removed",
+              "issue.blocking_added",
+              "issue.blocking_removed",
               "label.created",
               "label.updated"
             ],
@@ -1500,6 +1565,27 @@
           },
           {
             "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              ],
+              "description": "true: only Blocked issues; false: only issues that are not"
+            },
+            "required": false,
+            "description": "true: only Blocked issues; false: only issues that are not",
+            "name": "blocked",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "string",
               "enum": [
                 "all",
@@ -1764,6 +1850,127 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SetParentConflict"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/blocked-by": {
+      "post": {
+        "summary": "Record that an issue is blocked by another, on any board",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddBlocker"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The issue, with Blocked recomputed; an existing link changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such issue or blocker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "link_cycle (the path is in the message) or link_invalid (one sits under the other)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/blocked-by/{blocker}": {
+      "delete": {
+        "summary": "Remove a blocked-by link",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "The blocking issue's key or id",
+              "example": "GAME-3"
+            },
+            "required": true,
+            "description": "The blocking issue's key or id",
+            "name": "blocker",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The issue, with Blocked recomputed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such issue, or it is not blocked by that issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
