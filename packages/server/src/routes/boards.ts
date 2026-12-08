@@ -184,25 +184,27 @@ const removeColumnRoute = createRoute({
 
 export function boardRoutes(db: Database) {
   return newRouter()
-    .openapi(createBoardRoute, (c) => c.json(createBoard(db, c.req.valid("json")), 201))
+    .openapi(createBoardRoute, (c) =>
+      c.json(createBoard(db, c.get("actor"), c.req.valid("json")), 201),
+    )
     .openapi(listBoardsRoute, (c) => c.json({ boards: listBoards(db) }, 200))
     .openapi(getBoardRoute, (c) => c.json(getBoard(db, c.req.valid("param").key), 200))
     .openapi(updateBoardRoute, (c) =>
-      c.json(updateBoard(db, c.req.valid("param").key, c.req.valid("json")), 200),
+      c.json(updateBoard(db, c.get("actor"), c.req.valid("param").key, c.req.valid("json")), 200),
     )
     .openapi(listColumnsRoute, (c) =>
       c.json({ columns: listColumns(db, c.req.valid("param").key) }, 200),
     )
     .openapi(addColumnRoute, (c) =>
-      c.json(addColumn(db, c.req.valid("param").key, c.req.valid("json")), 201),
+      c.json(addColumn(db, c.get("actor"), c.req.valid("param").key, c.req.valid("json")), 201),
     )
     .openapi(updateColumnRoute, (c) => {
       const { key, id } = c.req.valid("param");
-      return c.json(updateColumn(db, key, id, c.req.valid("json")), 200);
+      return c.json(updateColumn(db, c.get("actor"), key, id, c.req.valid("json")), 200);
     })
     .openapi(removeColumnRoute, (c) => {
       const { key, id } = c.req.valid("param");
-      removeColumn(db, key, id);
+      removeColumn(db, c.get("actor"), key, id);
       return c.body(null, 204);
     });
 }

@@ -371,6 +371,116 @@
             "description": "Apply only if the issue is still at this version; otherwise 409 conflict"
           }
         }
+      },
+      "ActivityPage": {
+        "type": "object",
+        "properties": {
+          "activity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Activity"
+            },
+            "description": "Up to 25 entries, newest first"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; null on the last page"
+          }
+        },
+        "required": [
+          "activity",
+          "nextCursor"
+        ]
+      },
+      "Activity": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "board.created",
+              "board.updated",
+              "column.added",
+              "column.updated",
+              "column.removed",
+              "issue.created",
+              "issue.updated"
+            ],
+            "example": "issue.updated"
+          },
+          "issueKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The issue changed, if any, by its current key"
+          },
+          "columnId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The column changed, if any"
+          },
+          "changes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "from": {},
+                "to": {}
+              }
+            },
+            "description": "Each changed field with its value before and after (null when absent)",
+            "example": {
+              "title": {
+                "from": "Old",
+                "to": "New"
+              }
+            }
+          },
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "issueKey",
+          "columnId",
+          "changes",
+          "actor",
+          "createdAt"
+        ]
+      },
+      "Actor": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "description": "Whoever made the change"
       }
     },
     "parameters": {}
@@ -945,6 +1055,124 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IssueConflict"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/activity": {
+      "get": {
+        "summary": "List an issue's activity, newest first",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "nextCursor of the last page"
+            },
+            "required": false,
+            "description": "nextCursor of the last page",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the issue's activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The cursor is not one this API gave out (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No issue has this key or id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/activity": {
+      "get": {
+        "summary": "List the activity on a board, its columns and its issues, newest first",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "nextCursor of the last page"
+            },
+            "required": false,
+            "description": "nextCursor of the last page",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the board's activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The cursor is not one this API gave out (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

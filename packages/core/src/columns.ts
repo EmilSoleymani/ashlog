@@ -1,6 +1,8 @@
 import { and, asc, count, eq, gt, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import { createSelectSchema } from "drizzle-orm/zod";
 import { z } from "zod";
+import { created, diff, recordActivity } from "./activity.ts";
+import { type Actor, checkActor } from "./actors.ts";
 import { type BoardRow, getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
 import { columns, issues, STATUS_CATEGORIES } from "./db/schema.ts";
@@ -139,10 +141,12 @@ function shift(db: Database, boardId: number, from: number, to: number, by: 1 | 
 /** Adds a column at `position` (default: the right end), shifting later ones right. */
 export function addColumn(
   db: Database,
+  actor: Actor,
   boardKey: string,
   input: AddColumnInput,
   now = new Date(),
 ): Column {
+  checkActor(actor);
   const board = getBoardRow(db, boardKey);
   const { name, category, position: wanted } = parse(AddColumnSchema, input);
   const at = now.toISOString();
@@ -151,22 +155,32 @@ export function addColumn(
     const position = wanted ?? end;
     checkPosition(position, end);
     shift(db, board.id, position, end, 1);
-    return db
+    const column = db
       .insert(columns)
       .values({ boardId: board.id, name, category, position, createdAt: at, updatedAt: at })
       .returning(columnFields)
       .get();
+    recordActivity(db, actor, {
+      boardId: board.id,
+      columnId: column.id,
+      action: "column.added",
+      changes: created(column, ["name", "category", "position"]),
+      at,
+    });
+    return column;
   });
 }
 
 /** Renames a column and/or moves it to another position. */
 export function updateColumn(
   db: Database,
+  actor: Actor,
   boardKey: string,
   columnId: number,
   input: UpdateColumnInput,
   now = new Date(),
 ): Column {
+  checkActor(actor);
   const board = getBoardRow(db, boardKey);
   const changes = parse(UpdateColumnSchema, input);
   return db.transaction(() => {
@@ -182,12 +196,27 @@ export function updateColumn(
       .set({ name, position: to, updatedAt })
       .where(eq(columns.id, column.id))
       .run();
-    return { ...column, name, position: to, updatedAt };
+    const updated = { ...column, name, position: to, updatedAt };
+    recordActivity(db, actor, {
+      boardId: board.id,
+      columnId: column.id,
+      action: "column.updated",
+      changes: diff(column, updated, ["name", "position"]),
+      at: updatedAt,
+    });
+    return updated;
   });
 }
 
 /** Removes an empty column, as long as the board keeps a Todo and a Done column. */
-export function removeColumn(db: Database, boardKey: string, columnId: number): void {
+export function removeColumn(
+  db: Database,
+  actor: Actor,
+  boardKey: string,
+  columnId: number,
+  now = new Date(),
+): void {
+  checkActor(actor);
   const board = getBoardRow(db, boardKey);
   db.transaction(() => {
     const column = getColumn(db, board, columnId);
@@ -224,5 +253,15 @@ export function removeColumn(db: Database, boardKey: string, columnId: number): 
       .set({ position: sql`${columns.position} - 1` })
       .where(and(eq(columns.boardId, board.id), gt(columns.position, column.position)))
       .run();
+    recordActivity(db, actor, {
+      boardId: board.id,
+      columnId: column.id,
+      action: "column.removed",
+      changes: {
+        name: { from: column.name, to: null },
+        category: { from: column.category, to: null },
+      },
+      at: now.toISOString(),
+    });
   });
 }

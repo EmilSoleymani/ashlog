@@ -1,14 +1,15 @@
 import { asc, eq } from "drizzle-orm";
 import { createInsertSchema, createSelectSchema } from "drizzle-orm/zod";
 import { z } from "zod";
+import { created, diff, recordActivity } from "./activity.ts";
+import { type Actor, checkActor, DEFAULT_OWNER_ID } from "./actors.ts";
 import { type BoardRow, findBoardRow, getBoardRow } from "./board-rows.ts";
 import { addDefaultColumns, ColumnSchema, columnsByBoard } from "./columns.ts";
 import type { Database } from "./db/index.ts";
 import { boards } from "./db/schema.ts";
 import { AshlogError, validationFailed } from "./errors.ts";
 
-/** The single owner every board belongs to in v1 (CONTEXT.md: Owner). */
-export const DEFAULT_OWNER_ID = "default";
+export { DEFAULT_OWNER_ID };
 
 /** 2-10 uppercase letters or digits, starting with a letter. */
 export const BOARD_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,9}$/;
@@ -70,7 +71,13 @@ function withColumnsOne(db: Database, row: BoardRow): Board {
   return withColumns(db, [row])[0] as Board;
 }
 
-export function createBoard(db: Database, input: CreateBoardInput, now = new Date()): Board {
+export function createBoard(
+  db: Database,
+  actor: Actor,
+  input: CreateBoardInput,
+  now = new Date(),
+): Board {
+  checkActor(actor);
   const { key, name } = parse(CreateBoardSchema, input);
   checkKey(key);
   if (findBoardRow(db, key)) {
@@ -82,13 +89,20 @@ export function createBoard(db: Database, input: CreateBoardInput, now = new Dat
   }
   const at = now.toISOString();
   const row = db.transaction(() => {
-    const created = db
+    const inserted = db
       .insert(boards)
       .values({ key, name, ownerId: DEFAULT_OWNER_ID, createdAt: at, updatedAt: at })
       .returning()
       .get();
-    addDefaultColumns(db, created.id, at);
-    return created;
+    recordActivity(db, actor, {
+      boardId: inserted.id,
+      action: "board.created",
+      changes: created({ key, name }, ["key", "name"]),
+      at,
+    });
+    // The default columns come with the board, so board.created covers them.
+    addDefaultColumns(db, inserted.id, at);
+    return inserted;
   });
   return withColumnsOne(db, row);
 }
@@ -105,10 +119,12 @@ export function getBoard(db: Database, key: string): Board {
 /** Renames a board. Its key cannot change in v1, because issue keys carry it. */
 export function updateBoard(
   db: Database,
+  actor: Actor,
   key: string,
   input: UpdateBoardInput,
   now = new Date(),
 ): Board {
+  checkActor(actor);
   const board = getBoard(db, key);
   const changes = parse(UpdateBoardSchema, input);
   if (changes.key !== undefined && changes.key !== board.key) {
@@ -120,6 +136,15 @@ export function updateBoard(
   }
   if (changes.name === undefined || changes.name === board.name) return board;
   const updatedAt = now.toISOString();
-  db.update(boards).set({ name: changes.name, updatedAt }).where(eq(boards.id, board.id)).run();
-  return { ...board, name: changes.name, updatedAt };
+  const updated = { ...board, name: changes.name, updatedAt };
+  db.transaction(() => {
+    db.update(boards).set({ name: updated.name, updatedAt }).where(eq(boards.id, board.id)).run();
+    recordActivity(db, actor, {
+      boardId: board.id,
+      action: "board.updated",
+      changes: diff(board, updated, ["name"]),
+      at: updatedAt,
+    });
+  });
+  return updated;
 }

@@ -1,5 +1,6 @@
-import { createTestDatabase, type Database, notFound, VERSION } from "@ashlog/core";
+import { createTestDatabase, type Database, DEFAULT_PERSON, notFound, VERSION } from "@ashlog/core";
 import { ErrorSchema, errorResponse, handleError, newRouter } from "./errors.ts";
+import { activityRoutes } from "./routes/activity.ts";
 import { boardRoutes } from "./routes/boards.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { issueRoutes } from "./routes/issues.ts";
@@ -12,12 +13,18 @@ export function createApp({ db }: AppOptions) {
   const app = newRouter();
   app.openAPIRegistry.register("Error", ErrorSchema);
   app.onError(handleError);
+  // Until tokens land (phase 2), every request acts as the default owner.
+  app.use(async (c, next) => {
+    c.set("actor", DEFAULT_PERSON);
+    await next();
+  });
   app.notFound((c) =>
     errorResponse(c, notFound(`No route for ${c.req.method} ${c.req.path}.`, "See openapi.json.")),
   );
   app.route("/", healthRoutes(db));
   app.route("/", boardRoutes(db));
   app.route("/", issueRoutes(db));
+  app.route("/", activityRoutes(db));
   app.doc31("/openapi.json", OPENAPI_CONFIG);
   return app;
 }

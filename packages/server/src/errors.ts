@@ -1,4 +1,4 @@
-import { AshlogError, type ErrorBody, validationFailed } from "@ashlog/core";
+import { type Actor, AshlogError, type ErrorBody, validationFailed } from "@ashlog/core";
 import type { Hook } from "@hono/zod-openapi";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
@@ -16,8 +16,11 @@ export function errorResponse(c: Context, err: AshlogError) {
   return c.json<ErrorBody>(err.toBody(), err.status as ContentfulStatusCode);
 }
 
+/** Every request carries its actor: whoever the change is made as. */
+export type AppEnv = { Variables: { actor: Actor } };
+
 export function newRouter() {
-  return new OpenAPIHono({ defaultHook: validationHook });
+  return new OpenAPIHono<AppEnv>({ defaultHook: validationHook });
 }
 
 /** Request validation failures from route schemas become validation_failed errors. */
