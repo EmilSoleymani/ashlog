@@ -19,7 +19,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { ErrorSchema, newRouter } from "../errors.ts";
 
 // Shapes come from the core; cloning picks up `.openapi()` (see routes/boards.ts).
-const IssueSchema = CoreIssueSchema.extend({
+export const IssueSchema = CoreIssueSchema.extend({
   key: CoreIssueSchema.shape.key.clone().openapi({ description: "Issue key", example: "ASH-42" }),
   type: CoreIssueSchema.shape.type.clone().openapi({ description: "Ticket type" }),
   description: CoreIssueSchema.shape.description.clone().openapi({ description: "Markdown" }),
@@ -43,6 +43,9 @@ const CreateIssueSchema = CoreCreateIssueSchema.extend({
 }).openapi("CreateIssue");
 
 const UpdateIssueSchema = CoreUpdateIssueSchema.extend({
+  readiness: CoreUpdateIssueSchema.shape.readiness.clone().openapi({
+    description: "Whether and by whom the issue can be picked up; a closed issue's cannot change",
+  }),
   if_version: CoreUpdateIssueSchema.shape.if_version.clone().openapi({
     description: "Apply only if the issue is still at this version; otherwise 409 conflict",
   }),
@@ -112,6 +115,14 @@ const ListIssuesQuery = z.object({
   readiness: ListIssuesSchema.shape.readiness
     .clone()
     .openapi(query("readiness", "Only this readiness")),
+  label: ListIssuesSchema.shape.label
+    .clone()
+    .openapi(query("label", "Only issues with this label; repeat it for several")),
+  labelMatch: ListIssuesSchema.shape.labelMatch
+    .clone()
+    .openapi(
+      query("labelMatch", "all (default): issues with every label given; any: with at least one"),
+    ),
   detail: ListIssuesSchema.shape.detail
     .clone()
     .openapi(
@@ -214,13 +225,16 @@ const getIssueRoute = createRoute({
 const updateIssueRoute = createRoute({
   method: "patch",
   path: "/issues/{ref}",
-  summary: "Change an issue's type, title or description",
+  summary: "Change an issue's type, title, description or readiness",
   request: { params: IssueRefParam, body: body(UpdateIssueSchema) },
   responses: {
     200: json(IssueSchema, "The updated issue"),
     400: error("Invalid title, description or ticket type (validation_failed)"),
     404: error("No issue has this key or id"),
-    409: json(IssueConflictSchema, "if_version does not match (conflict); `current` is the issue"),
+    409: json(
+      z.union([IssueConflictSchema, ErrorSchema]),
+      "if_version does not match (conflict; `current` is the issue), or a readiness change on a closed issue (issue_closed)",
+    ),
   },
 });
 

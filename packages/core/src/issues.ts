@@ -12,7 +12,15 @@ import {
   STATUS_CATEGORIES,
   TICKET_TYPES,
 } from "./db/schema.ts";
-import { AshlogError, conflict, hierarchyInvalid, notFound, validationFailed } from "./errors.ts";
+import {
+  AshlogError,
+  conflict,
+  hierarchyInvalid,
+  issueClosed,
+  notFound,
+  validationFailed,
+} from "./errors.ts";
+import { labelNamesByIssue } from "./labels.ts";
 import { rankBetween } from "./rank.ts";
 
 export { READINESS, TICKET_TYPES };
@@ -43,6 +51,8 @@ export const IssueSchema = z.object({
   rank: z.string(),
   /** The key of the issue this one sits under, on the same board. */
   parentKey: z.string().nullable(),
+  /** The names of its labels, sorted. */
+  labels: z.array(z.string()),
   version: z.number().int(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -60,6 +70,8 @@ export const UpdateIssueSchema = z.object({
   type: type.optional(),
   title: title.optional(),
   description: description.optional(),
+  /** Whether and by whom the issue can be picked up; only an open issue's can change. */
+  readiness: z.enum(READINESS).optional(),
   if_version: z.number().int().min(1).optional(),
 });
 export type UpdateIssueInput = z.input<typeof UpdateIssueSchema>;
@@ -100,13 +112,21 @@ export const issueFields = {
   updatedAt: issues.updatedAt,
 };
 
-type IssueRow = Omit<Issue, "key" | "parentKey"> & { parentNumber: number | null };
+type IssueRow = Omit<Issue, "key" | "labels" | "parentKey"> & { parentNumber: number | null };
 
-export const withKey = ({ parentNumber, ...row }: IssueRow): Issue => ({
-  key: `${row.boardKey}-${row.number}`,
-  ...row,
-  parentKey: parentNumber === null ? null : `${row.boardKey}-${parentNumber}`,
-});
+/** Completes issue rows with their keys, parent keys and labels. */
+export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
+  const names = labelNamesByIssue(
+    db,
+    rows.map((r) => r.id),
+  );
+  return rows.map(({ parentNumber, ...row }) => ({
+    key: `${row.boardKey}-${row.number}`,
+    ...row,
+    parentKey: parentNumber === null ? null : `${row.boardKey}-${parentNumber}`,
+    labels: names.get(row.id) ?? [],
+  }));
+}
 
 function selectIssue(db: Database, where: SQL | undefined): Issue | undefined {
   const row = db
@@ -116,7 +136,7 @@ function selectIssue(db: Database, where: SQL | undefined): Issue | undefined {
     .innerJoin(columns, eq(issues.columnId, columns.id))
     .where(where)
     .get();
-  return row && withKey(row);
+  return row && withKeys(db, [row])[0];
 }
 
 /** An issue key: a board key, a dash and a number, such as ASH-42. */
@@ -216,8 +236,13 @@ export function createIssue(
   return getIssue(db, id);
 }
 
+/** Closed (CONTEXT.md): the issue's column is in the Done or Canceled category. */
+export const isClosed = (issue: Pick<Issue, "statusCategory">): boolean =>
+  issue.statusCategory === "done" || issue.statusCategory === "canceled";
+
 /**
- * Changes an issue's type, title or description. With `if_version`, the update
+ * Changes an issue's type, title, description or readiness. Only an open
+ * issue's readiness can change. With `if_version`, the update
  * applies only if the issue is still at that version; otherwise it fails with a
  * conflict carrying the current issue.
  */
@@ -243,12 +268,20 @@ export function updateIssue(
       type: changes.type ?? issue.type,
       title: changes.title ?? issue.title,
       description: changes.description ?? issue.description,
+      readiness: changes.readiness ?? issue.readiness,
     };
     if (next.type !== issue.type) checkTypeChange(db, issue, next.type);
+    if (next.readiness !== issue.readiness && isClosed(issue)) {
+      throw issueClosed(
+        `Issue ${issue.key} is closed (${issue.status}), so its readiness cannot change.`,
+        "Move it to an open column first if it needs more work.",
+      );
+    }
     if (
       next.type === issue.type &&
       next.title === issue.title &&
-      next.description === issue.description
+      next.description === issue.description &&
+      next.readiness === issue.readiness
     ) {
       return issue;
     }
@@ -263,7 +296,7 @@ export function updateIssue(
       boardId: getBoardRow(db, issue.boardKey).id,
       issueId: issue.id,
       action: "issue.updated",
-      changes: diff(issue, updated, ["type", "title", "description"]),
+      changes: diff(issue, updated, ["type", "title", "description", "readiness"]),
       at: updatedAt,
     });
     return updated;

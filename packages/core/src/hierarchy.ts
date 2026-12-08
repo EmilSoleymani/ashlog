@@ -7,7 +7,7 @@ import type { Database } from "./db/index.ts";
 import { boards, columns, issues, STATUS_CATEGORIES } from "./db/schema.ts";
 import { AshlogError, conflict, hierarchyInvalid } from "./errors.ts";
 import { type ConciseIssue, ConciseIssueSchema } from "./issue-list.ts";
-import { getIssue, type Issue, IssueSchema, issueFields, parse, withKey } from "./issues.ts";
+import { getIssue, type Issue, IssueSchema, issueFields, parse, withKeys } from "./issues.ts";
 
 export const SetParentSchema = z.object({
   /** The new parent's key or id, or null to clear the parent. */
@@ -41,15 +41,15 @@ export const IssueDetailSchema = IssueSchema.extend({
 export type IssueDetail = z.infer<typeof IssueDetailSchema>;
 
 function childrenOf(db: Database, issue: Issue): Issue[] {
-  return db
+  const rows = db
     .select(issueFields)
     .from(issues)
     .innerJoin(boards, eq(issues.boardId, boards.id))
     .innerJoin(columns, eq(issues.columnId, columns.id))
     .where(eq(issues.parentId, issue.id))
     .orderBy(asc(issues.number))
-    .all()
-    .map(withKey);
+    .all();
+  return withKeys(db, rows);
 }
 
 /** An issue with its children and, for an epic, its epic progress. */

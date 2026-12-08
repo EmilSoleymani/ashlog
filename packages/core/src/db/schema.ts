@@ -3,6 +3,7 @@ import {
   type AnySQLiteColumn,
   index,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   uniqueIndex,
@@ -105,6 +106,42 @@ export const issues = sqliteTable(
   ],
 );
 
+// A free-form tag defined per board (CONTEXT.md: Label). Names are unique per
+// board, ignoring case. An archived label (archived_at set) stays on the issues
+// that have it but cannot be newly attached.
+export const labels = sqliteTable(
+  "labels",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    boardId: integer("board_id")
+      .notNull()
+      .references(() => boards.id),
+    name: text("name").notNull(),
+    color: text("color").notNull(),
+    archivedAt: text("archived_at"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [uniqueIndex("labels_board_name_unique").on(t.boardId, sql`lower(${t.name})`)],
+);
+
+// Which labels each issue has.
+export const issueLabels = sqliteTable(
+  "issue_labels",
+  {
+    issueId: integer("issue_id")
+      .notNull()
+      .references(() => issues.id),
+    labelId: integer("label_id")
+      .notNull()
+      .references(() => labels.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.issueId, t.labelId] }),
+    index("issue_labels_label").on(t.labelId),
+  ],
+);
+
 // The kinds of actor (CONTEXT.md: Actor). Agents join in phase 2 with tokens.
 export const ACTOR_KINDS = ["person"] as const;
 
@@ -121,11 +158,16 @@ export const ACTIVITY_ACTIONS = [
   "issue.parent_changed",
   "issue.child_added",
   "issue.child_removed",
+  "issue.labeled",
+  "issue.unlabeled",
+  "label.created",
+  "label.updated",
 ] as const;
 
 // One change to a board or issue (CONTEXT.md: Activity). Append-only: the core
 // only ever inserts rows. `changes` is JSON: field name -> { from, to }.
-// `column_id` has no foreign key because removed columns keep their activity.
+// `column_id` has no foreign key because removed columns keep their activity;
+// `label_id` names the label of a label.* or issue.(un)labeled change.
 export const activity = sqliteTable(
   "activity",
   {
@@ -135,6 +177,7 @@ export const activity = sqliteTable(
       .references(() => boards.id),
     issueId: integer("issue_id").references(() => issues.id),
     columnId: integer("column_id"),
+    labelId: integer("label_id"),
     action: text("action", { enum: ACTIVITY_ACTIONS }).notNull(),
     changes: text("changes").notNull(),
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),

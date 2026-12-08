@@ -53,6 +53,7 @@ export {
   type ErrorBody,
   type ErrorCode,
   hierarchyInvalid,
+  issueClosed,
   notFound,
   validationFailed,
 } from "./errors.ts";
@@ -83,6 +84,7 @@ export {
   getIssue,
   type Issue,
   IssueSchema,
+  isClosed,
   type MoveIssueInput,
   MoveIssueSchema,
   moveIssue,
@@ -94,4 +96,22 @@ export {
   UpdateIssueSchema,
   updateIssue,
 } from "./issues.ts";
+export {
+  type CreateLabelInput,
+  CreateLabelSchema,
+  createLabel,
+  LABEL_COLORS,
+  type Label,
+  type LabelColorName,
+  type LabelRefInput,
+  LabelRefSchema,
+  LabelSchema,
+  labelIssue,
+  listLabels,
+  randomLabelColor,
+  type UpdateLabelInput,
+  UpdateLabelSchema,
+  unlabelIssue,
+  updateLabel,
+} from "./labels.ts";
 export { VERSION } from "./version.ts";

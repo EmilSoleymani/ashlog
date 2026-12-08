@@ -10,6 +10,10 @@ export const ERROR_CODES = {
   column_not_empty: { status: 409 },
   hierarchy_invalid: { status: 409 },
   parent_cycle: { status: 409 },
+  label_name_taken: { status: 409 },
+  label_archived: { status: 409 },
+  label_other_board: { status: 400 },
+  issue_closed: { status: 409 },
   internal: { status: 500 },
 } as const satisfies Record<string, { status: number }>;
 
@@ -61,4 +65,8 @@ export function conflict(message: string, hint: string, current?: unknown): Ashl
 
 export function hierarchyInvalid(message: string, hint: string): AshlogError {
   return new AshlogError("hierarchy_invalid", message, hint);
+}
+
+export function issueClosed(message: string, hint: string): AshlogError {
+  return new AshlogError("issue_closed", message, hint);
 }
