@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnySQLiteColumn,
   index,
   integer,
   primaryKey,
@@ -75,7 +76,8 @@ export const READINESS = [
 // An issue belongs to one board and sits in one of its columns (its status). Its
 // key is the board key plus `number`. `rank` orders a column's issues, highest
 // first (see rank.ts). `version` goes up by one on every change, for
-// `if_version` checks (ADR 0010).
+// `if_version` checks (ADR 0010). `parent_id` is the issue it sits under, on
+// the same board; the core keeps the hierarchy at three levels (ADR 0002).
 export const issues = sqliteTable(
   "issues",
   {
@@ -92,6 +94,7 @@ export const issues = sqliteTable(
     description: text("description").notNull().default(""),
     readiness: text("readiness", { enum: READINESS }).notNull(),
     rank: text("rank").notNull(),
+    parentId: integer("parent_id").references((): AnySQLiteColumn => issues.id),
     version: integer("version").notNull().default(1),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
@@ -99,6 +102,7 @@ export const issues = sqliteTable(
   (t) => [
     uniqueIndex("issues_board_number_unique").on(t.boardId, t.number),
     index("issues_column_rank").on(t.columnId, t.rank),
+    index("issues_parent").on(t.parentId),
   ],
 );
 
@@ -151,6 +155,9 @@ export const ACTIVITY_ACTIONS = [
   "issue.created",
   "issue.updated",
   "issue.moved",
+  "issue.parent_changed",
+  "issue.child_added",
+  "issue.child_removed",
   "issue.labeled",
   "issue.unlabeled",
   "label.created",

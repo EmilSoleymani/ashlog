@@ -24,12 +24,14 @@ describe("AshlogError", () => {
       "column_category_required",
       "column_not_empty",
       "conflict",
+      "hierarchy_invalid",
       "internal",
       "issue_closed",
       "label_archived",
       "label_name_taken",
       "label_other_board",
       "not_found",
+      "parent_cycle",
       "validation_failed",
     ]);
   });

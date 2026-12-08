@@ -94,14 +94,24 @@ For rework, push to the PR's existing branch, reply to each review comment sayin
 
 ### Local testing steps
 
-The owner tests on their own machine (macOS, Node 26 and pnpm already installed, the repo already cloned). Write numbered steps they can paste in order:
+The owner tests on their own Mac in **zsh** (Node 26 and pnpm already installed, the repo already cloned). zsh does not split an unquoted variable into words, so never put curl flags in a variable: `J='-H content-type:application/json'` then `curl $J ...` sends one broken header, the server answers 400 with an empty body, and nothing prints. Put only values in variables and write flags inline: `H='content-type: application/json'`, then `curl -s -H "$H" ...`. End a curl that prints JSON with `; echo`, and add `-w ' [%{http_code}]\n'` where the status matters.
 
-1. Fetch and switch to the PR branch, then `pnpm install` and `pnpm check` (the same lint, typecheck and tests as CI).
-2. Start what the change touches on a throwaway database: `pnpm start:test` serves on `/tmp/ashlog-test.db`. For another path use an absolute `--db` path (`pnpm start --db /abs/path.db`; `pnpm start` runs from `packages/cli`) and no `--` before the flags (pnpm passes it through and the server then ignores them).
-3. Exercise the change itself: `curl` commands for routes, `ashlog` commands for the CLI, or what to click and where for UI work. Give the expected output or status for each, including at least one error case where the change has one.
-4. Any setup a behaviour needs to show up (an existing database, a second start), and how to clean up (`pnpm cleanup` deletes `/tmp/ashlog-test.db*`).
+Give every command as a copy/paste block, in this order:
 
-Run the steps yourself before posting them and fix any that do not work. For a change with nothing to run (docs or config only), say so and list what to read instead.
+1. **Setup**: one block that fetches, switches, installs and runs the same checks as CI:
+   ```sh
+   git fetch origin <branch> && git switch <branch> && git pull && pnpm install && pnpm check
+   ```
+2. **Start**: one block that clears the old test database and starts the server on it (`/tmp/ashlog-test.db`). It keeps running, so the rest goes in a second terminal:
+   ```sh
+   pnpm cleanup && pnpm start:test
+   ```
+   For another database path use an absolute `--db` path (`pnpm start --db /abs/path.db`; `pnpm start` runs from `packages/cli`) and no `--` before the flags (pnpm passes it through and the server then ignores them).
+3. **Test data**, only if needed: one block that sets the variables (`B=http://127.0.0.1:3000; H='content-type: application/json'`) and builds the starting state in the database.
+4. **Test cases**: a numbered list, one case per item. Each says what it tests and the expected output or status, then gives its own copy/paste block with the command (`curl` for routes, `ashlog` for the CLI, or what to click and where for UI work). Include at least one error case where the change has one.
+5. **Cleanup**: stop the server with Ctrl+C, then a block with `pnpm cleanup` (it deletes `/tmp/ashlog-test.db*`).
+
+Run every block yourself before posting it and fix any that do not work. For a change with nothing to run (docs or config only), say so and list what to read instead.
 
 ## 7. Ask, or give up
 

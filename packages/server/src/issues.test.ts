@@ -45,8 +45,9 @@ describe("issues over HTTP", () => {
     const send = await setup();
     const res = await send("POST", "/boards/ASH/issues", { type: "task", title: "T" });
     const created = (await res.json()) as { id: number };
-    expect(await (await send("GET", "/issues/ash-1")).json()).toEqual(created);
-    expect(await (await send("GET", `/issues/${created.id}`)).json()).toEqual(created);
+    const detail = { ...created, children: [], epicProgress: null };
+    expect(await (await send("GET", "/issues/ash-1")).json()).toEqual(detail);
+    expect(await (await send("GET", `/issues/${created.id}`)).json()).toEqual(detail);
     const missing = await send("GET", "/issues/ASH-9");
     expect(missing.status).toBe(404);
     expect(await missing.json()).toMatchObject({ code: "not_found" });
@@ -141,5 +142,44 @@ describe("listing and moving issues over HTTP", () => {
       action: "issue.updated",
       changes: { readiness: { from: "needs_triage", to: "ready_for_agent" } },
     });
+  });
+});
+
+describe("parents and epic progress over HTTP", () => {
+  it("PUT /parent sets and clears a parent; GET shows children and epic progress", async () => {
+    const send = await setup();
+    await send("POST", "/boards/ASH/issues", { type: "epic", title: "E" });
+    await send("POST", "/boards/ASH/issues", { type: "story", title: "S" });
+    const set = await send("PUT", "/issues/ASH-2/parent", { parent: "ash-1", if_version: 1 });
+    expect(set.status).toBe(200);
+    expect(await set.json()).toMatchObject({ key: "ASH-2", parentKey: "ASH-1", version: 2 });
+    expect(await (await send("GET", "/issues/ASH-1")).json()).toMatchObject({
+      children: [{ key: "ASH-2", title: "S", status: "Todo" }],
+      epicProgress: {
+        total: 1,
+        done: 0,
+        byCategory: { backlog: 0, todo: 1, in_progress: 0, in_review: 0, done: 0 },
+      },
+    });
+    const cleared = await send("PUT", "/issues/ASH-2/parent", { parent: null });
+    expect(await cleared.json()).toMatchObject({ parentKey: null, version: 3 });
+  });
+
+  it("PUT /parent refuses an epic, a cycle and a stale version with 409", async () => {
+    const send = await setup();
+    await send("POST", "/boards/ASH/issues", { type: "epic", title: "E" });
+    await send("POST", "/boards/ASH/issues", { type: "story", title: "S" });
+    await send("POST", "/boards/ASH/issues", { type: "task", title: "T" });
+    const epic = await send("PUT", "/issues/ASH-1/parent", { parent: "ASH-2" });
+    expect(epic.status).toBe(409);
+    expect(await epic.json()).toMatchObject({ code: "hierarchy_invalid" });
+    await send("PUT", "/issues/ASH-3/parent", { parent: "ASH-2" });
+    const cycle = await send("PUT", "/issues/ASH-2/parent", { parent: "ASH-3" });
+    expect(cycle.status).toBe(409);
+    expect(await cycle.json()).toMatchObject({ code: "parent_cycle" });
+    const stale = await send("PUT", "/issues/ASH-3/parent", { parent: null, if_version: 1 });
+    expect(await stale.json()).toMatchObject({ code: "conflict", current: { key: "ASH-3" } });
+    const bad = await send("PUT", "/issues/ASH-3/parent", { parent: true });
+    expect(bad.status).toBe(400);
   });
 });

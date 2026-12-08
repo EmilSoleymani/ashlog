@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, lt, max, min, ne, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, max, min, ne, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { created, diff, recordActivity } from "./activity.ts";
 import { type Actor, checkActor } from "./actors.ts";
@@ -12,7 +12,14 @@ import {
   STATUS_CATEGORIES,
   TICKET_TYPES,
 } from "./db/schema.ts";
-import { AshlogError, conflict, issueClosed, notFound, validationFailed } from "./errors.ts";
+import {
+  AshlogError,
+  conflict,
+  hierarchyInvalid,
+  issueClosed,
+  notFound,
+  validationFailed,
+} from "./errors.ts";
 import { labelNamesByIssue } from "./labels.ts";
 import { rankBetween } from "./rank.ts";
 
@@ -42,6 +49,8 @@ export const IssueSchema = z.object({
   statusCategory: z.enum(STATUS_CATEGORIES),
   /** Orders the issues in a column, highest first. */
   rank: z.string(),
+  /** The key of the issue this one sits under, on the same board. */
+  parentKey: z.string().nullable(),
   /** The names of its labels, sorted. */
   labels: z.array(z.string()),
   version: z.number().int(),
@@ -94,22 +103,27 @@ export const issueFields = {
   status: columns.name,
   statusCategory: columns.category,
   rank: issues.rank,
+  // A parent is always on the same board, so its number is enough for its key.
+  parentNumber: sql<
+    number | null
+  >`(select p.number from ${issues} p where p.id = ${issues.parentId})`,
   version: issues.version,
   createdAt: issues.createdAt,
   updatedAt: issues.updatedAt,
 };
 
-type IssueRow = Omit<Issue, "key" | "labels">;
+type IssueRow = Omit<Issue, "key" | "labels" | "parentKey"> & { parentNumber: number | null };
 
-/** Completes issue rows with their keys and labels. */
+/** Completes issue rows with their keys, parent keys and labels. */
 export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
   const names = labelNamesByIssue(
     db,
     rows.map((r) => r.id),
   );
-  return rows.map((row) => ({
+  return rows.map(({ parentNumber, ...row }) => ({
     key: `${row.boardKey}-${row.number}`,
     ...row,
+    parentKey: parentNumber === null ? null : `${row.boardKey}-${parentNumber}`,
     labels: names.get(row.id) ?? [],
   }));
 }
@@ -256,6 +270,7 @@ export function updateIssue(
       description: changes.description ?? issue.description,
       readiness: changes.readiness ?? issue.readiness,
     };
+    if (next.type !== issue.type) checkTypeChange(db, issue, next.type);
     if (next.readiness !== issue.readiness && isClosed(issue)) {
       throw issueClosed(
         `Issue ${issue.key} is closed (${issue.status}), so its readiness cannot change.`,
@@ -286,6 +301,30 @@ export function updateIssue(
     });
     return updated;
   });
+}
+
+/** Keeps the hierarchy at three levels when an issue becomes or stops being an epic. */
+function checkTypeChange(db: Database, issue: Issue, type: TicketType): void {
+  if (type === "epic" && issue.parentKey !== null) {
+    throw hierarchyInvalid(
+      `${issue.key} cannot become an epic: it sits under ${issue.parentKey}, and an epic never has a parent.`,
+      `Clear its parent first with PUT /issues/${issue.key}/parent.`,
+    );
+  }
+  if (issue.type === "epic" && type !== "epic") {
+    const children = db.select({ id: issues.id }).from(issues).where(eq(issues.parentId, issue.id));
+    const grandchild = db
+      .select({ id: issues.id })
+      .from(issues)
+      .where(inArray(issues.parentId, children))
+      .get();
+    if (grandchild) {
+      throw hierarchyInvalid(
+        `${issue.key} cannot stop being an epic: its children have sub-issues, which would sit below a sub-issue.`,
+        "Move those sub-issues out first; the hierarchy is at most three levels deep.",
+      );
+    }
+  }
 }
 
 const IssueRef = z.union([z.string().min(1), z.number().int()]);
