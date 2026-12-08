@@ -7,6 +7,7 @@ import {
   createTestDatabase,
   DEFAULT_PERSON,
   getIssue,
+  LABEL_COLORS,
   labelIssue,
   listBoardActivity,
   listIssueActivity,
@@ -46,13 +47,33 @@ describe("labels", () => {
     expect(bug).toMatchObject({ name: "bug", color: "#ff0000", archivedAt: null });
     createLabel(db, person, "ASH", { name: "Area: UI" });
     expect(listLabels(db, "ASH").map((l) => l.name)).toEqual(["Area: UI", "bug"]);
-    expect(listLabels(db, "ASH")[0]?.color).toBe("#6b7280");
     expect(listLabels(db, "GAME")).toEqual([]);
     const [entry] = listBoardActivity(db, "ASH").activity;
     expect(entry).toMatchObject({ action: "label.created", labelId: expect.any(Number) });
-    expect(errorOf(() => createLabel(db, person, "ASH", { name: "x", color: "red" })).code).toBe(
+    expect(errorOf(() => createLabel(db, person, "ASH", { name: "x", color: "#12345" })).code).toBe(
       "validation_failed",
     );
+  });
+
+  it("takes a colour by name or hex code, and picks a random named colour by default", () => {
+    const db = setup();
+    expect(Object.keys(LABEL_COLORS)).toHaveLength(20);
+    const color = (input: string) =>
+      createLabel(db, person, "ASH", { name: input, color: input }).color;
+    expect(color("Teal")).toBe(LABEL_COLORS.teal);
+    expect(color("#ABCDEF")).toBe("#abcdef");
+    expect(color("123abc")).toBe("#123abc");
+    const first = createLabel(db, person, "ASH", { name: "a" }, t1, () => 0);
+    const last = createLabel(db, person, "ASH", { name: "b" }, t1, () => 0.999);
+    expect([first.color, last.color]).toEqual([LABEL_COLORS.red, LABEL_COLORS.brown]);
+    expect(Object.values(LABEL_COLORS)).toContain(
+      createLabel(db, person, "ASH", { name: "c" }).color,
+    );
+    expect(errorOf(() => createLabel(db, person, "ASH", { name: "d", color: "beige" })).code).toBe(
+      "validation_failed",
+    );
+    const id = listLabels(db, "ASH")[0]?.id ?? 0;
+    expect(updateLabel(db, person, "ASH", id, { color: "PINK" }).color).toBe(LABEL_COLORS.pink);
   });
 
   it("keeps names unique per board, ignoring case", () => {
@@ -146,6 +167,8 @@ describe("labels", () => {
       listIssues(db, "ASH", { label }).issues.map((i) => i.key);
     expect(keys("BUG")).toEqual(["ASH-1", "ASH-2"]);
     expect(keys(["bug", "ui"])).toEqual(["ASH-2"]);
+    const any = listIssues(db, "ASH", { label: ["ui", "bug"], labelMatch: "any" });
+    expect(any.issues.map((i) => i.key)).toEqual(["ASH-1", "ASH-2"]);
     expect(listIssues(db, "ASH", { label: "ui", detail: "full" }).issues[0]).toMatchObject({
       labels: ["bug", "ui"],
     });

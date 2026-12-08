@@ -80,7 +80,12 @@ const ListIssuesQuery = z.object({
     .openapi(query("readiness", "Only this readiness")),
   label: ListIssuesSchema.shape.label
     .clone()
-    .openapi(query("label", "Only issues with this label; repeat it to require several")),
+    .openapi(query("label", "Only issues with this label; repeat it for several")),
+  labelMatch: ListIssuesSchema.shape.labelMatch
+    .clone()
+    .openapi(
+      query("labelMatch", "all (default): issues with every label given; any: with at least one"),
+    ),
   detail: ListIssuesSchema.shape.detail
     .clone()
     .openapi(

@@ -5,6 +5,7 @@ import {
   UpdateLabelSchema as CoreUpdateLabelSchema,
   createLabel,
   type Database,
+  LABEL_COLORS,
   labelIssue,
   listLabels,
   unlabelIssue,
@@ -25,12 +26,17 @@ const CreateLabelSchema = CoreCreateLabelSchema.extend({
   name: CoreCreateLabelSchema.shape.name
     .clone()
     .openapi({ description: "Unique on the board, ignoring case", example: "bug" }),
-  color: CoreCreateLabelSchema.shape.color
-    .clone()
-    .openapi({ description: "#rrggbb; defaults to #6b7280", example: "#d9480f" }),
+  color: CoreCreateLabelSchema.shape.color.clone().openapi({
+    description:
+      "A colour name from GET /label-colors (any case) or a hex code like #d9480f; a random named colour when left out",
+    example: "teal",
+  }),
 }).openapi("CreateLabel");
 
 const UpdateLabelSchema = CoreUpdateLabelSchema.extend({
+  color: CoreUpdateLabelSchema.shape.color
+    .clone()
+    .openapi({ description: "A colour name from GET /label-colors or a hex code" }),
   archived: CoreUpdateLabelSchema.shape.archived
     .clone()
     .openapi({ description: "true archives the label, false restores it" }),
@@ -74,6 +80,22 @@ const error = (description: string) => json(ErrorSchema, description);
 const body = <T extends z.ZodType>(schema: T) => ({
   required: true,
   content: { "application/json": { schema } },
+});
+
+const LabelColorSchema = z
+  .object({
+    name: z.string().openapi({ example: "teal" }),
+    hex: z.string().openapi({ example: "#1098ad" }),
+  })
+  .openapi("LabelColor");
+
+const listLabelColorsRoute = createRoute({
+  method: "get",
+  path: "/label-colors",
+  summary: "List the named label colours (new labels get one at random)",
+  responses: {
+    200: json(z.object({ colors: z.array(LabelColorSchema) }), "The 20 named colours"),
+  },
 });
 
 const listLabelsRoute = createRoute({
@@ -139,7 +161,9 @@ const unlabelIssueRoute = createRoute({
 });
 
 export function labelRoutes(db: Database) {
+  const colors = Object.entries(LABEL_COLORS).map(([name, hex]) => ({ name, hex }));
   return newRouter()
+    .openapi(listLabelColorsRoute, (c) => c.json({ colors }, 200))
     .openapi(listLabelsRoute, (c) =>
       c.json({ labels: listLabels(db, c.req.valid("param").key) }, 200),
     )

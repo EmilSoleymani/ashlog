@@ -9,13 +9,54 @@ import { AshlogError, notFound } from "./errors.ts";
 import { getIssue, type Issue, parse } from "./issues.ts";
 
 const NAME_MAX = 50;
-const DEFAULT_COLOR = "#6b7280";
+
+/** The named label colours. A new label without a colour gets one of these at random. */
+export const LABEL_COLORS = {
+  red: "#e03131",
+  coral: "#ff6b6b",
+  orange: "#f76707",
+  amber: "#f59f00",
+  yellow: "#fcc419",
+  lime: "#82c91e",
+  green: "#37b24d",
+  emerald: "#0ca678",
+  mint: "#38d9a9",
+  teal: "#1098ad",
+  cyan: "#22b8cf",
+  sky: "#339af0",
+  blue: "#1971c2",
+  indigo: "#4c6ef5",
+  violet: "#7950f2",
+  purple: "#9c36b5",
+  grape: "#cc5de8",
+  magenta: "#d6336c",
+  pink: "#f06595",
+  brown: "#b35c1e",
+} as const satisfies Record<string, string>;
+export type LabelColorName = keyof typeof LABEL_COLORS;
+
+const COLOR_NAMES = Object.keys(LABEL_COLORS) as LabelColorName[];
+
+/** One of the named colours, picked with `random` (a number in [0, 1)). */
+export function randomLabelColor(random: () => number = Math.random): string {
+  const name = COLOR_NAMES[Math.floor(random() * COLOR_NAMES.length)] ?? "red";
+  return LABEL_COLORS[name];
+}
+
 const name = z.string().trim().min(1).max(NAME_MAX);
+/** A colour name from LABEL_COLORS (any case) or a hex code, with or without "#"; stored as #rrggbb. */
 const color = z
   .string()
-  .regex(/^#[0-9a-fA-F]{6}$/, "must be a #rrggbb colour")
-  .transform((c) => c.toLowerCase());
-const HINT = `Label names are 1-${NAME_MAX} characters; colours are #rrggbb.`;
+  .trim()
+  .toLowerCase()
+  .transform((c, ctx) => {
+    if (Object.hasOwn(LABEL_COLORS, c)) return LABEL_COLORS[c as LabelColorName];
+    const hex = /^#?([0-9a-f]{6})$/.exec(c);
+    if (hex) return `#${hex[1]}`;
+    ctx.addIssue({ code: "custom", message: "must be a colour name or a #rrggbb code" });
+    return z.NEVER;
+  });
+const HINT = `Label names are 1-${NAME_MAX} characters; a colour is #rrggbb or one of ${COLOR_NAMES.join(", ")}.`;
 
 export const LabelSchema = z.object({
   id: z.number().int(),
@@ -28,7 +69,7 @@ export const LabelSchema = z.object({
 });
 export type Label = z.infer<typeof LabelSchema>;
 
-export const CreateLabelSchema = z.object({ name, color: color.default(DEFAULT_COLOR) });
+export const CreateLabelSchema = z.object({ name, color: color.optional() });
 export type CreateLabelInput = z.input<typeof CreateLabelSchema>;
 
 export const UpdateLabelSchema = z.object({
@@ -105,10 +146,12 @@ export function createLabel(
   boardKey: string,
   input: CreateLabelInput,
   now = new Date(),
+  random: () => number = Math.random,
 ): Label {
   checkActor(actor);
   const board = getBoardRow(db, boardKey);
-  const fields = parse(CreateLabelSchema, input, HINT);
+  const parsed = parse(CreateLabelSchema, input, HINT);
+  const fields = { name: parsed.name, color: parsed.color ?? randomLabelColor(random) };
   const at = now.toISOString();
   return db.transaction(() => {
     checkNameFree(db, board, fields.name);
@@ -279,10 +322,10 @@ export function labelNamesByIssue(db: Database, issueIds: number[]): Map<number,
   return byIssue;
 }
 
-/** The ids of the issues that carry a label, as a subquery for list filters. */
-export function issuesWithLabel(db: Database, labelId: number) {
+/** The ids of the issues that carry any of these labels, as a subquery for list filters. */
+export function issuesWithLabels(db: Database, labelIds: number[]) {
   return db
     .select({ id: issueLabels.issueId })
     .from(issueLabels)
-    .where(eq(issueLabels.labelId, labelId));
+    .where(inArray(issueLabels.labelId, labelIds));
 }

@@ -550,6 +550,23 @@
           }
         }
       },
+      "LabelColor": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "teal"
+          },
+          "hex": {
+            "type": "string",
+            "example": "#1098ad"
+          }
+        },
+        "required": [
+          "name",
+          "hex"
+        ]
+      },
       "Label": {
         "type": "object",
         "properties": {
@@ -597,10 +614,8 @@
           },
           "color": {
             "type": "string",
-            "pattern": "^#[0-9a-fA-F]{6}$",
-            "default": "#6b7280",
-            "description": "#rrggbb; defaults to #6b7280",
-            "example": "#d9480f"
+            "description": "A colour name from GET /label-colors (any case) or a hex code like #d9480f; a random named colour when left out",
+            "example": "teal"
           }
         },
         "required": [
@@ -617,7 +632,7 @@
           },
           "color": {
             "type": "string",
-            "pattern": "^#[0-9a-fA-F]{6}$"
+            "description": "A colour name from GET /label-colors or a hex code"
           },
           "archived": {
             "type": "boolean",
@@ -1328,11 +1343,26 @@
                   }
                 }
               ],
-              "description": "Only issues with this label; repeat it to require several"
+              "description": "Only issues with this label; repeat it for several"
             },
             "required": false,
-            "description": "Only issues with this label; repeat it to require several",
+            "description": "Only issues with this label; repeat it for several",
             "name": "label",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "any"
+              ],
+              "default": "all",
+              "description": "all (default): issues with every label given; any: with at least one"
+            },
+            "required": false,
+            "description": "all (default): issues with every label given; any: with at least one",
+            "name": "labelMatch",
             "in": "query"
           },
           {
@@ -1579,6 +1609,34 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IssueConflict"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/label-colors": {
+      "get": {
+        "summary": "List the named label colours (new labels get one at random)",
+        "responses": {
+          "200": {
+            "description": "The 20 named colours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "colors": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LabelColor"
+                      }
+                    }
+                  },
+                  "required": [
+                    "colors"
+                  ]
                 }
               }
             }

@@ -12,7 +12,7 @@ import {
 } from "./db/schema.ts";
 import { validationFailed } from "./errors.ts";
 import { type Issue, IssueSchema, issueFields, parse, withKeys } from "./issues.ts";
-import { findLabel, issuesWithLabel } from "./labels.ts";
+import { findLabel, issuesWithLabels } from "./labels.ts";
 
 /** Issue lists hold this many issues a page unless asked for another size (ADR 0010). */
 export const ISSUE_PAGE_SIZE = 25;
@@ -35,11 +35,12 @@ export const ListIssuesSchema = z.object({
   statusCategory: z.enum(STATUS_CATEGORIES).optional(),
   type: z.enum(TICKET_TYPES).optional(),
   readiness: z.enum(READINESS).optional(),
-  /** Label names: only issues carrying every one of them. */
+  /** Label names: only issues carrying every one of them, or any one with labelMatch=any. */
   label: z
     .union([z.string(), z.array(z.string())])
     .transform((l) => (Array.isArray(l) ? l : [l]))
     .optional(),
+  labelMatch: z.enum(["all", "any"]).default("all"),
   detail: z.enum(["concise", "full"]).default("concise"),
   limit: z.coerce.number().int().min(1).max(PAGE_MAX).default(ISSUE_PAGE_SIZE),
   cursor: z.string().optional(),
@@ -86,14 +87,14 @@ export function listIssues(db: Database, boardKey: string, input: ListIssuesInpu
   const query = parse(
     ListIssuesSchema,
     input,
-    `Filters are status (a column id), statusCategory, type, readiness and label; limit is 1-${PAGE_MAX}.`,
+    `Filters are status (a column id), statusCategory, type, readiness and label (labelMatch all or any); limit is 1-${PAGE_MAX}.`,
   );
   const where: (SQL | undefined)[] = [eq(issues.boardId, board.id)];
   if (query.status !== undefined) where.push(eq(issues.columnId, query.status));
   if (query.statusCategory) where.push(eq(columns.category, query.statusCategory));
   if (query.type) where.push(eq(issues.type, query.type));
   if (query.readiness) where.push(eq(issues.readiness, query.readiness));
-  for (const name of query.label ?? []) {
+  const labelIds = (query.label ?? []).map((name) => {
     const label = findLabel(db, board.id, name.trim());
     if (!label) {
       throw validationFailed(
@@ -101,7 +102,12 @@ export function listIssues(db: Database, boardKey: string, input: ListIssuesInpu
         `Filter by label names from GET /boards/${board.key}/labels.`,
       );
     }
-    where.push(inArray(issues.id, issuesWithLabel(db, label.id)));
+    return label.id;
+  });
+  if (labelIds.length && query.labelMatch === "any") {
+    where.push(inArray(issues.id, issuesWithLabels(db, labelIds)));
+  } else {
+    for (const id of labelIds) where.push(inArray(issues.id, issuesWithLabels(db, [id])));
   }
   if (query.cursor !== undefined) {
     const [position, rank, id] = decodeCursor(query.cursor);
