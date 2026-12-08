@@ -36,23 +36,26 @@ Totals: about **84 agent tickets, 115-140 runs, 35-55 h of owner review**, plus 
 
 ## Ticket rules
 
+Phases 1-3 were written on 2026-12-08: epics [#50](https://github.com/EmilSoleymani/ashlog/issues/50), [#51](https://github.com/EmilSoleymani/ashlog/issues/51) and [#52](https://github.com/EmilSoleymani/ashlog/issues/52) (34 tickets), all blocked behind the skeleton issue [#49](https://github.com/EmilSoleymani/ashlog/issues/49). Every ticket carries an explicit model label.
+
 - **Written phase by phase.** Phases 1-3 are written right after #18 closes (with `/to-tickets`); each later phase once the one before it is about half merged, so tickets can name real files and functions.
 - **Shape (ADR 0013):** what to build, checkable done criteria, the areas it touches (`core`, `server`, `web`), a model label, native blocked-by edges, and "needs a proof spec" on UI tickets. About 400 changed lines at most; bigger work is split.
 - **Tests:** every core rule gets Vitest tests through the core. Every UI ticket adds or updates its proof spec and one Playwright e2e test for its main flow.
-- **Model labels:** everything is Sonnet (unlabelled) except these six, labelled `model:opus`:
+- **Model labels:** everything is Sonnet except these seven, labelled `model:opus`:
   1. Claim next: atomic claim, pickable rules, and the order (rework, then tier, then rank) (phase 2)
-  2. Person and agent tokens: hashing, expiry and the held-issue limit on every write (phase 2)
-  3. GitHub connections: App manifest flow and encrypted secrets (phase 5)
-  4. ETag poller, needs rework and done on merge (phase 5)
-  5. Board drag-and-drop with epic rows (phase 4)
-  6. Import apply in resumable all-or-nothing parts (phase 7)
+  2. Person and agent tokens: hashing, expiry and auth on every route (phase 2)
+  3. Held-issue limit on every agent write, split from tokens because it needs claims first (phase 2)
+  4. GitHub connections: App manifest flow and encrypted secrets (phase 5)
+  5. ETag poller, needs rework and done on merge (phase 5)
+  6. Board drag-and-drop with epic rows (phase 4)
+  7. Import apply in resumable all-or-nothing parts (phase 7)
 
 ## Build tasks
 
 Updates ADR 0013, which planned an Opus task only after Sonnet proved itself:
 
 - **Sonnet:** every 2 hours, around the clock, as ADR 0013 decided.
-- **Opus:** set up in the skeleton session, **once nightly**. The owner runs it by hand when several Opus tickets are unblocked at once (most likely Dec 13-18, tokens then claim next). It can be switched off once the import apply ticket merges.
+- **Opus:** set up in the skeleton session, **once nightly**. The owner runs it by hand when several Opus tickets are unblocked at once (most likely Dec 13-20: tokens, then claim next, then the held-issue limit). It can be switched off once the import apply ticket merges.
 - At most 2 Opus tickets are unblocked at the same time.
 
 ## Open-source hygiene (phase 6)
