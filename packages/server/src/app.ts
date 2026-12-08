@@ -4,6 +4,7 @@ import { activityRoutes } from "./routes/activity.ts";
 import { boardRoutes } from "./routes/boards.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { issueRoutes } from "./routes/issues.ts";
+import { labelRoutes } from "./routes/labels.ts";
 
 export interface AppOptions {
   db: Database;
@@ -24,6 +25,7 @@ export function createApp({ db }: AppOptions) {
   app.route("/", healthRoutes(db));
   app.route("/", boardRoutes(db));
   app.route("/", issueRoutes(db));
+  app.route("/", labelRoutes(db));
   app.route("/", activityRoutes(db));
   app.doc31("/openapi.json", OPENAPI_CONFIG);
   return app;

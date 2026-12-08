@@ -83,4 +83,19 @@ export {
   UpdateIssueSchema,
   updateIssue,
 } from "./issues.ts";
+export {
+  type CreateLabelInput,
+  CreateLabelSchema,
+  createLabel,
+  type Label,
+  type LabelRefInput,
+  LabelRefSchema,
+  LabelSchema,
+  labelIssue,
+  listLabels,
+  type UpdateLabelInput,
+  UpdateLabelSchema,
+  unlabelIssue,
+  updateLabel,
+} from "./labels.ts";
 export { VERSION } from "./version.ts";

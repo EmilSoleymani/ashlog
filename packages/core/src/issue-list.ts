@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, lt, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, or, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
@@ -11,7 +11,8 @@ import {
   TICKET_TYPES,
 } from "./db/schema.ts";
 import { validationFailed } from "./errors.ts";
-import { type Issue, IssueSchema, issueFields, parse, withKey } from "./issues.ts";
+import { type Issue, IssueSchema, issueFields, parse, withKeys } from "./issues.ts";
+import { findLabel, issuesWithLabel } from "./labels.ts";
 
 /** Issue lists hold this many issues a page unless asked for another size (ADR 0010). */
 export const ISSUE_PAGE_SIZE = 25;
@@ -34,6 +35,11 @@ export const ListIssuesSchema = z.object({
   statusCategory: z.enum(STATUS_CATEGORIES).optional(),
   type: z.enum(TICKET_TYPES).optional(),
   readiness: z.enum(READINESS).optional(),
+  /** Label names: only issues carrying every one of them. */
+  label: z
+    .union([z.string(), z.array(z.string())])
+    .transform((l) => (Array.isArray(l) ? l : [l]))
+    .optional(),
   detail: z.enum(["concise", "full"]).default("concise"),
   limit: z.coerce.number().int().min(1).max(PAGE_MAX).default(ISSUE_PAGE_SIZE),
   cursor: z.string().optional(),
@@ -80,13 +86,23 @@ export function listIssues(db: Database, boardKey: string, input: ListIssuesInpu
   const query = parse(
     ListIssuesSchema,
     input,
-    `Filters are status (a column id), statusCategory, type and readiness; limit is 1-${PAGE_MAX}.`,
+    `Filters are status (a column id), statusCategory, type, readiness and label; limit is 1-${PAGE_MAX}.`,
   );
   const where: (SQL | undefined)[] = [eq(issues.boardId, board.id)];
   if (query.status !== undefined) where.push(eq(issues.columnId, query.status));
   if (query.statusCategory) where.push(eq(columns.category, query.statusCategory));
   if (query.type) where.push(eq(issues.type, query.type));
   if (query.readiness) where.push(eq(issues.readiness, query.readiness));
+  for (const name of query.label ?? []) {
+    const label = findLabel(db, board.id, name.trim());
+    if (!label) {
+      throw validationFailed(
+        `Board ${board.key} has no label "${name}".`,
+        `Filter by label names from GET /boards/${board.key}/labels.`,
+      );
+    }
+    where.push(inArray(issues.id, issuesWithLabel(db, label.id)));
+  }
   if (query.cursor !== undefined) {
     const [position, rank, id] = decodeCursor(query.cursor);
     where.push(
@@ -109,7 +125,10 @@ export function listIssues(db: Database, boardKey: string, input: ListIssuesInpu
   const more = rows.length > query.limit;
   const kept = rows.slice(0, query.limit);
   const last = kept.at(-1);
-  const page = kept.map(({ position: _, ...row }) => withKey(row));
+  const page = withKeys(
+    db,
+    kept.map(({ position: _, ...row }) => row),
+  );
   return {
     issues: query.detail === "full" ? page : page.map((i) => ConciseIssueSchema.parse(i)),
     nextCursor: more && last ? encodeCursor([last.position, last.rank, last.id]) : null,

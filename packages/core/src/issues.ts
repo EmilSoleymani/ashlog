@@ -13,6 +13,7 @@ import {
   TICKET_TYPES,
 } from "./db/schema.ts";
 import { AshlogError, conflict, notFound, validationFailed } from "./errors.ts";
+import { labelNamesByIssue } from "./labels.ts";
 import { rankBetween } from "./rank.ts";
 
 export { READINESS, TICKET_TYPES };
@@ -41,6 +42,8 @@ export const IssueSchema = z.object({
   statusCategory: z.enum(STATUS_CATEGORIES),
   /** Orders the issues in a column, highest first. */
   rank: z.string(),
+  /** The names of its labels, sorted. */
+  labels: z.array(z.string()),
   version: z.number().int(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -94,9 +97,20 @@ export const issueFields = {
   updatedAt: issues.updatedAt,
 };
 
-type IssueRow = Omit<Issue, "key">;
+type IssueRow = Omit<Issue, "key" | "labels">;
 
-export const withKey = (row: IssueRow): Issue => ({ key: `${row.boardKey}-${row.number}`, ...row });
+/** Completes issue rows with their keys and labels. */
+export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
+  const names = labelNamesByIssue(
+    db,
+    rows.map((r) => r.id),
+  );
+  return rows.map((row) => ({
+    key: `${row.boardKey}-${row.number}`,
+    ...row,
+    labels: names.get(row.id) ?? [],
+  }));
+}
 
 function selectIssue(db: Database, where: SQL | undefined): Issue | undefined {
   const row = db
@@ -106,7 +120,7 @@ function selectIssue(db: Database, where: SQL | undefined): Issue | undefined {
     .innerJoin(columns, eq(issues.columnId, columns.id))
     .where(where)
     .get();
-  return row && withKey(row);
+  return row && withKeys(db, [row])[0];
 }
 
 /** An issue key: a board key, a dash and a number, such as ASH-42. */
