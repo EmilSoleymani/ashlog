@@ -16,7 +16,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { ErrorSchema, newRouter } from "../errors.ts";
 
 // Shapes come from the core; cloning picks up `.openapi()` (see routes/boards.ts).
-const IssueSchema = CoreIssueSchema.extend({
+export const IssueSchema = CoreIssueSchema.extend({
   key: CoreIssueSchema.shape.key.clone().openapi({ description: "Issue key", example: "ASH-42" }),
   type: CoreIssueSchema.shape.type.clone().openapi({ description: "Ticket type" }),
   description: CoreIssueSchema.shape.description.clone().openapi({ description: "Markdown" }),
@@ -81,6 +81,14 @@ const ListIssuesQuery = z.object({
   readiness: ListIssuesSchema.shape.readiness
     .clone()
     .openapi(query("readiness", "Only this readiness")),
+  label: ListIssuesSchema.shape.label
+    .clone()
+    .openapi(query("label", "Only issues with this label; repeat it for several")),
+  labelMatch: ListIssuesSchema.shape.labelMatch
+    .clone()
+    .openapi(
+      query("labelMatch", "all (default): issues with every label given; any: with at least one"),
+    ),
   detail: ListIssuesSchema.shape.detail
     .clone()
     .openapi(

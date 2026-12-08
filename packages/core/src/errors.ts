@@ -8,6 +8,9 @@ export const ERROR_CODES = {
   board_key_immutable: { status: 400 },
   column_category_required: { status: 409 },
   column_not_empty: { status: 409 },
+  label_name_taken: { status: 409 },
+  label_archived: { status: 409 },
+  label_other_board: { status: 400 },
   issue_closed: { status: 409 },
   internal: { status: 500 },
 } as const satisfies Record<string, { status: number }>;

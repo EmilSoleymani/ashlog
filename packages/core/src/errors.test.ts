@@ -26,6 +26,9 @@ describe("AshlogError", () => {
       "conflict",
       "internal",
       "issue_closed",
+      "label_archived",
+      "label_name_taken",
+      "label_other_board",
       "not_found",
       "validation_failed",
     ]);

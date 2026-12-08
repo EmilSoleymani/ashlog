@@ -282,6 +282,12 @@
             "type": "string",
             "description": "Orders the column's issues, highest first; compare as strings"
           },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "version": {
             "type": "integer",
             "description": "Goes up by one on every change; send it back as if_version"
@@ -306,6 +312,7 @@
           "status",
           "statusCategory",
           "rank",
+          "labels",
           "version",
           "createdAt",
           "updatedAt"
@@ -553,6 +560,116 @@
           }
         }
       },
+      "LabelColor": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "teal"
+          },
+          "hex": {
+            "type": "string",
+            "example": "#1098ad"
+          }
+        },
+        "required": [
+          "name",
+          "hex"
+        ]
+      },
+      "Label": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "archivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was archived; archived labels stay on issues but cannot be attached"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color",
+          "archivedAt",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateLabel": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "Unique on the board, ignoring case",
+            "example": "bug"
+          },
+          "color": {
+            "type": "string",
+            "description": "A colour name from GET /label-colors (any case) or a hex code like #d9480f; a random named colour when left out",
+            "example": "teal"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateLabel": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "color": {
+            "type": "string",
+            "description": "A colour name from GET /label-colors or a hex code"
+          },
+          "archived": {
+            "type": "boolean",
+            "description": "true archives the label, false restores it"
+          }
+        }
+      },
+      "LabelRef": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "description": "A label name on the issue's board (any case) or a label id"
+          }
+        },
+        "required": [
+          "label"
+        ]
+      },
       "ActivityPage": {
         "type": "object",
         "properties": {
@@ -592,7 +709,11 @@
               "column.removed",
               "issue.created",
               "issue.updated",
-              "issue.moved"
+              "issue.moved",
+              "issue.labeled",
+              "issue.unlabeled",
+              "label.created",
+              "label.updated"
             ],
             "example": "issue.updated"
           },
@@ -609,6 +730,13 @@
               "null"
             ],
             "description": "The column changed, if any"
+          },
+          "labelId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The label changed, or attached or detached, if any"
           },
           "changes": {
             "type": "object",
@@ -639,6 +767,7 @@
           "action",
           "issueKey",
           "columnId",
+          "labelId",
           "changes",
           "actor",
           "createdAt"
@@ -1213,6 +1342,41 @@
           },
           {
             "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Only issues with this label; repeat it for several"
+            },
+            "required": false,
+            "description": "Only issues with this label; repeat it for several",
+            "name": "label",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "any"
+              ],
+              "default": "all",
+              "description": "all (default): issues with every label given; any: with at least one"
+            },
+            "required": false,
+            "description": "all (default): issues with every label given; any: with at least one",
+            "name": "labelMatch",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "string",
               "enum": [
                 "concise",
@@ -1462,6 +1626,360 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IssueConflict"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/label-colors": {
+      "get": {
+        "summary": "List the named label colours (new labels get one at random)",
+        "responses": {
+          "200": {
+            "description": "The 20 named colours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "colors": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LabelColor"
+                      }
+                    }
+                  },
+                  "required": [
+                    "colors"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/labels": {
+      "get": {
+        "summary": "List a board's labels by name, archived ones included",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The board's labels",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "labels": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Label"
+                      }
+                    }
+                  },
+                  "required": [
+                    "labels"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a label",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLabel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new label",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Label"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name or colour (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The board already has a label with this name (label_name_taken)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/labels/{id}": {
+      "patch": {
+        "summary": "Rename, recolour, archive or restore a label",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 3
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLabel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated label",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Label"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name or colour (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board, or no such label on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The board already has a label with this name (label_name_taken)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/labels": {
+      "post": {
+        "summary": "Attach a label to an issue (attaching it again changes nothing)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabelRef"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The issue with its labels",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The label belongs to another board (label_other_board)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such issue, or no such label on its board",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The label is archived (label_archived)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/labels/{label}": {
+      "delete": {
+        "summary": "Detach a label from an issue (detaching an absent label changes nothing)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "A label name (any case) or id",
+              "example": "bug"
+            },
+            "required": true,
+            "description": "A label name (any case) or id",
+            "name": "label",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The issue with its labels",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The label belongs to another board (label_other_board)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such issue, or no such label on its board",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

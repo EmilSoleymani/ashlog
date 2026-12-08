@@ -21,6 +21,9 @@ const ActivitySchema = CoreActivitySchema.extend({
   columnId: CoreActivitySchema.shape.columnId
     .clone()
     .openapi({ description: "The column changed, if any" }),
+  labelId: CoreActivitySchema.shape.labelId
+    .clone()
+    .openapi({ description: "The label changed, or attached or detached, if any" }),
   changes: CoreActivitySchema.shape.changes.clone().openapi({
     description: "Each changed field with its value before and after (null when absent)",
     example: { title: { from: "Old", to: "New" } },

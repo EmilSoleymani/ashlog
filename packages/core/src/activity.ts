@@ -23,6 +23,8 @@ export const ActivitySchema = z.object({
   issueKey: z.string().nullable(),
   /** The column, when the change was to a column. */
   columnId: z.number().int().nullable(),
+  /** The label, when the change was to a label or to an issue's labels. */
+  labelId: z.number().int().nullable(),
   changes: z.record(z.string(), ChangeSchema),
   actor: ActorSchema,
   createdAt: z.string(),
@@ -55,6 +57,7 @@ interface ActivityEntry {
   boardId: number;
   issueId?: number;
   columnId?: number;
+  labelId?: number;
   action: ActivityAction;
   changes: Changes;
   at: string;
@@ -67,6 +70,7 @@ export function recordActivity(db: Database, actor: Actor, entry: ActivityEntry)
       boardId: entry.boardId,
       issueId: entry.issueId ?? null,
       columnId: entry.columnId ?? null,
+      labelId: entry.labelId ?? null,
       action: entry.action,
       changes: JSON.stringify(entry.changes),
       actorKind: actor.kind,
@@ -96,6 +100,7 @@ function page(db: Database, where: SQL | undefined, cursor: string | undefined):
       boardKey: boards.key,
       number: issues.number,
       columnId: activity.columnId,
+      labelId: activity.labelId,
       changes: activity.changes,
       actorKind: activity.actorKind,
       actorId: activity.actorId,
@@ -114,6 +119,7 @@ function page(db: Database, where: SQL | undefined, cursor: string | undefined):
     action: r.action,
     issueKey: r.boardKey && r.number ? `${r.boardKey}-${r.number}` : null,
     columnId: r.columnId,
+    labelId: r.labelId,
     changes: JSON.parse(r.changes) as Changes,
     actor: { kind: r.actorKind, id: r.actorId },
     createdAt: r.createdAt,
