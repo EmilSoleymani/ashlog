@@ -75,7 +75,7 @@ A `ready-for-agent` ticket must hold: what to build, checkable done criteria, it
 
 ## 6. Open the pull request
 
-1. Push the branch and open a **ready for review** PR (not a draft) titled after the ticket. The body starts with `Closes #<n>`, then a short summary of what changed and how you tested it, then, for UI work, two or three lines on what to look at in the proof.
+1. Push the branch and open a **ready for review** PR (not a draft) titled after the ticket. The body starts with `Closes #<n>`, then a short summary of what changed and how you tested it, then a `## How to test locally` section (see "Local testing steps" below), then, for UI work, two or three lines on what to look at in the proof.
    ```sh
    gh api -X POST repos/EmilSoleymani/ashlog/pulls -f title="..." -f head="<branch>" -f base=main -f body="Closes #<n> ..."
    ```
@@ -88,8 +88,20 @@ A `ready-for-agent` ticket must hold: what to build, checkable done criteria, it
 4. UI work: once checks are green and you are satisfied, add the `ui-proof` label. The PR is not ready until the proof comment exists.
 5. Leave `agent:working` on the ticket; the PR merging closes it.
 6. Log `PR #<pr> for #<n>: <one line> — <session link>` on your task log (section 8).
+7. **End your thread's last message with the local testing steps.** When the run is done and the PR waits for review, the final message you post in your thread must close with the same steps as the PR's `How to test locally` section, so the owner can try the change straight from the thread.
 
-For rework, push to the PR's existing branch, reply to each review comment saying what changed, and log `Rework pushed to PR #<pr> — <session link>`.
+For rework, push to the PR's existing branch, reply to each review comment saying what changed, and log `Rework pushed to PR #<pr> — <session link>`. Update the PR's `How to test locally` section if the steps changed, and end your thread's last message with the current steps.
+
+### Local testing steps
+
+The owner tests on their own machine (macOS, Node 26 and pnpm already installed, the repo already cloned). Write numbered steps they can paste in order:
+
+1. Fetch and switch to the PR branch, then `pnpm install` and `pnpm check` (the same lint, typecheck and tests as CI).
+2. Start what the change touches on a throwaway database, for example `pnpm start --db /tmp/ashlog-test.db`. Use an absolute `--db` path (`pnpm start` runs from `packages/cli`) and no `--` before the flags (pnpm passes it through and the server then ignores them).
+3. Exercise the change itself: `curl` commands for routes, `ashlog` commands for the CLI, or what to click and where for UI work. Give the expected output or status for each, including at least one error case where the change has one.
+4. Any setup a behaviour needs to show up (an existing database, a second start), and how to clean up.
+
+Run the steps yourself before posting them and fix any that do not work. For a change with nothing to run (docs or config only), say so and list what to read instead.
 
 ## 7. Ask, or give up
 
