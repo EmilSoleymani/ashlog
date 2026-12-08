@@ -16,7 +16,9 @@ export const BOARD_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,9}$/;
 const NAME_MAX = 100;
 
 /** A board with its columns, left to right. */
-export const BoardSchema = createSelectSchema(boards).extend({ columns: z.array(ColumnSchema) });
+export const BoardSchema = createSelectSchema(boards)
+  .omit({ nextIssueNumber: true })
+  .extend({ columns: z.array(ColumnSchema) });
 export type Board = z.infer<typeof BoardSchema>;
 
 const boardName = z.string().trim().min(1).max(NAME_MAX);
@@ -61,7 +63,7 @@ function withColumns(db: Database, rows: BoardRow[]): Board[] {
     db,
     rows.map((b) => b.id),
   );
-  return rows.map((b) => ({ ...b, columns: byBoard.get(b.id) ?? [] }));
+  return rows.map(({ nextIssueNumber: _, ...b }) => ({ ...b, columns: byBoard.get(b.id) ?? [] }));
 }
 
 function withColumnsOne(db: Database, row: BoardRow): Board {

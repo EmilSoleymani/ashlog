@@ -214,6 +214,163 @@
             "description": "Move it here, shifting the columns in between"
           }
         }
+      },
+      "Issue": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "key": {
+            "type": "string",
+            "description": "Issue key",
+            "example": "ASH-42"
+          },
+          "boardKey": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "epic",
+              "story",
+              "task",
+              "bug",
+              "spike"
+            ],
+            "description": "Ticket type"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "description": "Markdown"
+          },
+          "readiness": {
+            "type": "string",
+            "enum": [
+              "needs_triage",
+              "needs_info",
+              "ready_for_agent",
+              "ready_for_human"
+            ]
+          },
+          "columnId": {
+            "type": "integer",
+            "description": "The column the issue sits in (its status)"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Goes up by one on every change; send it back as if_version"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "boardKey",
+          "number",
+          "type",
+          "title",
+          "description",
+          "readiness",
+          "columnId",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateIssue": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "epic",
+              "story",
+              "task",
+              "bug",
+              "spike"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Markdown"
+          }
+        },
+        "required": [
+          "type",
+          "title"
+        ]
+      },
+      "IssueConflict": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "current": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Issue"
+                  },
+                  {
+                    "description": "The issue as it is now"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "current"
+            ]
+          }
+        ]
+      },
+      "UpdateIssue": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "epic",
+              "story",
+              "task",
+              "bug",
+              "spike"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 65536
+          },
+          "if_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Apply only if the issue is still at this version; otherwise 409 conflict"
+          }
+        }
       }
     },
     "parameters": {}
@@ -622,6 +779,172 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/issues": {
+      "post": {
+        "summary": "Create an issue (Needs triage, in the board's first Todo column)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIssue"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid title, description or ticket type (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}": {
+      "get": {
+        "summary": "Get an issue by its key or id",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No issue has this key or id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Change an issue's type, title or description",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIssue"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid title, description or ticket type (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No issue has this key or id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "if_version does not match (conflict); `current` is the issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueConflict"
                 }
               }
             }

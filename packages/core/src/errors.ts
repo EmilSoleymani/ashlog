@@ -17,17 +17,21 @@ export interface ErrorBody {
   code: ErrorCode;
   message: string;
   hint: string;
+  /** The current state of what the caller tried to change, on a version conflict. */
+  current?: unknown;
 }
 
 export class AshlogError extends Error {
   readonly code: ErrorCode;
   readonly hint: string;
+  readonly current: unknown;
 
-  constructor(code: ErrorCode, message: string, hint: string) {
+  constructor(code: ErrorCode, message: string, hint: string, current?: unknown) {
     super(message);
     this.name = "AshlogError";
     this.code = code;
     this.hint = hint;
+    this.current = current;
   }
 
   get status(): number {
@@ -35,7 +39,9 @@ export class AshlogError extends Error {
   }
 
   toBody(): ErrorBody {
-    return { code: this.code, message: this.message, hint: this.hint };
+    const body: ErrorBody = { code: this.code, message: this.message, hint: this.hint };
+    if (this.current !== undefined) body.current = this.current;
+    return body;
   }
 }
 
@@ -47,6 +53,6 @@ export function validationFailed(message: string, hint: string): AshlogError {
   return new AshlogError("validation_failed", message, hint);
 }
 
-export function conflict(message: string, hint: string): AshlogError {
-  return new AshlogError("conflict", message, hint);
+export function conflict(message: string, hint: string, current?: unknown): AshlogError {
+  return new AshlogError("conflict", message, hint, current);
 }

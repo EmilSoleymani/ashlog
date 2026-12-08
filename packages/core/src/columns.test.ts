@@ -146,7 +146,16 @@ describe("columns", () => {
     const { db, idOf } = setup();
     const board = getBoard(db, "ASH");
     db.insert(issues)
-      .values({ boardId: board.id, columnId: idOf("In review") })
+      .values({
+        boardId: board.id,
+        columnId: idOf("In review"),
+        number: 1,
+        type: "task",
+        title: "Held",
+        readiness: "needs_triage",
+        createdAt: t0.toISOString(),
+        updatedAt: t0.toISOString(),
+      })
       .run();
     expect(codeOf(() => removeColumn(db, "ASH", idOf("In review")))).toBe("column_not_empty");
     expect(listColumns(db, "ASH")).toHaveLength(6);
