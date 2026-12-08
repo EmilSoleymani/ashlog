@@ -6,6 +6,26 @@
   },
   "components": {
     "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "not_found"
+          },
+          "message": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "hint"
+        ]
+      },
       "Health": {
         "type": "object",
         "properties": {
@@ -17,11 +37,16 @@
           },
           "version": {
             "type": "string"
+          },
+          "schemaVersion": {
+            "type": "integer",
+            "description": "Migrations applied to the database"
           }
         },
         "required": [
           "status",
-          "version"
+          "version",
+          "schemaVersion"
         ]
       }
     },

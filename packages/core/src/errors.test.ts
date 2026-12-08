@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { AshlogError, conflict, ERROR_CODES, notFound, validationFailed } from "./index.ts";
+
+describe("AshlogError", () => {
+  it("carries a code, message and hint, and maps the code to an HTTP status", () => {
+    const err = notFound("Board ASH not found.", "List boards with GET /boards.");
+    expect(err).toBeInstanceOf(AshlogError);
+    expect(err.status).toBe(404);
+    expect(err.toBody()).toEqual({
+      code: "not_found",
+      message: "Board ASH not found.",
+      hint: "List boards with GET /boards.",
+    });
+  });
+
+  it("maps every starting code", () => {
+    expect(validationFailed("m", "h").status).toBe(400);
+    expect(conflict("m", "h").status).toBe(409);
+    expect(new AshlogError("internal", "m", "h").status).toBe(500);
+    expect(Object.keys(ERROR_CODES).sort()).toEqual([
+      "conflict",
+      "internal",
+      "not_found",
+      "validation_failed",
+    ]);
+  });
+});

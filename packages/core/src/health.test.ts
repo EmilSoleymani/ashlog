@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { getHealth, VERSION } from "./index.ts";
+import { createTestDatabase, getHealth, latestSchemaVersion, VERSION } from "./index.ts";
 
 describe("getHealth", () => {
-  it("reports ok and the package version", () => {
-    expect(getHealth()).toEqual({ status: "ok", version: VERSION });
+  it("reports ok, the package version and the schema version", () => {
+    expect(getHealth(createTestDatabase())).toEqual({
+      status: "ok",
+      version: VERSION,
+      schemaVersion: latestSchemaVersion(),
+    });
   });
 });

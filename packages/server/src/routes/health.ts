@@ -1,10 +1,12 @@
-import { getHealth } from "@ashlog/core";
-import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { type Database, getHealth } from "@ashlog/core";
+import { createRoute, z } from "@hono/zod-openapi";
+import { newRouter } from "../errors.ts";
 
 const HealthSchema = z
   .object({
     status: z.literal("ok"),
     version: z.string(),
+    schemaVersion: z.number().int().openapi({ description: "Migrations applied to the database" }),
   })
   .openapi("Health");
 
@@ -20,6 +22,6 @@ const healthRoute = createRoute({
   },
 });
 
-export function healthRoutes() {
-  return new OpenAPIHono().openapi(healthRoute, (c) => c.json(getHealth(), 200));
+export function healthRoutes(db: Database) {
+  return newRouter().openapi(healthRoute, (c) => c.json(getHealth(db), 200));
 }
