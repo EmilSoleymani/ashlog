@@ -27,6 +27,9 @@ const ActivitySchema = CoreActivitySchema.extend({
   commentId: CoreActivitySchema.shape.commentId
     .clone()
     .openapi({ description: "The comment added or edited, if any" }),
+  noteId: CoreActivitySchema.shape.noteId
+    .clone()
+    .openapi({ description: "The epic note added or edited, if any" }),
   changes: CoreActivitySchema.shape.changes.clone().openapi({
     description: "Each changed field with its value before and after (null when absent)",
     example: { title: { from: "Old", to: "New" } },

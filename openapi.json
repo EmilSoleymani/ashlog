@@ -990,6 +990,617 @@
           "body"
         ]
       },
+      "EpicNotePage": {
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EpicNote"
+            },
+            "description": "Up to 25 notes, newest first"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; null on the last page"
+          }
+        },
+        "required": [
+          "notes",
+          "nextCursor"
+        ]
+      },
+      "EpicNote": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "what": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "alternatives": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 65536,
+                "default": null
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "proposed",
+                  "decided",
+                  "superseded"
+                ],
+                "default": "proposed"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "decision"
+                ]
+              },
+              "id": {
+                "type": "integer"
+              },
+              "epicKey": {
+                "type": "string"
+              },
+              "relatedIssues": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "actor": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "person"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "editedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "title",
+              "what",
+              "why",
+              "kind",
+              "id",
+              "epicKey",
+              "relatedIssues",
+              "actor",
+              "createdAt",
+              "editedAt"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "what": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "likelihood": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "impact": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "mitigation": {
+                "type": "string",
+                "maxLength": 65536,
+                "default": ""
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "mitigated",
+                  "accepted",
+                  "closed"
+                ],
+                "default": "open"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "risk"
+                ]
+              },
+              "id": {
+                "type": "integer"
+              },
+              "epicKey": {
+                "type": "string"
+              },
+              "relatedIssues": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "actor": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "person"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "editedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "title",
+              "what",
+              "likelihood",
+              "impact",
+              "kind",
+              "id",
+              "epicKey",
+              "relatedIssues",
+              "actor",
+              "createdAt",
+              "editedAt"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "body": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "learning"
+                ]
+              },
+              "id": {
+                "type": "integer"
+              },
+              "epicKey": {
+                "type": "string"
+              },
+              "relatedIssues": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "actor": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "person"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "editedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "title",
+              "body",
+              "kind",
+              "id",
+              "epicKey",
+              "relatedIssues",
+              "actor",
+              "createdAt",
+              "editedAt"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "body": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "health": {
+                "type": "string",
+                "enum": [
+                  "on_track",
+                  "at_risk",
+                  "off_track"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "update"
+                ]
+              },
+              "id": {
+                "type": "integer"
+              },
+              "epicKey": {
+                "type": "string"
+              },
+              "relatedIssues": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "actor": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "person"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "editedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "body",
+              "health",
+              "kind",
+              "id",
+              "epicKey",
+              "relatedIssues",
+              "actor",
+              "createdAt",
+              "editedAt"
+            ]
+          }
+        ],
+        "description": "A Decision, Risk, Learning or Update on an epic, with its author, time and related issue keys"
+      },
+      "AddEpicNote": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "what": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "alternatives": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 65536,
+                "default": null
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "proposed",
+                  "decided",
+                  "superseded"
+                ],
+                "default": "proposed"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "decision"
+                ]
+              },
+              "relatedIssues": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "maxItems": 100,
+                "default": []
+              }
+            },
+            "required": [
+              "title",
+              "what",
+              "why",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "what": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "likelihood": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "impact": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "mitigation": {
+                "type": "string",
+                "maxLength": 65536,
+                "default": ""
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "mitigated",
+                  "accepted",
+                  "closed"
+                ],
+                "default": "open"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "risk"
+                ]
+              },
+              "relatedIssues": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "maxItems": 100,
+                "default": []
+              }
+            },
+            "required": [
+              "title",
+              "what",
+              "likelihood",
+              "impact",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "body": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "learning"
+                ]
+              },
+              "relatedIssues": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "maxItems": 100,
+                "default": []
+              }
+            },
+            "required": [
+              "title",
+              "body",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "body": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "health": {
+                "type": "string",
+                "enum": [
+                  "on_track",
+                  "at_risk",
+                  "off_track"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "update"
+                ]
+              },
+              "relatedIssues": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "maxItems": 100,
+                "default": []
+              }
+            },
+            "required": [
+              "body",
+              "health",
+              "kind"
+            ]
+          }
+        ],
+        "description": "An Update holds at most 250 words; relatedIssues are issue keys or ids"
+      },
+      "EditEpicNote": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "alternatives": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "likelihood": {
+            "type": "string"
+          },
+          "impact": {
+            "type": "string"
+          },
+          "mitigation": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "health": {
+            "type": "string"
+          },
+          "relatedIssues": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "maxItems": 100
+          }
+        },
+        "additionalProperties": false,
+        "description": "Any of the note's own fields, and relatedIssues to replace that list"
+      },
       "ActivityPage": {
         "type": "object",
         "properties": {
@@ -1046,7 +1657,9 @@
               "label.created",
               "label.updated",
               "comment.added",
-              "comment.edited"
+              "comment.edited",
+              "epic_note.added",
+              "epic_note.edited"
             ],
             "example": "issue.updated"
           },
@@ -1077,6 +1690,13 @@
               "null"
             ],
             "description": "The comment added or edited, if any"
+          },
+          "noteId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The epic note added or edited, if any"
           },
           "changes": {
             "type": "object",
@@ -1109,6 +1729,7 @@
           "columnId",
           "labelId",
           "commentId",
+          "noteId",
           "changes",
           "actor",
           "createdAt"
@@ -2913,6 +3534,242 @@
           },
           "404": {
             "description": "No such issue, or no such comment on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/notes": {
+      "get": {
+        "summary": "List an epic's notes, newest first",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The epic's key (case-insensitive) or id",
+              "example": "ASH-1"
+            },
+            "required": true,
+            "description": "The epic's key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "decision",
+                "risk",
+                "learning",
+                "update"
+              ],
+              "description": "Only notes of this kind"
+            },
+            "required": false,
+            "description": "Only notes of this kind",
+            "name": "kind",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "nextCursor of the last page"
+            },
+            "required": false,
+            "description": "nextCursor of the last page",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the epic's notes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpicNotePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown kind or cursor (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No issue has this key or id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The issue is not an epic (not_an_epic)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a Decision, Risk, Learning or Update to an epic",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The epic's key (case-insensitive) or id",
+              "example": "ASH-1"
+            },
+            "required": true,
+            "description": "The epic's key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddEpicNote"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpicNote"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields (validation_failed), or an Update over 250 words (update_too_long)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such epic, or no such related issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The issue is not an epic (not_an_epic)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/notes/{id}": {
+      "patch": {
+        "summary": "Edit an epic note's fields or related issues",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The epic's key (case-insensitive) or id",
+              "example": "ASH-1"
+            },
+            "required": true,
+            "description": "The epic's key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 3
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditEpicNote"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The edited note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpicNote"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields (validation_failed), or an Update over 250 words (update_too_long)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such epic, note on it, or related issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The issue is not an epic (not_an_epic)",
             "content": {
               "application/json": {
                 "schema": {
