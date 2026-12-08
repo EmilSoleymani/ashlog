@@ -25,6 +25,8 @@ export const ActivitySchema = z.object({
   columnId: z.number().int().nullable(),
   /** The label, when the change was to a label or to an issue's labels. */
   labelId: z.number().int().nullable(),
+  /** The comment, when a comment was added or edited. */
+  commentId: z.number().int().nullable(),
   changes: z.record(z.string(), ChangeSchema),
   actor: ActorSchema,
   createdAt: z.string(),
@@ -58,6 +60,7 @@ interface ActivityEntry {
   issueId?: number;
   columnId?: number;
   labelId?: number;
+  commentId?: number;
   action: ActivityAction;
   changes: Changes;
   at: string;
@@ -71,6 +74,7 @@ export function recordActivity(db: Database, actor: Actor, entry: ActivityEntry)
       issueId: entry.issueId ?? null,
       columnId: entry.columnId ?? null,
       labelId: entry.labelId ?? null,
+      commentId: entry.commentId ?? null,
       action: entry.action,
       changes: JSON.stringify(entry.changes),
       actorKind: actor.kind,
@@ -80,12 +84,17 @@ export function recordActivity(db: Database, actor: Actor, entry: ActivityEntry)
     .run();
 }
 
-function parseCursor(cursor: string | undefined): number | undefined {
+/** Reads a page cursor: the id of the last entry of the previous page. */
+export function parseCursor(
+  cursor: string | undefined,
+  what = "activity",
+  start = "the newest entries",
+): number | undefined {
   if (cursor === undefined) return undefined;
   if (!/^[1-9][0-9]*$/.test(cursor)) {
     throw validationFailed(
-      `"${cursor}" is not an activity cursor.`,
-      "Pass back the nextCursor of the previous page, or leave it out for the newest entries.",
+      `"${cursor}" is not ${/^[aeiou]/.test(what) ? "an" : "a"} ${what} cursor.`,
+      `Pass back the nextCursor of the previous page, or leave it out for ${start}.`,
     );
   }
   return Number(cursor);
@@ -101,6 +110,7 @@ function page(db: Database, where: SQL | undefined, cursor: string | undefined):
       number: issues.number,
       columnId: activity.columnId,
       labelId: activity.labelId,
+      commentId: activity.commentId,
       changes: activity.changes,
       actorKind: activity.actorKind,
       actorId: activity.actorId,
@@ -120,6 +130,7 @@ function page(db: Database, where: SQL | undefined, cursor: string | undefined):
     issueKey: r.boardKey && r.number ? `${r.boardKey}-${r.number}` : null,
     columnId: r.columnId,
     labelId: r.labelId,
+    commentId: r.commentId,
     changes: JSON.parse(r.changes) as Changes,
     actor: { kind: r.actorKind, id: r.actorId },
     createdAt: r.createdAt,

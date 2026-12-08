@@ -2,6 +2,7 @@ import { createTestDatabase, type Database, DEFAULT_PERSON, notFound, VERSION } 
 import { ErrorSchema, errorResponse, handleError, newRouter } from "./errors.ts";
 import { activityRoutes } from "./routes/activity.ts";
 import { boardRoutes } from "./routes/boards.ts";
+import { commentRoutes } from "./routes/comments.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { issueRoutes } from "./routes/issues.ts";
 import { labelRoutes } from "./routes/labels.ts";
@@ -26,6 +27,7 @@ export function createApp({ db }: AppOptions) {
   app.route("/", boardRoutes(db));
   app.route("/", issueRoutes(db));
   app.route("/", labelRoutes(db));
+  app.route("/", commentRoutes(db));
   app.route("/", activityRoutes(db));
   app.doc31("/openapi.json", OPENAPI_CONFIG);
   return app;

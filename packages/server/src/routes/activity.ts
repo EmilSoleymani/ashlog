@@ -9,7 +9,7 @@ import { ErrorSchema, newRouter } from "../errors.ts";
 
 // Shapes come from the core; cloning picks up `.openapi()` (see routes/boards.ts).
 // Activity is append-only, so these are the only activity routes.
-const ActorSchema = CoreActivitySchema.shape.actor
+export const ActorSchema = CoreActivitySchema.shape.actor
   .clone()
   .openapi("Actor", { description: "Whoever made the change" });
 
@@ -24,6 +24,9 @@ const ActivitySchema = CoreActivitySchema.extend({
   labelId: CoreActivitySchema.shape.labelId
     .clone()
     .openapi({ description: "The label changed, or attached or detached, if any" }),
+  commentId: CoreActivitySchema.shape.commentId
+    .clone()
+    .openapi({ description: "The comment added or edited, if any" }),
   changes: CoreActivitySchema.shape.changes.clone().openapi({
     description: "Each changed field with its value before and after (null when absent)",
     example: { title: { from: "Old", to: "New" } },

@@ -162,12 +162,15 @@ export const ACTIVITY_ACTIONS = [
   "issue.unlabeled",
   "label.created",
   "label.updated",
+  "comment.added",
+  "comment.edited",
 ] as const;
 
 // One change to a board or issue (CONTEXT.md: Activity). Append-only: the core
 // only ever inserts rows. `changes` is JSON: field name -> { from, to }.
 // `column_id` has no foreign key because removed columns keep their activity;
-// `label_id` names the label of a label.* or issue.(un)labeled change.
+// `label_id` names the label of a label.* or issue.(un)labeled change, and
+// `comment_id` the comment of a comment.* change.
 export const activity = sqliteTable(
   "activity",
   {
@@ -178,6 +181,7 @@ export const activity = sqliteTable(
     issueId: integer("issue_id").references(() => issues.id),
     columnId: integer("column_id"),
     labelId: integer("label_id"),
+    commentId: integer("comment_id"),
     action: text("action", { enum: ACTIVITY_ACTIONS }).notNull(),
     changes: text("changes").notNull(),
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
@@ -188,4 +192,23 @@ export const activity = sqliteTable(
     index("activity_board_id").on(t.boardId, t.id),
     index("activity_issue_id").on(t.issueId, t.id),
   ],
+);
+
+// A Markdown message on an issue by an actor (CONTEXT.md: Comment). Only its
+// author edits it; `edited_at` is set by the last edit. Agent run fields join
+// in phase 2.
+export const comments = sqliteTable(
+  "comments",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    issueId: integer("issue_id")
+      .notNull()
+      .references(() => issues.id),
+    body: text("body").notNull(),
+    actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
+    actorId: text("actor_id").notNull(),
+    createdAt: text("created_at").notNull(),
+    editedAt: text("edited_at"),
+  },
+  (t) => [index("comments_issue_id").on(t.issueId, t.id)],
 );

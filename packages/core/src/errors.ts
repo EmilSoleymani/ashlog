@@ -14,6 +14,7 @@ export const ERROR_CODES = {
   label_archived: { status: 409 },
   label_other_board: { status: 400 },
   issue_closed: { status: 409 },
+  comment_not_author: { status: 403 },
   internal: { status: 500 },
 } as const satisfies Record<string, { status: number }>;
 
