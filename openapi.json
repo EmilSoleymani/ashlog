@@ -965,6 +965,32 @@
           "label"
         ]
       },
+      "SearchPage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/IssuePage"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "issues": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConciseIssue"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Issue"
+                    }
+                  ]
+                },
+                "description": "Exact key match first, then most relevant first; concise unless detail=full"
+              }
+            }
+          }
+        ]
+      },
       "CommentPage": {
         "type": "object",
         "properties": {
@@ -3736,6 +3762,272 @@
           },
           "404": {
             "description": "No such issue, or no such label on its board",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/search/issues": {
+      "get": {
+        "summary": "Search issues across boards by text or key, with the list filters, 25 a page",
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Only this column (an id)"
+            },
+            "required": false,
+            "description": "Only this column (an id)",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "backlog",
+                "todo",
+                "in_progress",
+                "in_review",
+                "done",
+                "canceled"
+              ],
+              "description": "Only columns of this status category"
+            },
+            "required": false,
+            "description": "Only columns of this status category",
+            "name": "statusCategory",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "epic",
+                "story",
+                "task",
+                "bug",
+                "spike"
+              ],
+              "description": "Only this ticket type"
+            },
+            "required": false,
+            "description": "Only this ticket type",
+            "name": "type",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "needs_triage",
+                "needs_info",
+                "ready_for_agent",
+                "ready_for_human"
+              ],
+              "description": "Only this readiness"
+            },
+            "required": false,
+            "description": "Only this readiness",
+            "name": "readiness",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "frontier",
+                "standard",
+                "light"
+              ],
+              "description": "Only issues whose effective model tier is this one"
+            },
+            "required": false,
+            "description": "Only issues whose effective model tier is this one",
+            "name": "modelTier",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Only issues with this label; repeat it for several"
+            },
+            "required": false,
+            "description": "Only issues with this label; repeat it for several",
+            "name": "label",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              ],
+              "description": "true: only Blocked issues; false: only issues that are not"
+            },
+            "required": false,
+            "description": "true: only Blocked issues; false: only issues that are not",
+            "name": "blocked",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "any"
+              ],
+              "default": "all",
+              "description": "all (default): issues with every label given; any: with at least one"
+            },
+            "required": false,
+            "description": "all (default): issues with every label given; any: with at least one",
+            "name": "labelMatch",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              ],
+              "default": false,
+              "description": "true: archived issues are listed too, and an archived board's issues are listed at all"
+            },
+            "required": false,
+            "description": "true: archived issues are listed too, and an archived board's issues are listed at all",
+            "name": "includeArchived",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "concise",
+                "full"
+              ],
+              "default": "concise",
+              "description": "concise: key, title, type, status, readiness, rank; full: everything"
+            },
+            "required": false,
+            "description": "concise: key, title, type, status, readiness, rank; full: everything",
+            "name": "detail",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "description": "Issues per page, 1-100"
+            },
+            "required": false,
+            "description": "Issues per page, 1-100",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "nextCursor of the last page"
+            },
+            "required": false,
+            "description": "nextCursor of the last page",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Words to find in titles and descriptions (each word, or the start of one), or an issue key; an exact key or old key comes first"
+            },
+            "required": true,
+            "description": "Words to find in titles and descriptions (each word, or the start of one), or an issue key; an exact key or old key comes first",
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Only this board's issues; repeat it for several. Every board when left out"
+            },
+            "required": false,
+            "description": "Only this board's issues; repeat it for several. Every board when left out",
+            "name": "board",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of matching issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing q, or an invalid filter, label, limit or cursor (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has a key given in board",
             "content": {
               "application/json": {
                 "schema": {

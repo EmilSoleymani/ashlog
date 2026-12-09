@@ -167,6 +167,12 @@ export {
   removeBlocker,
 } from "./links.ts";
 export {
+  ftsQuery,
+  type SearchIssuesInput,
+  SearchIssuesSchema,
+  searchIssues,
+} from "./search.ts";
+export {
   AGENT_NAME_PATTERN,
   authenticate,
   type CreatedToken,
