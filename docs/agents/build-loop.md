@@ -67,7 +67,7 @@ A `ready-for-agent` ticket must hold: what to build, checkable done criteria, it
 ## 5. Build it
 
 - Branch from the latest `main`: `claude/ash-<n>-<short-slug>`.
-- Work test first. Every core rule gets Vitest tests through the core; every new route gets at least one `app.request()` test with an in-memory database. Every rule lives in `packages/core`; a rule in a route or tool handler is a bug.
+- Work test first. Every core rule gets Vitest tests through the core; every new route gets at least one `app.request()` test with an in-memory database (use `testApp()` from `packages/server/src/test-app.ts`, which sends a person token). Auth is deny-by-default: a new route needs a token without any code of yours, and only `PUBLIC_ROUTES` in `packages/server/src/app.ts` skip it; never add to that list without the ticket saying so. Every rule lives in `packages/core`; a rule in a route or tool handler is a bug.
 - Keep to the stack in ADR 0011. Do not add dependencies the ticket does not need, and never bump pinned versions (Drizzle, dnd-kit) as a drive-by.
 - Changed the API? Run `pnpm openapi` and commit `openapi.json`.
 - About **400 changed lines** at most (lockfiles and generated files excluded). If the ticket will clearly exceed that, ask (section 7) with a proposed split instead of building it.
@@ -108,7 +108,12 @@ Give every command as a copy/paste block, in this order:
    pnpm cleanup && pnpm start:test
    ```
    For another database path use an absolute `--db` path (`pnpm start --db /abs/path.db`; `pnpm start` runs from `packages/cli`) and no `--` before the flags (pnpm passes it through and the server then ignores them).
-3. **Test data**, only if needed: one block that sets the variables (`B=http://127.0.0.1:3000; H='content-type: application/json'`) and builds the starting state in the database.
+3. **Token and test data**: every route but `/health` needs a token, so this block is always there. On a fresh database the server prints a one-time setup code; the block sets the variables, trades the code for a person token and keeps the auth header in `A`, then builds any starting state:
+   ```sh
+   B=http://127.0.0.1:3000; H='content-type: application/json'; C=PASTE_CODE_FROM_SERVER
+   T=$(curl -s -X POST $B/setup/token -H "$H" -d "{\"code\":\"$C\"}" | node -pe 'JSON.parse(require("fs").readFileSync(0)).secret'); A="authorization: Bearer $T"
+   ```
+   Every later curl then carries `-H "$A"`.
 4. **Test cases**: a numbered list, one case per item. Each says what it tests and the expected output or status, then gives its own copy/paste block with the command (`curl` for routes, `ashlog` for the CLI, or what to click and where for UI work). Include at least one error case where the change has one.
 5. **Cleanup**: stop the server with Ctrl+C, then a block with `pnpm cleanup` (it deletes `/tmp/ashlog-test.db*`).
 

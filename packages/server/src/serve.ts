@@ -1,4 +1,4 @@
-import { openDatabase } from "@ashlog/core";
+import { issueSetupCode, openDatabase } from "@ashlog/core";
 import { type ServerType, serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 
@@ -12,12 +12,15 @@ export interface StartOptions {
 export interface StartedServer {
   url: string;
   backupPath: string | undefined;
+  /** A one-time code for the first person token, made while none exists. Print it once. */
+  setupCode: string | undefined;
   close: () => Promise<void>;
 }
 
 export function startServer(options: StartOptions): Promise<StartedServer> {
   const database = openDatabase(options.dbPath);
   const app = createApp({ db: database.db });
+  const setupCode = issueSetupCode(database.db);
   return new Promise((resolve, reject) => {
     let server: ServerType | undefined;
     const fail = (err: unknown) => {
@@ -32,6 +35,7 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
           resolve({
             url: `http://${options.hostname}:${info.port}`,
             backupPath: database.backupPath,
+            setupCode,
             close: () =>
               new Promise<void>((done, failClose) =>
                 s.close((err) => {

@@ -4,7 +4,19 @@
     "title": "Ashlog API",
     "version": "0.0.0"
   },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
   "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API token. Every route needs one except GET /health and POST /setup/token."
+      }
+    },
     "schemas": {
       "Error": {
         "type": "object",
@@ -1045,7 +1057,8 @@
           "kind": {
             "type": "string",
             "enum": [
-              "person"
+              "person",
+              "agent"
             ]
           },
           "id": {
@@ -1168,7 +1181,8 @@
                   "kind": {
                     "type": "string",
                     "enum": [
-                      "person"
+                      "person",
+                      "agent"
                     ]
                   },
                   "id": {
@@ -1270,7 +1284,8 @@
                   "kind": {
                     "type": "string",
                     "enum": [
-                      "person"
+                      "person",
+                      "agent"
                     ]
                   },
                   "id": {
@@ -1342,7 +1357,8 @@
                   "kind": {
                     "type": "string",
                     "enum": [
-                      "person"
+                      "person",
+                      "agent"
                     ]
                   },
                   "id": {
@@ -1416,7 +1432,8 @@
                   "kind": {
                     "type": "string",
                     "enum": [
-                      "person"
+                      "person",
+                      "agent"
                     ]
                   },
                   "id": {
@@ -1833,6 +1850,225 @@
           "actor",
           "createdAt"
         ]
+      },
+      "Token": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "agent"
+            ]
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "never_expires",
+                "expires_soon"
+              ]
+            },
+            "description": "never_expires: shown in red; expires_soon: under 7 days left"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "agent",
+          "readOnly",
+          "expiresAt",
+          "lastUsedAt",
+          "createdAt",
+          "warnings"
+        ]
+      },
+      "CreatedToken": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "agent"
+            ]
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "never_expires",
+                "expires_soon"
+              ]
+            }
+          },
+          "secret": {
+            "type": "string",
+            "description": "The token itself. Shown only in this response; store it now."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "agent",
+          "readOnly",
+          "expiresAt",
+          "lastUsedAt",
+          "createdAt",
+          "warnings",
+          "secret"
+        ]
+      },
+      "CreateToken": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "person"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "readOnly": {
+                "type": "boolean"
+              },
+              "expiresInDays": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 365
+              }
+            },
+            "required": [
+              "kind",
+              "name"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "agent"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "agent": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$|^[a-z0-9]$"
+              },
+              "expiresInDays": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 365
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "agent"
+            ]
+          }
+        ],
+        "description": "expiresInDays defaults to 90, at most 365; null means never (carries never_expires)"
+      },
+      "SetupToken": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "code"
+        ]
       }
     },
     "parameters": {}
@@ -1841,6 +2077,7 @@
     "/health": {
       "get": {
         "summary": "Check that the server is up",
+        "security": [],
         "responses": {
           "200": {
             "description": "The server is up",
@@ -4345,6 +4582,142 @@
           },
           "404": {
             "description": "No board has this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tokens": {
+      "get": {
+        "summary": "List your API tokens that are not revoked",
+        "responses": {
+          "200": {
+            "description": "Oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "tokens": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Token"
+                      }
+                    }
+                  },
+                  "required": [
+                    "tokens"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Make a person or agent token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new token, with its secret shown once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad name, agent name or expiry (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tokens/{id}/revoke": {
+      "post": {
+        "summary": "Revoke a token; the next request carrying it fails",
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 3
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The token is revoked"
+          },
+          "404": {
+            "description": "No such token, or it is already revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/setup/token": {
+      "post": {
+        "summary": "Trade the one-time setup code for the first person token",
+        "security": [],
+        "description": "The server prints a setup code on start while no person token exists. It works once.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The first person token, with its secret shown once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong or used code, or a person token already exists (unauthorized)",
             "content": {
               "application/json": {
                 "schema": {

@@ -11,6 +11,7 @@ export {
 } from "./activity.ts";
 export { type Actor, ActorSchema, DEFAULT_PERSON } from "./actors.ts";
 export { archiveBoard, archiveIssue, restoreBoard, restoreIssue } from "./archive.ts";
+export { authorize, BadTokenLimiter, isWriteMethod } from "./auth.ts";
 export { type MoveToBoardInput, MoveToBoardSchema, moveToBoard } from "./board-move.ts";
 export {
   BOARD_KEY_PATTERN,
@@ -171,4 +172,25 @@ export {
   SearchIssuesSchema,
   searchIssues,
 } from "./search.ts";
+export {
+  AGENT_NAME_PATTERN,
+  authenticate,
+  type CreatedToken,
+  CreatedTokenSchema,
+  type CreateTokenInput,
+  CreateTokenSchema,
+  createToken,
+  DEFAULT_TOKEN_DAYS,
+  exchangeSetupCode,
+  issueSetupCode,
+  listTokens,
+  MAX_TOKEN_DAYS,
+  revokeToken,
+  type SetupTokenInput,
+  SetupTokenSchema,
+  TOKEN_WARNINGS,
+  type Token,
+  type TokenPrincipal,
+  TokenSchema,
+} from "./tokens.ts";
 export { VERSION } from "./version.ts";

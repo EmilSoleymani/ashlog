@@ -36,6 +36,10 @@ describe("AshlogError", () => {
       "not_an_epic",
       "not_found",
       "parent_cycle",
+      "person_only",
+      "rate_limited",
+      "token_read_only",
+      "unauthorized",
       "update_too_long",
       "validation_failed",
     ]);

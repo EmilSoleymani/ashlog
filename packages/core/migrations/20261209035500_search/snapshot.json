@@ -1,11 +1,19 @@
 {
-  "id": "78415614-fed7-464b-bc1f-4715612359ad",
-  "prevIds": ["b6e60b78-8d51-4a7e-90c9-9463eebfe465"],
   "version": "7",
   "dialect": "sqlite",
+  "id": "78415614-fed7-464b-bc1f-4715612359ad",
+  "prevIds": ["67af7f42-5617-44ac-8ffd-ad986247f284"],
   "ddl": [
     {
       "name": "activity",
+      "entityType": "tables"
+    },
+    {
+      "name": "agents",
+      "entityType": "tables"
+    },
+    {
+      "name": "api_tokens",
       "entityType": "tables"
     },
     {
@@ -18,6 +26,14 @@
     },
     {
       "name": "comments",
+      "entityType": "tables"
+    },
+    {
+      "name": "epic_note_issues",
+      "entityType": "tables"
+    },
+    {
+      "name": "epic_notes",
       "entityType": "tables"
     },
     {
@@ -106,6 +122,16 @@
     },
     {
       "table": "activity",
+      "name": "note_id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "activity",
       "name": "action",
       "type": "text",
       "notNull": true,
@@ -146,6 +172,156 @@
     },
     {
       "table": "activity",
+      "name": "created_at",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "agents",
+      "name": "id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": true,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "agents",
+      "name": "name",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "agents",
+      "name": "owner_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "agents",
+      "name": "created_at",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "api_tokens",
+      "name": "id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": true,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "api_tokens",
+      "name": "name",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "api_tokens",
+      "name": "kind",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "api_tokens",
+      "name": "person_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "api_tokens",
+      "name": "agent_id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "api_tokens",
+      "name": "read_only",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "api_tokens",
+      "name": "secret_hash",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "api_tokens",
+      "name": "expires_at",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "api_tokens",
+      "name": "last_used_at",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "api_tokens",
+      "name": "revoked_at",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "api_tokens",
       "name": "created_at",
       "type": "text",
       "notNull": true,
@@ -201,6 +377,16 @@
       "notNull": true,
       "autoincrement": false,
       "default": "1",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "boards",
+      "name": "default_model_tier",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'standard'",
       "generated": null,
       "entityType": "columns"
     },
@@ -366,6 +552,106 @@
     },
     {
       "table": "comments",
+      "name": "edited_at",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "epic_note_issues",
+      "name": "note_id",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "epic_note_issues",
+      "name": "issue_id",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "epic_notes",
+      "name": "id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": true,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "epic_notes",
+      "name": "issue_id",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "epic_notes",
+      "name": "kind",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "epic_notes",
+      "name": "fields",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "epic_notes",
+      "name": "actor_kind",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "epic_notes",
+      "name": "actor_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "epic_notes",
+      "name": "created_at",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "epic_notes",
       "name": "edited_at",
       "type": "text",
       "notNull": false,
@@ -556,6 +842,16 @@
     },
     {
       "table": "issues",
+      "name": "model_tier",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "issues",
       "name": "version",
       "type": "integer",
       "notNull": true,
@@ -721,6 +1017,34 @@
       "entityType": "indexes"
     },
     {
+      "table": "agents",
+      "name": "agents_name_unique",
+      "columns": [
+        {
+          "value": "lower(\"name\")",
+          "isExpression": true
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "api_tokens",
+      "name": "api_tokens_secret_hash",
+      "columns": [
+        {
+          "value": "secret_hash",
+          "isExpression": false
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
       "table": "boards",
       "name": "boards_key_unique",
       "columns": [
@@ -758,6 +1082,28 @@
       "columns": [
         {
           "value": "issue_id",
+          "isExpression": false
+        },
+        {
+          "value": "id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "epic_notes",
+      "name": "epic_notes_issue_kind",
+      "columns": [
+        {
+          "value": "issue_id",
+          "isExpression": false
+        },
+        {
+          "value": "kind",
           "isExpression": false
         },
         {
@@ -903,6 +1249,17 @@
       "entityType": "fks"
     },
     {
+      "table": "api_tokens",
+      "name": "fk_api_tokens_agent_id_agents_id_fk",
+      "columns": ["agent_id"],
+      "tableTo": "agents",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "columns",
       "name": "fk_columns_board_id_boards_id_fk",
       "columns": ["board_id"],
@@ -916,6 +1273,39 @@
     {
       "table": "comments",
       "name": "fk_comments_issue_id_issues_id_fk",
+      "columns": ["issue_id"],
+      "tableTo": "issues",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "epic_note_issues",
+      "name": "fk_epic_note_issues_note_id_epic_notes_id_fk",
+      "columns": ["note_id"],
+      "tableTo": "epic_notes",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "epic_note_issues",
+      "name": "fk_epic_note_issues_issue_id_issues_id_fk",
+      "columns": ["issue_id"],
+      "tableTo": "issues",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "epic_notes",
+      "name": "fk_epic_notes_issue_id_issues_id_fk",
       "columns": ["issue_id"],
       "tableTo": "issues",
       "columnsTo": ["id"],
@@ -1035,6 +1425,13 @@
       "entityType": "fks"
     },
     {
+      "table": "epic_note_issues",
+      "name": "epic_note_issues_pk",
+      "columns": ["note_id", "issue_id"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
       "table": "issue_key_aliases",
       "name": "issue_key_aliases_pk",
       "columns": ["board_id", "number"],
@@ -1063,6 +1460,20 @@
       "entityType": "pks"
     },
     {
+      "table": "agents",
+      "name": "agents_pk",
+      "columns": ["id"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "api_tokens",
+      "name": "api_tokens_pk",
+      "columns": ["id"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
       "table": "boards",
       "name": "boards_pk",
       "columns": ["id"],
@@ -1079,6 +1490,13 @@
     {
       "table": "comments",
       "name": "comments_pk",
+      "columns": ["id"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "epic_notes",
+      "name": "epic_notes_pk",
       "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
@@ -1103,213 +1521,6 @@
       "columns": ["key"],
       "nameExplicit": false,
       "entityType": "pks"
-    },
-    {
-      "name": "epic_note_issues",
-      "entityType": "tables"
-    },
-    {
-      "name": "epic_notes",
-      "entityType": "tables"
-    },
-    {
-      "table": "activity",
-      "name": "note_id",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "epic_note_issues",
-      "name": "note_id",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "epic_note_issues",
-      "name": "issue_id",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "epic_notes",
-      "name": "id",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": true,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "epic_notes",
-      "name": "issue_id",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "epic_notes",
-      "name": "kind",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "epic_notes",
-      "name": "fields",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "epic_notes",
-      "name": "actor_kind",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "epic_notes",
-      "name": "actor_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "epic_notes",
-      "name": "created_at",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "epic_notes",
-      "name": "edited_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "epic_notes",
-      "name": "epic_notes_issue_kind",
-      "columns": [
-        {
-          "value": "issue_id",
-          "isExpression": false
-        },
-        {
-          "value": "kind",
-          "isExpression": false
-        },
-        {
-          "value": "id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "epic_note_issues",
-      "name": "fk_epic_note_issues_note_id_epic_notes_id_fk",
-      "columns": ["note_id"],
-      "tableTo": "epic_notes",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "NO ACTION",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "epic_note_issues",
-      "name": "fk_epic_note_issues_issue_id_issues_id_fk",
-      "columns": ["issue_id"],
-      "tableTo": "issues",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "NO ACTION",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "epic_notes",
-      "name": "fk_epic_notes_issue_id_issues_id_fk",
-      "columns": ["issue_id"],
-      "tableTo": "issues",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "NO ACTION",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "epic_note_issues",
-      "name": "epic_note_issues_pk",
-      "columns": ["note_id", "issue_id"],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "epic_notes",
-      "name": "epic_notes_pk",
-      "columns": ["id"],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "boards",
-      "name": "default_model_tier",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "'standard'",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "issues",
-      "name": "model_tier",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
     }
   ],
   "renames": []

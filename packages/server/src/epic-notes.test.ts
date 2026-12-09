@@ -1,10 +1,10 @@
 import { createTestDatabase } from "@ashlog/core";
 import { describe, expect, it } from "vitest";
-import { createApp } from "./index.ts";
+import { testApp } from "./test-app.ts";
 
 async function setup() {
   const db = createTestDatabase();
-  const app = createApp({ db });
+  const app = testApp(db);
   const send = (method: string, path: string, body?: unknown) =>
     app.request(
       path,
