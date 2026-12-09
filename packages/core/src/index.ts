@@ -167,6 +167,17 @@ export {
   removeBlocker,
 } from "./links.ts";
 export {
+  endRun,
+  heartbeat,
+  parseRunId,
+  type Run,
+  RunSchema,
+  requireRun,
+  type StartRunInput,
+  StartRunSchema,
+  startRun,
+} from "./runs.ts";
+export {
   ftsQuery,
   type SearchIssuesInput,
   SearchIssuesSchema,

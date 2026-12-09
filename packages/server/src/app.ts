@@ -1,10 +1,12 @@
 import {
+  type Actor,
   AshlogError,
   authorize,
   BadTokenLimiter,
   createTestDatabase,
   type Database,
   notFound,
+  requireRun,
   VERSION,
 } from "@ashlog/core";
 import { getConnInfo } from "@hono/node-server/conninfo";
@@ -17,6 +19,7 @@ import { epicNoteRoutes } from "./routes/epic-notes.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { issueRoutes } from "./routes/issues.ts";
 import { labelRoutes } from "./routes/labels.ts";
+import { runRoutes } from "./routes/runs.ts";
 import { searchRoutes } from "./routes/search.ts";
 import { tokenRoutes } from "./routes/tokens.ts";
 
@@ -32,6 +35,10 @@ export interface AppOptions {
  */
 export const PUBLIC_ROUTES = ["GET /health", "POST /setup/token"] as const;
 const SETUP_ROUTE = "POST /setup/token";
+/** The one route an agent token calls without a run: the one that starts it. */
+const START_RUN_ROUTE = "POST /runs";
+/** Where a call carries its run: this header, or the `run_id` query argument. */
+export const RUN_HEADER = "ashlog-run";
 
 function clientAddress(c: Context): string {
   try {
@@ -47,7 +54,10 @@ export function createApp({ db, limiter = new BadTokenLimiter() }: AppOptions) {
   app.openAPIRegistry.registerComponent("securitySchemes", "bearer", {
     type: "http",
     scheme: "bearer",
-    description: "An API token. Every route needs one except GET /health and POST /setup/token.",
+    description:
+      "An API token. Every route needs one except GET /health and POST /setup/token. " +
+      "An agent token's calls must also carry a live run (`Ashlog-Run` header or `run_id` " +
+      "query argument), except POST /runs, which starts one.",
   });
   app.onError(handleError);
   app.use(async (c, next) => {
@@ -61,8 +71,9 @@ export function createApp({ db, limiter = new BadTokenLimiter() }: AppOptions) {
     }
     if ((PUBLIC_ROUTES as readonly string[]).includes(route)) return next();
     const header = c.req.header("authorization");
+    let actor: Actor;
     try {
-      c.set("actor", authorize(db, header, c.req.method).actor);
+      actor = authorize(db, header, c.req.method).actor;
     } catch (err) {
       if (header && err instanceof AshlogError && err.code === "unauthorized") {
         limiter.check(client);
@@ -70,6 +81,10 @@ export function createApp({ db, limiter = new BadTokenLimiter() }: AppOptions) {
       }
       throw err;
     }
+    if (route !== START_RUN_ROUTE) {
+      actor = requireRun(db, actor, c.req.header(RUN_HEADER) ?? c.req.query("run_id"));
+    }
+    c.set("actor", actor);
     await next();
   });
   app.notFound((c) =>
@@ -84,6 +99,7 @@ export function createApp({ db, limiter = new BadTokenLimiter() }: AppOptions) {
   app.route("/", epicNoteRoutes(db));
   app.route("/", activityRoutes(db));
   app.route("/", tokenRoutes(db));
+  app.route("/", runRoutes(db));
   app.doc31("/openapi.json", OPENAPI_CONFIG);
   return app;
 }

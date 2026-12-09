@@ -22,6 +22,8 @@ export const ERROR_CODES = {
   unauthorized: { status: 401 },
   token_read_only: { status: 403 },
   person_only: { status: 403 },
+  agent_only: { status: 403 },
+  run_required: { status: 403 },
   rate_limited: { status: 429 },
   internal: { status: 500 },
 } as const satisfies Record<string, { status: number }>;

@@ -14,7 +14,7 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An API token. Every route needs one except GET /health and POST /setup/token."
+        "description": "An API token. Every route needs one except GET /health and POST /setup/token. An agent token's calls must also carry a live run (`Ashlog-Run` header or `run_id` query argument), except POST /runs, which starts one."
       }
     },
     "schemas": {
@@ -1031,6 +1031,12 @@
           "actor": {
             "$ref": "#/components/schemas/Actor"
           },
+          "sessionLink": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "createdAt": {
             "type": "string"
           },
@@ -1047,6 +1053,7 @@
           "issueKey",
           "body",
           "actor",
+          "sessionLink",
           "createdAt",
           "editedAt"
         ]
@@ -1064,6 +1071,9 @@
           "id": {
             "type": "string",
             "minLength": 1
+          },
+          "runId": {
+            "type": "integer"
           }
         },
         "required": [
@@ -1188,6 +1198,9 @@
                   "id": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "runId": {
+                    "type": "integer"
                   }
                 },
                 "required": [
@@ -1291,6 +1304,9 @@
                   "id": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "runId": {
+                    "type": "integer"
                   }
                 },
                 "required": [
@@ -1364,6 +1380,9 @@
                   "id": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "runId": {
+                    "type": "integer"
                   }
                 },
                 "required": [
@@ -1439,6 +1458,9 @@
                   "id": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "runId": {
+                    "type": "integer"
                   }
                 },
                 "required": [
@@ -2069,6 +2091,86 @@
         "required": [
           "code"
         ]
+      },
+      "Run": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "harness": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "sessionLink": {
+            "type": "string"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "lastHeartbeatAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "agent",
+          "harness",
+          "host",
+          "sessionLink",
+          "model",
+          "startedAt",
+          "lastHeartbeatAt",
+          "endedAt"
+        ]
+      },
+      "StartRun": {
+        "type": "object",
+        "properties": {
+          "harness": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "sessionLink": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "harness",
+          "host",
+          "sessionLink"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -4718,6 +4820,110 @@
           },
           "401": {
             "description": "Wrong or used code, or a person token already exists (unauthorized)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs": {
+      "post": {
+        "summary": "Start a run of the calling agent",
+        "description": "The only call an agent token makes without a run. Every later call of an agent token must carry the run id, in the `Ashlog-Run` header or the `run_id` query argument; each such call is a heartbeat.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRun"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new run, with its server-made id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad harness, host, session link or model (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an agent token (agent_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/heartbeat": {
+      "post": {
+        "summary": "Say the run the call carries is still alive",
+        "description": "Every later call of an agent token must carry the run id, in the `Ashlog-Run` header or the `run_id` query argument; each such call is a heartbeat.",
+        "responses": {
+          "200": {
+            "description": "The run, with its new last heartbeat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an agent token (agent_only), or no live run of this agent (run_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/end": {
+      "post": {
+        "summary": "End the run the call carries",
+        "description": "Later calls carrying the run fail with run_required.",
+        "responses": {
+          "200": {
+            "description": "The ended run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an agent token (agent_only), or no live run of this agent (run_required)",
             "content": {
               "application/json": {
                 "schema": {

@@ -47,6 +47,7 @@ describe("comments", () => {
       issueKey: "ASH-1",
       body: "**Looks** good\n",
       actor: person,
+      sessionLink: null,
       createdAt: t1.toISOString(),
       editedAt: null,
     });
