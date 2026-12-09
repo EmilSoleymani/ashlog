@@ -1,4 +1,14 @@
-import { createTestDatabase, type Database, DEFAULT_PERSON, notFound, VERSION } from "@ashlog/core";
+import {
+  AshlogError,
+  authorize,
+  BadTokenLimiter,
+  createTestDatabase,
+  type Database,
+  notFound,
+  VERSION,
+} from "@ashlog/core";
+import { getConnInfo } from "@hono/node-server/conninfo";
+import type { Context } from "hono";
 import { ErrorSchema, errorResponse, handleError, newRouter } from "./errors.ts";
 import { activityRoutes } from "./routes/activity.ts";
 import { boardRoutes } from "./routes/boards.ts";
@@ -11,15 +21,54 @@ import { tokenRoutes } from "./routes/tokens.ts";
 
 export interface AppOptions {
   db: Database;
+  /** Counts bad tokens per client; one per app unless a test passes its own. */
+  limiter?: BadTokenLimiter;
 }
 
-export function createApp({ db }: AppOptions) {
+/**
+ * The only routes that answer without a token. Auth is deny-by-default: every
+ * other route, including any added later, needs one (a test walks openapi.json).
+ */
+export const PUBLIC_ROUTES = ["GET /health", "POST /setup/token"] as const;
+const SETUP_ROUTE = "POST /setup/token";
+
+function clientAddress(c: Context): string {
+  try {
+    return getConnInfo(c).remote.address ?? "unknown";
+  } catch {
+    return "local"; // app.request() in tests has no socket
+  }
+}
+
+export function createApp({ db, limiter = new BadTokenLimiter() }: AppOptions) {
   const app = newRouter();
   app.openAPIRegistry.register("Error", ErrorSchema);
+  app.openAPIRegistry.registerComponent("securitySchemes", "bearer", {
+    type: "http",
+    scheme: "bearer",
+    description: "An API token. Every route needs one except GET /health and POST /setup/token.",
+  });
   app.onError(handleError);
-  // Until tokens land (phase 2), every request acts as the default owner.
   app.use(async (c, next) => {
-    c.set("actor", DEFAULT_PERSON);
+    const route = `${c.req.method} ${c.req.path}`;
+    const client = clientAddress(c);
+    if (route === SETUP_ROUTE) {
+      limiter.check(client);
+      await next();
+      if (c.res.status === 401) limiter.fail(client);
+      return;
+    }
+    if ((PUBLIC_ROUTES as readonly string[]).includes(route)) return next();
+    const header = c.req.header("authorization");
+    try {
+      c.set("actor", authorize(db, header, c.req.method).actor);
+    } catch (err) {
+      if (header && err instanceof AshlogError && err.code === "unauthorized") {
+        limiter.check(client);
+        limiter.fail(client);
+      }
+      throw err;
+    }
     await next();
   });
   app.notFound((c) =>
@@ -40,6 +89,7 @@ export function createApp({ db }: AppOptions) {
 const OPENAPI_CONFIG = {
   openapi: "3.1.0",
   info: { title: "Ashlog API", version: VERSION },
+  security: [{ bearer: [] }],
 };
 
 export function openApiDocument() {

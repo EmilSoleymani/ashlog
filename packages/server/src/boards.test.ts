@@ -1,9 +1,9 @@
-import { createTestDatabase, DEFAULT_OWNER_ID } from "@ashlog/core";
+import { DEFAULT_OWNER_ID } from "@ashlog/core";
 import { describe, expect, it } from "vitest";
-import { createApp } from "./index.ts";
+import { testApp } from "./test-app.ts";
 
 function setup() {
-  const app = createApp({ db: createTestDatabase() });
+  const app = testApp();
   const send = (method: string, path: string, body?: unknown) =>
     app.request(
       path,

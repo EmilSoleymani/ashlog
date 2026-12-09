@@ -1,10 +1,11 @@
 import { createTestDatabase, issueSetupCode } from "@ashlog/core";
 import { describe, expect, it } from "vitest";
-import { createApp } from "./index.ts";
+import { createApp } from "./app.ts";
+import { testApp } from "./test-app.ts";
 
-function setup() {
+function setup(withToken = true) {
   const db = createTestDatabase();
-  const app = createApp({ db });
+  const app = withToken ? testApp(db) : createApp({ db });
   const send = (method: string, path: string, body?: unknown) =>
     app.request(
       path,
@@ -27,7 +28,9 @@ describe("tokens over HTTP", () => {
     expect(list.status).toBe(200);
     const text = await list.text();
     expect(text).not.toContain(made.secret);
-    expect(JSON.parse(text)).toMatchObject({ tokens: [{ id: made.id, name: "n" }] });
+    expect(JSON.parse(text)).toMatchObject({
+      tokens: [{ name: "tests" }, { id: made.id, name: "n" }],
+    });
   });
 
   it("POST refuses an expiry over a year", async () => {
@@ -44,11 +47,13 @@ describe("tokens over HTTP", () => {
     };
     expect((await send("POST", `/tokens/${made.id}/revoke`)).status).toBe(204);
     expect((await send("POST", `/tokens/${made.id}/revoke`)).status).toBe(404);
-    expect(await (await send("GET", "/tokens")).json()).toEqual({ tokens: [] });
+    expect(await (await send("GET", "/tokens")).json()).toMatchObject({
+      tokens: [{ name: "tests" }],
+    });
   });
 
-  it("POST /setup/token trades the setup code once", async () => {
-    const { db, send } = setup();
+  it("POST /setup/token trades the setup code once, with no token", async () => {
+    const { db, send } = setup(false);
     const code = issueSetupCode(db) as string;
     expect((await send("POST", "/setup/token", { code: "nope" })).status).toBe(401);
     const res = await send("POST", "/setup/token", { code, name: "Mac" });

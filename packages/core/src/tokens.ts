@@ -159,13 +159,14 @@ export function createToken(
   input: CreateTokenInput,
   now = new Date(),
 ): CreatedToken {
-  checkActor(actor);
+  requirePerson(actor);
   const parsed = parse(CreateTokenSchema, input, HINT);
   return db.transaction(() => insertToken(db, actor, parsed, now));
 }
 
 /** Every token the person made that is not revoked, oldest first; expired ones included. */
 export function listTokens(db: Database, actor: Actor, now = new Date()): Token[] {
+  requirePerson(actor);
   return db
     .select({ token: apiTokens, agent: agents.name })
     .from(apiTokens)
@@ -178,7 +179,7 @@ export function listTokens(db: Database, actor: Actor, now = new Date()): Token[
 
 /** Revokes a token. The next request carrying it fails. */
 export function revokeToken(db: Database, actor: Actor, id: number, now = new Date()): void {
-  checkActor(actor);
+  requirePerson(actor);
   const done = db
     .update(apiTokens)
     .set({ revokedAt: now.toISOString() })
@@ -188,11 +189,22 @@ export function revokeToken(db: Database, actor: Actor, id: number, now = new Da
   if (!done) throw notFound(`No token ${id}, or it is already revoked.`, "List them: GET /tokens.");
 }
 
-function unauthorized(
+export function unauthorized(
   message: string,
   hint = "Send a valid API token as `Authorization: Bearer <token>`. Make one with POST /tokens.",
 ): AshlogError {
   return new AshlogError("unauthorized", message, hint);
+}
+
+/** Tokens are a person's business: agents can neither make, list nor revoke them (ADR 0009). */
+function requirePerson(actor: Actor): void {
+  if (checkActor(actor).kind !== "person") {
+    throw new AshlogError(
+      "person_only",
+      "Only a person can manage API tokens.",
+      "Use a person token. An agent token cannot make, list or revoke tokens.",
+    );
+  }
 }
 
 /** Finds who a token's secret speaks as. Revoked, expired and unknown secrets fail alike. */

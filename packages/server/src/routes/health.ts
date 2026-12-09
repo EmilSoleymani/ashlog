@@ -14,6 +14,7 @@ const healthRoute = createRoute({
   method: "get",
   path: "/health",
   summary: "Check that the server is up",
+  security: [],
   responses: {
     200: {
       description: "The server is up",
