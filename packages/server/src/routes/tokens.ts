@@ -79,6 +79,7 @@ const setupTokenRoute = createRoute({
   method: "post",
   path: "/setup/token",
   summary: "Trade the one-time setup code for the first person token",
+  security: [],
   description:
     "The server prints a setup code on start while no person token exists. It works once.",
   request: { body: body(SetupTokenSchema) },

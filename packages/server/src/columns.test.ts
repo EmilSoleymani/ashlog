@@ -1,6 +1,5 @@
-import { createTestDatabase } from "@ashlog/core";
 import { describe, expect, it } from "vitest";
-import { createApp } from "./index.ts";
+import { testApp } from "./test-app.ts";
 
 interface Column {
   id: number;
@@ -10,7 +9,7 @@ interface Column {
 }
 
 async function setup() {
-  const app = createApp({ db: createTestDatabase() });
+  const app = testApp();
   const send = (method: string, path: string, body?: unknown) =>
     app.request(
       path,

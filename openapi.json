@@ -4,7 +4,19 @@
     "title": "Ashlog API",
     "version": "0.0.0"
   },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
   "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API token. Every route needs one except GET /health and POST /setup/token."
+      }
+    },
     "schemas": {
       "Error": {
         "type": "object",
@@ -2039,6 +2051,7 @@
     "/health": {
       "get": {
         "summary": "Check that the server is up",
+        "security": [],
         "responses": {
           "200": {
             "description": "The server is up",
@@ -4388,6 +4401,7 @@
     "/setup/token": {
       "post": {
         "summary": "Trade the one-time setup code for the first person token",
+        "security": [],
         "description": "The server prints a setup code on start while no person token exists. It works once.",
         "requestBody": {
           "required": true,

@@ -1,10 +1,10 @@
-import { conflict, createTestDatabase, notFound } from "@ashlog/core";
+import { conflict, notFound } from "@ashlog/core";
 import { createRoute, z } from "@hono/zod-openapi";
 import { describe, expect, it } from "vitest";
-import { createApp } from "./index.ts";
+import { testApp } from "./test-app.ts";
 
 function appThrowing(err: Error) {
-  const app = createApp({ db: createTestDatabase() });
+  const app = testApp();
   app.get("/boom", () => {
     throw err;
   });
@@ -43,13 +43,13 @@ describe("errors over HTTP", () => {
   });
 
   it("answers an unknown route with not_found", async () => {
-    const res = await createApp({ db: createTestDatabase() }).request("/nope");
+    const res = await testApp().request("/nope");
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ code: "not_found", hint: expect.any(String) });
   });
 
   it("turns a request that fails its schema into validation_failed", async () => {
-    const app = createApp({ db: createTestDatabase() });
+    const app = testApp();
     app.openapi(
       createRoute({
         method: "get",
