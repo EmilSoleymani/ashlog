@@ -24,7 +24,7 @@ const SearchIssuesQuery = ListIssuesQuery.extend({
     ),
 });
 
-const SearchPageSchema = IssuePageSchema.extend({
+export const SearchPageSchema = IssuePageSchema.extend({
   issues: IssuePageSchema.shape.issues.clone().openapi({
     description: "Exact key match first, then most relevant first; concise unless detail=full",
   }),

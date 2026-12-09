@@ -8,10 +8,19 @@ const { values } = parseArgs({
     port: { type: "string", short: "p" },
     host: { type: "string" },
     db: { type: "string" },
+    "tls-cert": { type: "string" },
+    "tls-key": { type: "string" },
+    "trust-proxy": { type: "boolean" },
   },
 });
 
-const server = await startServer(resolveOptions(values, process.env));
+let server: Awaited<ReturnType<typeof startServer>>;
+try {
+  server = await startServer(resolveOptions(values, process.env));
+} catch (err) {
+  console.error((err as Error).message);
+  process.exit(1);
+}
 if (server.backupPath) console.log(`Saved a copy of the database to ${server.backupPath}`);
 console.log(`Ashlog is running at ${server.url}`);
 if (server.setupCode) {

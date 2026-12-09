@@ -31,7 +31,7 @@ const ColumnSchema = CoreColumnSchema.extend({
     .openapi({ description: "0-based place in the board's left-to-right flow" }),
 }).openapi("Column");
 
-const BoardSchema = CoreBoardSchema.extend({
+export const BoardSchema = CoreBoardSchema.extend({
   key: CoreBoardSchema.shape.key.clone().openapi({ example: "ASH" }),
   ownerId: CoreBoardSchema.shape.ownerId.clone().openapi({ description: "The board's owner" }),
   defaultModelTier: CoreBoardSchema.shape.defaultModelTier.clone().openapi({

@@ -26,6 +26,7 @@ export const ERROR_CODES = {
   person_only: { status: 403 },
   agent_only: { status: 403 },
   run_required: { status: 403 },
+  origin_not_allowed: { status: 403 },
   rate_limited: { status: 429 },
   internal: { status: 500 },
 } as const satisfies Record<string, { status: number }>;

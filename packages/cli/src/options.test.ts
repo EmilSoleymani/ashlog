@@ -7,6 +7,8 @@ describe("resolveOptions", () => {
       port: DEFAULT_PORT,
       hostname: DEFAULT_HOST,
       dbPath: DEFAULT_DB,
+      trustProxy: false,
+      allowedOrigins: [],
     });
   });
 
@@ -16,9 +18,24 @@ describe("resolveOptions", () => {
       port: 5000,
       hostname: "0.0.0.0",
       dbPath: DEFAULT_DB,
+      trustProxy: false,
+      allowedOrigins: [],
     });
     expect(resolveOptions({ db: "a.db" }, { ASHLOG_DB: "b.db" }).dbPath).toBe("a.db");
     expect(resolveOptions({}, { ASHLOG_DB: "b.db" }).dbPath).toBe("b.db");
+  });
+
+  it("reads TLS files, the trusted-proxy switch and allowed origins", () => {
+    const tls = resolveOptions({ "tls-cert": "c.pem", "tls-key": "k.pem" }, {});
+    expect(tls.tls).toEqual({ cert: "c.pem", key: "k.pem" });
+    expect(resolveOptions({ "trust-proxy": true }, {}).trustProxy).toBe(true);
+    expect(resolveOptions({}, { ASHLOG_TRUST_PROXY: "1" }).trustProxy).toBe(true);
+    const env = { ASHLOG_ALLOWED_ORIGINS: "https://a.example, https://b.example" };
+    expect(resolveOptions({}, env).allowedOrigins).toEqual([
+      "https://a.example",
+      "https://b.example",
+    ]);
+    expect(() => resolveOptions({ "tls-cert": "c.pem" }, {})).toThrow("--tls-key");
   });
 
   it("rejects a port that is not a number in range", () => {

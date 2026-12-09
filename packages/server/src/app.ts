@@ -1,8 +1,10 @@
 import {
   type Actor,
   AshlogError,
+  agentProtocol,
   authorize,
   BadTokenLimiter,
+  checkOrigin,
   createTestDatabase,
   type Database,
   notFound,
@@ -10,8 +12,11 @@ import {
   VERSION,
 } from "@ashlog/core";
 import { getConnInfo } from "@hono/node-server/conninfo";
+import { createRoute, z } from "@hono/zod-openapi";
+import type { AuthInfo } from "@modelcontextprotocol/server";
 import type { Context } from "hono";
 import { ErrorSchema, errorResponse, handleError, newRouter } from "./errors.ts";
+import { type McpCaller, mcpHandler } from "./mcp.ts";
 import { activityRoutes } from "./routes/activity.ts";
 import { boardRoutes } from "./routes/boards.ts";
 import { commentRoutes } from "./routes/comments.ts";
@@ -27,6 +32,8 @@ export interface AppOptions {
   db: Database;
   /** Counts bad tokens per client; one per app unless a test passes its own. */
   limiter?: BadTokenLimiter;
+  /** Browser origins allowed on /mcp besides loopback pages (ASHLOG_ALLOWED_ORIGINS). */
+  allowedOrigins?: readonly string[];
 }
 
 /**
@@ -39,6 +46,11 @@ const SETUP_ROUTE = "POST /setup/token";
 const START_RUN_ROUTE = "POST /runs";
 /** Where a call carries its run: this header, or the `run_id` query argument. */
 export const RUN_HEADER = "ashlog-run";
+/**
+ * MCP is always POST, so /mcp is authorized as a read: each tool says which
+ * token kinds may call it, and its run is checked per tool call.
+ */
+export const MCP_PATH = "/mcp";
 
 function clientAddress(c: Context): string {
   try {
@@ -48,8 +60,13 @@ function clientAddress(c: Context): string {
   }
 }
 
-export function createApp({ db, limiter = new BadTokenLimiter() }: AppOptions) {
+export function createApp({
+  db,
+  limiter = new BadTokenLimiter(),
+  allowedOrigins = [],
+}: AppOptions) {
   const app = newRouter();
+  const mcp = mcpHandler(db);
   app.openAPIRegistry.register("Error", ErrorSchema);
   app.openAPIRegistry.registerComponent("securitySchemes", "bearer", {
     type: "http",
@@ -70,10 +87,13 @@ export function createApp({ db, limiter = new BadTokenLimiter() }: AppOptions) {
       return;
     }
     if ((PUBLIC_ROUTES as readonly string[]).includes(route)) return next();
+    const isMcp = c.req.path === MCP_PATH;
+    if (isMcp) checkOrigin(c.req.header("origin"), allowedOrigins);
     const header = c.req.header("authorization");
     let actor: Actor;
+    let readOnly: boolean;
     try {
-      actor = authorize(db, header, c.req.method).actor;
+      ({ actor, readOnly } = authorize(db, header, isMcp ? "GET" : c.req.method));
     } catch (err) {
       if (header && err instanceof AshlogError && err.code === "unauthorized") {
         limiter.check(client);
@@ -81,9 +101,11 @@ export function createApp({ db, limiter = new BadTokenLimiter() }: AppOptions) {
       }
       throw err;
     }
-    if (route !== START_RUN_ROUTE) {
-      actor = requireRun(db, actor, c.req.header(RUN_HEADER) ?? c.req.query("run_id"));
+    const run = c.req.header(RUN_HEADER) ?? c.req.query("run_id");
+    if (isMcp) {
+      return mcp.fetch(c.req.raw, { authInfo: mcpAuth(header, { actor, readOnly, run }) });
     }
+    if (route !== START_RUN_ROUTE) actor = requireRun(db, actor, run);
     c.set("actor", actor);
     await next();
   });
@@ -100,9 +122,51 @@ export function createApp({ db, limiter = new BadTokenLimiter() }: AppOptions) {
   app.route("/", activityRoutes(db));
   app.route("/", tokenRoutes(db));
   app.route("/", runRoutes(db));
+  app.openAPIRegistry.registerPath(MCP_ROUTE_DOC);
+  app.openapi(agentProtocolRoute, (c) =>
+    c.text(agentProtocol(), 200, { "content-type": "text/markdown; charset=utf-8" }),
+  );
   app.doc31("/openapi.json", OPENAPI_CONFIG);
   return app;
 }
+
+function mcpAuth(header: string | undefined, caller: McpCaller): AuthInfo {
+  const token = header?.replace(/^Bearer\s+/i, "").trim() ?? "";
+  return { token, clientId: caller.actor.id, scopes: [], extra: { ...caller } };
+}
+
+const MCP_ROUTE_DOC = {
+  method: "post",
+  path: MCP_PATH,
+  summary: "MCP over Streamable HTTP (stateless): the workflow tools this token may use",
+  description:
+    "JSON-RPC as the MCP spec (2026-07-28) defines it. Any token may call it, read-only ones " +
+    "too; tools/list shows only the tools the token may use. A browser Origin must be a " +
+    "loopback page or in ASHLOG_ALLOWED_ORIGINS.",
+  responses: {
+    200: { description: "A JSON-RPC response, or an SSE stream for this one request" },
+    401: {
+      description: "No valid token",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+    403: {
+      description: "A browser Origin that is not allowed (origin_not_allowed)",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+} as const;
+
+const agentProtocolRoute = createRoute({
+  method: "get",
+  path: "/agent-protocol",
+  summary: "The agent protocol in Markdown: the same text as the MCP server instructions",
+  responses: {
+    200: {
+      description: "Claiming, runs, hand-back, questions, tiers, write limits and error codes",
+      content: { "text/markdown": { schema: z.string() } },
+    },
+  },
+});
 
 const OPENAPI_CONFIG = {
   openapi: "3.1.0",
