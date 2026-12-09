@@ -1,5 +1,5 @@
 import { type Database, SearchIssuesSchema, searchIssues } from "@ashlog/core";
-import { createRoute, z } from "@hono/zod-openapi";
+import { createRoute } from "@hono/zod-openapi";
 import { ErrorSchema, newRouter } from "../errors.ts";
 import { IssuePageSchema, ListIssuesQuery } from "./issues.ts";
 
