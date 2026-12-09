@@ -165,4 +165,25 @@ export {
   LinkedIssueSchema,
   removeBlocker,
 } from "./links.ts";
+export {
+  AGENT_NAME_PATTERN,
+  authenticate,
+  type CreatedToken,
+  CreatedTokenSchema,
+  type CreateTokenInput,
+  CreateTokenSchema,
+  createToken,
+  DEFAULT_TOKEN_DAYS,
+  exchangeSetupCode,
+  issueSetupCode,
+  listTokens,
+  MAX_TOKEN_DAYS,
+  revokeToken,
+  type SetupTokenInput,
+  SetupTokenSchema,
+  TOKEN_WARNINGS,
+  type Token,
+  type TokenPrincipal,
+  TokenSchema,
+} from "./tokens.ts";
 export { VERSION } from "./version.ts";

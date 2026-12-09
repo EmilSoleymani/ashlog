@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ACTOR_KINDS } from "./db/schema.ts";
 import { AshlogError } from "./errors.ts";
 
-/** Whoever makes a change (CONTEXT.md: Actor). Only persons until tokens land. */
+/** Whoever makes a change (CONTEXT.md: Actor): a person, or an agent by its name. */
 export const ActorSchema = z.object({
   kind: z.enum(ACTOR_KINDS),
   id: z.string().min(1),
