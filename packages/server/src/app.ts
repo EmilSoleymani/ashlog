@@ -7,6 +7,7 @@ import { epicNoteRoutes } from "./routes/epic-notes.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { issueRoutes } from "./routes/issues.ts";
 import { labelRoutes } from "./routes/labels.ts";
+import { tokenRoutes } from "./routes/tokens.ts";
 
 export interface AppOptions {
   db: Database;
@@ -31,6 +32,7 @@ export function createApp({ db }: AppOptions) {
   app.route("/", commentRoutes(db));
   app.route("/", epicNoteRoutes(db));
   app.route("/", activityRoutes(db));
+  app.route("/", tokenRoutes(db));
   app.doc31("/openapi.json", OPENAPI_CONFIG);
   return app;
 }

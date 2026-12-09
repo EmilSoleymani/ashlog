@@ -14,6 +14,13 @@ const { values } = parseArgs({
 const server = await startServer(resolveOptions(values, process.env));
 if (server.backupPath) console.log(`Saved a copy of the database to ${server.backupPath}`);
 console.log(`Ashlog is running at ${server.url}`);
+if (server.setupCode) {
+  console.log(
+    `No person token yet. Trade this one-time setup code for one:\n` +
+      `  curl -s -X POST ${server.url}/setup/token -H 'content-type: application/json' ` +
+      `-d '{"code":"${server.setupCode}"}'`,
+  );
+}
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {

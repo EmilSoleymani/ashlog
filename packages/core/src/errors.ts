@@ -19,6 +19,7 @@ export const ERROR_CODES = {
   comment_not_author: { status: 403 },
   not_an_epic: { status: 409 },
   update_too_long: { status: 400 },
+  unauthorized: { status: 401 },
   internal: { status: 500 },
 } as const satisfies Record<string, { status: number }>;
 

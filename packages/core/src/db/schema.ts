@@ -200,8 +200,8 @@ export const issueLinks = sqliteTable(
   ],
 );
 
-// The kinds of actor (CONTEXT.md: Actor). Agents join in phase 2 with tokens.
-export const ACTOR_KINDS = ["person"] as const;
+// The kinds of actor (CONTEXT.md: Actor). An agent actor's id is its agent name.
+export const ACTOR_KINDS = ["person", "agent"] as const;
 
 // What a change did, named `<subject>.<verb>`.
 export const ACTIVITY_ACTIONS = [
@@ -319,4 +319,41 @@ export const epicNoteIssues = sqliteTable(
       .references(() => issues.id),
   },
   (t) => [primaryKey({ columns: [t.noteId, t.issueId] })],
+);
+
+// A named, non-human actor (CONTEXT.md: Agent). Made together with its first
+// agent token; the name is how it appears in activity and never changes.
+export const agents = sqliteTable(
+  "agents",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    ownerId: text("owner_id").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("agents_name_unique").on(sql`lower(${t.name})`)],
+);
+
+// The kinds of API token (CONTEXT.md: Person token, Agent token).
+export const TOKEN_KINDS = ["person", "agent"] as const;
+
+// An API token (ADR 0009). Only the SHA-256 hash of the secret is stored; the
+// plaintext exists only in the create response. `expires_at` null means it never
+// expires. `person_id` is the person who made it, and the one a person token acts as.
+export const apiTokens = sqliteTable(
+  "api_tokens",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: TOKEN_KINDS }).notNull(),
+    personId: text("person_id").notNull(),
+    agentId: integer("agent_id").references(() => agents.id),
+    readOnly: integer("read_only", { mode: "boolean" }).notNull().default(false),
+    secretHash: text("secret_hash").notNull(),
+    expiresAt: text("expires_at"),
+    lastUsedAt: text("last_used_at"),
+    revokedAt: text("revoked_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("api_tokens_secret_hash").on(t.secretHash)],
 );
