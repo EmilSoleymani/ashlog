@@ -27,6 +27,14 @@ export {
   UpdateBoardSchema,
   updateBoard,
 } from "./boards.ts";
+export {
+  type ClaimNextInput,
+  type ClaimNextResult,
+  ClaimNextResultSchema,
+  ClaimNextSchema,
+  claimNext,
+  NewCommentSchema,
+} from "./claim-next.ts";
 export { claimIssue, releaseIssue } from "./claims.ts";
 export {
   type AddColumnInput,

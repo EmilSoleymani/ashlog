@@ -2224,6 +2224,303 @@
           "sessionLink"
         ],
         "additionalProperties": false
+      },
+      "ClaimNextResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "claimed",
+              "nothing_pickable"
+            ]
+          },
+          "issue": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "key": {
+                "type": "string"
+              },
+              "boardKey": {
+                "type": "string"
+              },
+              "number": {
+                "type": "integer"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "epic",
+                  "story",
+                  "task",
+                  "bug",
+                  "spike"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "readiness": {
+                "type": "string",
+                "enum": [
+                  "needs_triage",
+                  "needs_info",
+                  "ready_for_agent",
+                  "ready_for_human"
+                ]
+              },
+              "modelTier": {
+                "type": "string",
+                "enum": [
+                  "frontier",
+                  "standard",
+                  "light"
+                ]
+              },
+              "modelTierSource": {
+                "type": "string",
+                "enum": [
+                  "set",
+                  "inherited",
+                  "board_default"
+                ]
+              },
+              "columnId": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "statusCategory": {
+                "type": "string",
+                "enum": [
+                  "backlog",
+                  "todo",
+                  "in_progress",
+                  "in_review",
+                  "done",
+                  "canceled"
+                ]
+              },
+              "rank": {
+                "type": "string"
+              },
+              "parentKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "blocked": {
+                "type": "boolean"
+              },
+              "claim": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "person",
+                      "agent"
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "runId": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "sessionLink": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "since": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "runId",
+                  "sessionLink",
+                  "since"
+                ]
+              },
+              "version": {
+                "type": "integer"
+              },
+              "archivedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "key",
+              "boardKey",
+              "number",
+              "type",
+              "title",
+              "description",
+              "readiness",
+              "modelTier",
+              "modelTierSource",
+              "columnId",
+              "status",
+              "statusCategory",
+              "rank",
+              "parentKey",
+              "labels",
+              "blocked",
+              "claim",
+              "version",
+              "archivedAt",
+              "createdAt",
+              "updatedAt"
+            ]
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "issueKey": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "actor": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "person",
+                        "agent"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "runId": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ]
+                },
+                "sessionLink": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "editedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "new": {
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "issueKey",
+                "body",
+                "actor",
+                "sessionLink",
+                "createdAt",
+                "editedAt",
+                "new"
+              ]
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "issue",
+          "comments",
+          "message"
+        ]
+      },
+      "ClaimNext": {
+        "type": "object",
+        "properties": {
+          "boards": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "maxItems": 50
+          },
+          "modelTiers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "frontier",
+                "standard",
+                "light"
+              ]
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "boards"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -5097,6 +5394,74 @@
           },
           "403": {
             "description": "Not an agent token (agent_only), or no live run of this agent (run_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/claim-next": {
+      "post": {
+        "summary": "Claim the next pickable issue for the run the call carries",
+        "description": "In one step: picks the highest-ranked pickable issue on the named boards (only the named model tiers when given, higher tier first, never falling back), claims it for the run and moves it to In progress. Returns the comments made since its last done hand-back, marked new. A run holds one claim at a time.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimNext"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "code claimed with the issue, or nothing_pickable with none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimNextResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad boards or model tiers (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an agent token (agent_only), or no live run of this agent (run_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A named board does not exist (not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run already holds a claim (run_holds_claim)",
             "content": {
               "application/json": {
                 "schema": {

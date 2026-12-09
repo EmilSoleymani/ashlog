@@ -1,0 +1,1 @@
+ALTER TABLE `issues` ADD `done_handed_back_at` text;
