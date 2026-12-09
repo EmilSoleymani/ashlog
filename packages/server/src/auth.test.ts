@@ -7,9 +7,16 @@ function setup(limiter = new BadTokenLimiter()) {
   const app = createApp({ db, limiter });
   const make = (input: Parameters<typeof createToken>[2]) =>
     createToken(db, DEFAULT_PERSON, input).secret;
-  const send = (secret: string | undefined, method: string, path: string, body?: unknown) => {
+  const send = (
+    secret: string | undefined,
+    method: string,
+    path: string,
+    body?: unknown,
+    run?: number,
+  ) => {
     const headers: Record<string, string> = { "content-type": "application/json" };
     if (secret) headers.authorization = `Bearer ${secret}`;
+    if (run !== undefined) headers["ashlog-run"] = String(run);
     return app.request(path, {
       method,
       headers,
@@ -70,12 +77,17 @@ describe("auth on every route", () => {
   it("an agent token's changes show the agent in activity, and it cannot manage tokens", async () => {
     const { send, make } = setup();
     const agent = make({ kind: "agent", name: "n", agent: "night-loop-2" });
-    expect((await send(agent, "POST", "/boards", { key: "ASH", name: "Ashlog" })).status).toBe(201);
-    const page = (await (await send(agent, "GET", "/boards/ASH/activity")).json()) as {
+    const start = { harness: "Claude Code", host: "cloud", sessionLink: "https://x/1" };
+    const run = ((await (await send(agent, "POST", "/runs", start)).json()) as { id: number }).id;
+    const board = { key: "ASH", name: "Ashlog" };
+    expect((await send(agent, "POST", "/boards", board, run)).status).toBe(201);
+    const page = (await (
+      await send(agent, "GET", "/boards/ASH/activity", undefined, run)
+    ).json()) as {
       activity: { actor: unknown }[];
     };
-    expect(page.activity[0]?.actor).toEqual({ kind: "agent", id: "night-loop-2" });
-    const res = await send(agent, "GET", "/tokens");
+    expect(page.activity[0]?.actor).toEqual({ kind: "agent", id: "night-loop-2", runId: run });
+    const res = await send(agent, "GET", "/tokens", undefined, run);
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ code: "person_only" });
   });

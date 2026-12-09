@@ -258,6 +258,7 @@ export const activity = sqliteTable(
     changes: text("changes").notNull(),
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
     actorId: text("actor_id").notNull(),
+    runId: integer("run_id").references(() => runs.id),
     createdAt: text("created_at").notNull(),
   },
   (t) => [
@@ -267,8 +268,8 @@ export const activity = sqliteTable(
 );
 
 // A Markdown message on an issue by an actor (CONTEXT.md: Comment). Only its
-// author edits it; `edited_at` is set by the last edit. Agent run fields join
-// in phase 2.
+// author edits it; `edited_at` is set by the last edit. An agent's comment
+// records its run, so it can show the run's session link.
 export const comments = sqliteTable(
   "comments",
   {
@@ -279,6 +280,7 @@ export const comments = sqliteTable(
     body: text("body").notNull(),
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
     actorId: text("actor_id").notNull(),
+    runId: integer("run_id").references(() => runs.id),
     createdAt: text("created_at").notNull(),
     editedAt: text("edited_at"),
   },
@@ -356,4 +358,24 @@ export const apiTokens = sqliteTable(
     createdAt: text("created_at").notNull(),
   },
   (t) => [uniqueIndex("api_tokens_secret_hash").on(t.secretHash)],
+);
+
+// One execution of an agent (CONTEXT.md: Run, ADR 0003). The server makes the id;
+// any call carrying it moves `last_heartbeat_at`. `ended_at` is set by end_run.
+export const runs = sqliteTable(
+  "runs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    agentId: integer("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    harness: text("harness").notNull(),
+    host: text("host").notNull(),
+    sessionLink: text("session_link").notNull(),
+    model: text("model"),
+    startedAt: text("started_at").notNull(),
+    lastHeartbeatAt: text("last_heartbeat_at").notNull(),
+    endedAt: text("ended_at"),
+  },
+  (t) => [index("runs_agent_id").on(t.agentId, t.id)],
 );

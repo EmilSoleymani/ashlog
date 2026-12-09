@@ -167,6 +167,17 @@ export {
   removeBlocker,
 } from "./links.ts";
 export {
+  endRun,
+  heartbeat,
+  parseRunId,
+  type Run,
+  RunSchema,
+  requireRun,
+  type StartRunInput,
+  StartRunSchema,
+  startRun,
+} from "./runs.ts";
+export {
   AGENT_NAME_PATTERN,
   authenticate,
   type CreatedToken,

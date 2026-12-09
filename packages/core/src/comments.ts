@@ -1,12 +1,13 @@
 import { and, asc, eq, gt } from "drizzle-orm";
 import { z } from "zod";
-import { parseCursor, recordActivity } from "./activity.ts";
+import { parseCursor, recordActivity, toActor } from "./activity.ts";
 import { type Actor, ActorSchema, checkActor } from "./actors.ts";
 import { getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
 import { comments } from "./db/schema.ts";
 import { AshlogError, notFound } from "./errors.ts";
 import { getIssue, type Issue, parse } from "./issues.ts";
+import { sessionLinks } from "./runs.ts";
 
 /** Comment pages hold this many comments, oldest first. */
 export const COMMENT_PAGE_SIZE = 25;
@@ -25,8 +26,10 @@ export const CommentSchema = z.object({
   issueKey: z.string(),
   /** Markdown. */
   body: z.string(),
-  /** Who wrote it; only they may edit it. */
+  /** Who wrote it; only they may edit it. An agent's comment carries its run. */
   actor: ActorSchema,
+  /** The session link of the agent run that wrote it, or null for a person. */
+  sessionLink: z.string().nullable(),
   createdAt: z.string(),
   /** When it was last edited, or null if never. */
   editedAt: z.string().nullable(),
@@ -47,15 +50,26 @@ export type EditCommentInput = z.input<typeof EditCommentSchema>;
 
 type CommentRow = typeof comments.$inferSelect;
 
-function toComment(issue: Issue, row: CommentRow): Comment {
-  return {
+function toComments(db: Database, issue: Issue, rows: CommentRow[]): Comment[] {
+  const links = sessionLinks(
+    db,
+    rows.flatMap((r) => (r.runId === null ? [] : [r.runId])),
+  );
+  return rows.map((row) => ({
     id: row.id,
     issueKey: issue.key,
     body: row.body,
-    actor: { kind: row.actorKind, id: row.actorId },
+    actor: toActor(row),
+    sessionLink: row.runId === null ? null : (links.get(row.runId) ?? null),
     createdAt: row.createdAt,
     editedAt: row.editedAt,
-  };
+  }));
+}
+
+function toComment(db: Database, issue: Issue, row: CommentRow): Comment {
+  const [comment] = toComments(db, issue, [row]);
+  if (!comment) throw new Error("unreachable");
+  return comment;
 }
 
 /** An issue's comments, oldest first, a page at a time. */
@@ -70,7 +84,7 @@ export function listComments(db: Database, ref: string | number, cursor?: string
     .orderBy(asc(comments.id))
     .limit(COMMENT_PAGE_SIZE + 1)
     .all();
-  const page = rows.slice(0, COMMENT_PAGE_SIZE).map((r) => toComment(issue, r));
+  const page = toComments(db, issue, rows.slice(0, COMMENT_PAGE_SIZE));
   const last = page.at(-1);
   return {
     comments: page,
@@ -98,6 +112,7 @@ export function addComment(
         body: parsed.body,
         actorKind: actor.kind,
         actorId: actor.id,
+        runId: actor.kind === "agent" ? (actor.runId ?? null) : null,
         createdAt: at,
       })
       .returning()
@@ -110,7 +125,7 @@ export function addComment(
       changes: { body: { from: null, to: row.body } },
       at,
     });
-    return toComment(issue, row);
+    return toComment(db, issue, row);
   });
 }
 
@@ -145,7 +160,7 @@ export function editComment(
         "Only a comment's author can edit it. Add a new comment instead.",
       );
     }
-    if (row.body === parsed.body) return toComment(issue, row);
+    if (row.body === parsed.body) return toComment(db, issue, row);
     const at = now.toISOString();
     const updated = { ...row, body: parsed.body, editedAt: at };
     db.update(comments)
@@ -160,6 +175,6 @@ export function editComment(
       changes: { body: { from: row.body, to: updated.body } },
       at,
     });
-    return toComment(issue, updated);
+    return toComment(db, issue, updated);
   });
 }

@@ -2,10 +2,15 @@ import { z } from "zod";
 import { ACTOR_KINDS } from "./db/schema.ts";
 import { AshlogError } from "./errors.ts";
 
-/** Whoever makes a change (CONTEXT.md: Actor): a person, or an agent by its name. */
+/**
+ * Whoever makes a change (CONTEXT.md: Actor): a person, or an agent by its name.
+ * An agent acts through a run, whose id it carries.
+ */
 export const ActorSchema = z.object({
   kind: z.enum(ACTOR_KINDS),
   id: z.string().min(1),
+  /** The agent's run that made the change; never set for a person. */
+  runId: z.number().int().optional(),
 });
 export type Actor = z.infer<typeof ActorSchema>;
 

@@ -18,6 +18,7 @@ describe("AshlogError", () => {
     expect(conflict("m", "h").status).toBe(409);
     expect(new AshlogError("internal", "m", "h").status).toBe(500);
     expect(Object.keys(ERROR_CODES).sort()).toEqual([
+      "agent_only",
       "board_key_immutable",
       "board_key_invalid",
       "board_key_taken",
@@ -38,6 +39,7 @@ describe("AshlogError", () => {
       "parent_cycle",
       "person_only",
       "rate_limited",
+      "run_required",
       "token_read_only",
       "unauthorized",
       "update_too_long",

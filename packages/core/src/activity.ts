@@ -83,9 +83,17 @@ export function recordActivity(db: Database, actor: Actor, entry: ActivityEntry)
       changes: JSON.stringify(entry.changes),
       actorKind: actor.kind,
       actorId: actor.id,
+      runId: actor.kind === "agent" ? (actor.runId ?? null) : null,
       createdAt: entry.at,
     })
     .run();
+}
+
+/** A stored actor, with its run when an agent made the change. */
+export function toActor(row: { actorKind: Actor["kind"]; actorId: string; runId: number | null }) {
+  const actor: Actor = { kind: row.actorKind, id: row.actorId };
+  if (row.runId !== null) actor.runId = row.runId;
+  return actor;
 }
 
 /** Reads a page cursor: the id of the last entry of the previous page. */
@@ -119,6 +127,7 @@ function page(db: Database, where: SQL | undefined, cursor: string | undefined):
       changes: activity.changes,
       actorKind: activity.actorKind,
       actorId: activity.actorId,
+      runId: activity.runId,
       createdAt: activity.createdAt,
     })
     .from(activity)
@@ -138,7 +147,7 @@ function page(db: Database, where: SQL | undefined, cursor: string | undefined):
     commentId: r.commentId,
     noteId: r.noteId,
     changes: JSON.parse(r.changes) as Changes,
-    actor: { kind: r.actorKind, id: r.actorId },
+    actor: toActor(r),
     createdAt: r.createdAt,
   }));
   const last = entries.at(-1);
