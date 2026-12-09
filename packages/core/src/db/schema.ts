@@ -76,6 +76,9 @@ export const columns = sqliteTable(
 // The kinds of issue (CONTEXT.md: Ticket type). A field, never a label.
 export const TICKET_TYPES = ["epic", "story", "task", "bug", "spike"] as const;
 
+// The kinds of actor (CONTEXT.md: Actor). An agent actor's id is its agent name.
+export const ACTOR_KINDS = ["person", "agent"] as const;
+
 // Whether and by whom an open issue can be picked up (CONTEXT.md: Readiness).
 export const READINESS = [
   "needs_triage",
@@ -111,6 +114,15 @@ export const issues = sqliteTable(
     parentId: integer("parent_id").references((): AnySQLiteColumn => issues.id),
     // The issue's own model tier; null takes its parent's, then the board's default.
     modelTier: text("model_tier", { enum: MODEL_TIERS }),
+    // The claim (CONTEXT.md: Claim): who holds the issue and since when, all null
+    // when nobody does. An agent's claim also records its run.
+    claimActorKind: text("claim_actor_kind", { enum: ACTOR_KINDS }),
+    claimActorId: text("claim_actor_id"),
+    claimRunId: integer("claim_run_id").references((): AnySQLiteColumn => runs.id),
+    claimedAt: text("claimed_at"),
+    // Send-backs in a row (CONTEXT.md: Send-back); the second drops readiness to
+    // Needs triage and starts the count again.
+    sendBacks: integer("send_backs").notNull().default(0),
     version: integer("version").notNull().default(1),
     // Set while the issue is archived: hidden from lists, still found by key and linked.
     archivedAt: text("archived_at"),
@@ -200,9 +212,6 @@ export const issueLinks = sqliteTable(
   ],
 );
 
-// The kinds of actor (CONTEXT.md: Actor). An agent actor's id is its agent name.
-export const ACTOR_KINDS = ["person", "agent"] as const;
-
 // What a change did, named `<subject>.<verb>`.
 export const ACTIVITY_ACTIONS = [
   "board.created",
@@ -219,6 +228,9 @@ export const ACTIVITY_ACTIONS = [
   "issue.moved_in",
   "issue.archived",
   "issue.restored",
+  "issue.claimed",
+  "issue.released",
+  "issue.sent_back",
   "issue.parent_changed",
   "issue.child_added",
   "issue.child_removed",

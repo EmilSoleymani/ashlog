@@ -5,6 +5,7 @@ import { type Actor, checkActor } from "./actors.ts";
 import { findBoardRow, getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
 import {
+  ACTOR_KINDS,
   boards,
   columns,
   issueKeyAliases,
@@ -39,6 +40,19 @@ const title = z.string().trim().min(1).max(TITLE_MAX);
 const description = z.string().max(DESCRIPTION_MAX);
 const type = z.enum(TICKET_TYPES);
 
+/** Who holds an issue and since when (CONTEXT.md: Claim). */
+export const ClaimSchema = z.object({
+  kind: z.enum(ACTOR_KINDS),
+  /** The person, or the agent's name. */
+  id: z.string(),
+  /** The agent's run that holds it; null for a person. */
+  runId: z.number().int().nullable(),
+  /** The run's session link; null for a person. */
+  sessionLink: z.string().nullable(),
+  since: z.string(),
+});
+export type Claim = z.infer<typeof ClaimSchema>;
+
 export const IssueSchema = z.object({
   id: z.number().int(),
   key: z.string(),
@@ -64,6 +78,8 @@ export const IssueSchema = z.object({
   labels: z.array(z.string()),
   /** Computed on every read: some issue it is blocked by is still open. */
   blocked: z.boolean(),
+  /** Who holds it and since when; null when nobody does. */
+  claim: ClaimSchema.nullable(),
   version: z.number().int(),
   /** When it was archived; null unless it is archived. */
   archivedAt: z.string().nullable(),
@@ -140,15 +156,27 @@ export const issueFields = {
   blocked: sql<number>`exists (select 1 from issue_links l
     join issues b on b.id = l.blocker_id join columns c on c.id = b.column_id
     where l.issue_id = ${issues.id} and c.category not in ('done', 'canceled'))`,
+  claimKind: issues.claimActorKind,
+  claimId: issues.claimActorId,
+  claimRunId: issues.claimRunId,
+  claimedAt: issues.claimedAt,
+  claimSessionLink: sql<
+    string | null
+  >`(select r.session_link from runs r where r.id = ${issues.claimRunId})`,
   version: issues.version,
   archivedAt: issues.archivedAt,
   createdAt: issues.createdAt,
   updatedAt: issues.updatedAt,
 };
 
-type IssueRow = Omit<Issue, "key" | "labels" | "parentKey" | "blocked"> & {
+type IssueRow = Omit<Issue, "key" | "labels" | "parentKey" | "blocked" | "claim"> & {
   parentNumber: number | null;
   blocked: number | boolean;
+  claimKind: Claim["kind"] | null;
+  claimId: string | null;
+  claimRunId: number | null;
+  claimedAt: string | null;
+  claimSessionLink: string | null;
 };
 
 /** Completes issue rows with their keys, parent keys and labels. */
@@ -157,13 +185,34 @@ export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
     db,
     rows.map((r) => r.id),
   );
-  return rows.map(({ parentNumber, blocked, ...row }) => ({
-    key: `${row.boardKey}-${row.number}`,
-    ...row,
-    blocked: Boolean(blocked),
-    parentKey: parentNumber === null ? null : `${row.boardKey}-${parentNumber}`,
-    labels: names.get(row.id) ?? [],
-  }));
+  return rows.map(
+    ({
+      parentNumber,
+      blocked,
+      claimKind,
+      claimId,
+      claimRunId,
+      claimedAt,
+      claimSessionLink,
+      ...row
+    }) => ({
+      key: `${row.boardKey}-${row.number}`,
+      ...row,
+      blocked: Boolean(blocked),
+      claim:
+        claimKind && claimId && claimedAt
+          ? {
+              kind: claimKind,
+              id: claimId,
+              runId: claimRunId,
+              sessionLink: claimSessionLink,
+              since: claimedAt,
+            }
+          : null,
+      parentKey: parentNumber === null ? null : `${row.boardKey}-${parentNumber}`,
+      labels: names.get(row.id) ?? [],
+    }),
+  );
 }
 
 function selectIssue(db: Database, where: SQL | undefined): Issue | undefined {

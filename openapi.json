@@ -357,6 +357,9 @@
             "type": "boolean",
             "description": "Computed on every read: some issue it is blocked by is still open"
           },
+          "claim": {
+            "$ref": "#/components/schemas/Claim"
+          },
           "version": {
             "type": "integer",
             "description": "Goes up by one on every change; send it back as if_version"
@@ -393,11 +396,58 @@
           "parentKey",
           "labels",
           "blocked",
+          "claim",
           "version",
           "archivedAt",
           "createdAt",
           "updatedAt"
         ]
+      },
+      "Claim": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "agent"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "The person, or the agent's name",
+            "example": "night-loop"
+          },
+          "runId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The agent's run that holds it; null for a person"
+          },
+          "sessionLink": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The run's session link; null for a person"
+          },
+          "since": {
+            "type": "string",
+            "description": "When the claim began"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "runId",
+          "sessionLink",
+          "since"
+        ],
+        "description": "Who holds the issue and since when; null when nobody does"
       },
       "CreateIssue": {
         "type": "object",
@@ -1783,6 +1833,9 @@
               "issue.moved_in",
               "issue.archived",
               "issue.restored",
+              "issue.claimed",
+              "issue.released",
+              "issue.sent_back",
               "issue.parent_changed",
               "issue.child_added",
               "issue.child_removed",
@@ -3363,6 +3416,126 @@
           },
           "404": {
             "description": "No issue has this key or id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/claim": {
+      "post": {
+        "summary": "Claim an issue as a person, or take over an agent's claim; it moves to the first In progress column",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The claimed issue; claiming one you hold changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token (person_only): agents get work with claim next",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No issue has this key or id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "issue_claimed (another person holds it), issue_closed, or column_category_required (the board has no In progress column)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/release": {
+      "post": {
+        "summary": "Release a claim: your own just ends; an agent's is a send-back (to Todo, Needs triage after two in a row)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The issue, no longer claimed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token (person_only): agents end a claim with a hand back",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No issue has this key or id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "issue_not_claimed, or issue_claimed (another person holds it)",
             "content": {
               "application/json": {
                 "schema": {
