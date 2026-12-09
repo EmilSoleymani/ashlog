@@ -96,6 +96,23 @@ function decodeCursor(cursor: string): SortKey {
   );
 }
 
+type IssueFilters = z.output<typeof ListIssuesSchema>;
+
+/** The list filters every issue query shares, labels and paging aside. */
+export function issueFilters(query: IssueFilters): SQL[] {
+  const where: SQL[] = [];
+  if (!query.includeArchived) where.push(isNull(issues.archivedAt));
+  if (query.status !== undefined) where.push(eq(issues.columnId, query.status));
+  if (query.statusCategory) where.push(eq(columns.category, query.statusCategory));
+  if (query.type) where.push(eq(issues.type, query.type));
+  if (query.readiness) where.push(eq(issues.readiness, query.readiness));
+  if (query.modelTier) where.push(sql`${effectiveModelTier} = ${query.modelTier}`);
+  if (query.blocked !== undefined) {
+    where.push(sql`${issueFields.blocked} = ${query.blocked ? 1 : 0}`);
+  }
+  return where;
+}
+
 /**
  * Lists a board's issues, column by column left to right and highest rank first
  * within each column, a page at a time.
@@ -109,16 +126,7 @@ export function listIssues(db: Database, boardKey: string, input: ListIssuesInpu
   );
   // An archived board's issues are hidden like archived issues are.
   if (board.archivedAt !== null && !query.includeArchived) return { issues: [], nextCursor: null };
-  const where: (SQL | undefined)[] = [eq(issues.boardId, board.id)];
-  if (!query.includeArchived) where.push(isNull(issues.archivedAt));
-  if (query.status !== undefined) where.push(eq(issues.columnId, query.status));
-  if (query.statusCategory) where.push(eq(columns.category, query.statusCategory));
-  if (query.type) where.push(eq(issues.type, query.type));
-  if (query.readiness) where.push(eq(issues.readiness, query.readiness));
-  if (query.modelTier) where.push(sql`${effectiveModelTier} = ${query.modelTier}`);
-  if (query.blocked !== undefined) {
-    where.push(sql`${issueFields.blocked} = ${query.blocked ? 1 : 0}`);
-  }
+  const where: (SQL | undefined)[] = [eq(issues.boardId, board.id), ...issueFilters(query)];
   const labelIds = (query.label ?? []).map((name) => {
     const label = findLabel(db, board.id, name.trim());
     if (!label) {

@@ -20,6 +20,7 @@ import { healthRoutes } from "./routes/health.ts";
 import { issueRoutes } from "./routes/issues.ts";
 import { labelRoutes } from "./routes/labels.ts";
 import { runRoutes } from "./routes/runs.ts";
+import { searchRoutes } from "./routes/search.ts";
 import { tokenRoutes } from "./routes/tokens.ts";
 
 export interface AppOptions {
@@ -93,6 +94,7 @@ export function createApp({ db, limiter = new BadTokenLimiter() }: AppOptions) {
   app.route("/", boardRoutes(db));
   app.route("/", issueRoutes(db));
   app.route("/", labelRoutes(db));
+  app.route("/", searchRoutes(db));
   app.route("/", commentRoutes(db));
   app.route("/", epicNoteRoutes(db));
   app.route("/", activityRoutes(db));
