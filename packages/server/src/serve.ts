@@ -1,4 +1,11 @@
-import { issueSetupCode, openDatabase } from "@ashlog/core";
+import {
+  ephemeralSecretBox,
+  issueSetupCode,
+  loadSecretKey,
+  openDatabase,
+  type SecretBox,
+  secretBox,
+} from "@ashlog/core";
 import { type ServerType, serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 
@@ -7,6 +14,13 @@ export interface StartOptions {
   hostname: string;
   /** The SQLite file. Migrations run on start, after a backup copy when needed. */
   dbPath: string;
+  /** Where ASHLOG_SECRET_KEY and channel secrets' env: references are read. */
+  env?: Record<string, string | undefined>;
+}
+
+/** The key file for channel secrets: next to the database, so it is backed up with it. */
+export function secretKeyPath(dbPath: string): string {
+  return `${dbPath}.key`;
 }
 
 export interface StartedServer {
@@ -19,7 +33,18 @@ export interface StartedServer {
 
 export function startServer(options: StartOptions): Promise<StartedServer> {
   const database = openDatabase(options.dbPath);
-  const app = createApp({ db: database.db });
+  const env = options.env ?? process.env;
+  let box: SecretBox;
+  try {
+    box =
+      options.dbPath === ":memory:"
+        ? ephemeralSecretBox()
+        : secretBox(loadSecretKey(secretKeyPath(options.dbPath), env));
+  } catch (err) {
+    database.close();
+    return Promise.reject(err);
+  }
+  const app = createApp({ db: database.db, channels: { box, env } });
   const setupCode = issueSetupCode(database.db);
   return new Promise((resolve, reject) => {
     let server: ServerType | undefined;

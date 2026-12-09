@@ -36,6 +36,11 @@ export const boards = sqliteTable(
     defaultModelTier: text("default_model_tier", { enum: MODEL_TIERS })
       .notNull()
       .default("standard"),
+    // Lets notification channels send to private, loopback and link-local
+    // addresses, for a receiver on a home network (ADR 0005).
+    allowPrivateDestinations: integer("allow_private_destinations", { mode: "boolean" })
+      .notNull()
+      .default(false),
     // Set while the board is archived (CONTEXT.md: Archived). Its issues are then
     // hidden from lists but still found by key.
     archivedAt: text("archived_at"),
@@ -246,6 +251,9 @@ export const ACTIVITY_ACTIONS = [
   "comment.edited",
   "epic_note.added",
   "epic_note.edited",
+  "channel.added",
+  "channel.updated",
+  "channel.removed",
 ] as const;
 
 // One change to a board or issue (CONTEXT.md: Activity). Append-only: the core
@@ -253,7 +261,8 @@ export const ACTIVITY_ACTIONS = [
 // `column_id` has no foreign key because removed columns keep their activity;
 // `label_id` names the label of a label.* or issue.(un)labeled change, and
 // `comment_id` the comment of a comment.* change, and `note_id` the epic note
-// of an epic_note.* change.
+// of an epic_note.* change. `channel_id` names the notification channel of a
+// channel.* change; no foreign key, because removed channels keep their activity.
 export const activity = sqliteTable(
   "activity",
   {
@@ -266,6 +275,7 @@ export const activity = sqliteTable(
     labelId: integer("label_id"),
     commentId: integer("comment_id"),
     noteId: integer("note_id"),
+    channelId: integer("channel_id"),
     action: text("action", { enum: ACTIVITY_ACTIONS }).notNull(),
     changes: text("changes").notNull(),
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
@@ -390,4 +400,32 @@ export const runs = sqliteTable(
     endedAt: text("ended_at"),
   },
   (t) => [index("runs_agent_id").on(t.agentId, t.id)],
+);
+
+export const CHANNEL_KINDS = ["webhook", "discord", "telegram"] as const;
+export const CHANNEL_EVENTS = ["question_asked", "run_stale", "run_dead"] as const;
+
+// One destination on a board and the events it receives (CONTEXT.md:
+// Notification channel, ADR 0005). Its channel secret (webhook URL or bot
+// token) is either `secret_box`, AES-256-GCM sealed with a key kept outside the
+// database, or `secret_env`, the name of an ASHLOG_SECRET_* variable; exactly
+// one is set. `events` is a JSON array of CHANNEL_EVENTS.
+export const notificationChannels = sqliteTable(
+  "notification_channels",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    boardId: integer("board_id")
+      .notNull()
+      .references(() => boards.id),
+    kind: text("kind", { enum: CHANNEL_KINDS }).notNull(),
+    name: text("name").notNull(),
+    events: text("events").notNull(),
+    secretBox: text("secret_box"),
+    secretEnv: text("secret_env"),
+    // The Telegram chat a bot posts to; null for the other kinds.
+    chatId: text("chat_id"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [index("notification_channels_board_id").on(t.boardId, t.id)],
 );

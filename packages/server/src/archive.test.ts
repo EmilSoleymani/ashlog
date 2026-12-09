@@ -68,8 +68,9 @@ describe("archive and restore over HTTP", () => {
     const deletes = Object.entries(spec.paths)
       .filter(([, ops]) => "delete" in ops)
       .map(([path]) => path);
-    // Only a column, a label on an issue and a blocked-by link can be removed.
+    // Only a notification channel, a column, a label on an issue and a blocked-by link can be removed.
     expect(deletes.sort()).toEqual([
+      "/boards/{key}/channels/{id}",
       "/boards/{key}/columns/{id}",
       "/issues/{ref}/blocked-by/{blocker}",
       "/issues/{ref}/labels/{label}",

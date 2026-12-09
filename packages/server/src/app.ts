@@ -3,8 +3,10 @@ import {
   AshlogError,
   authorize,
   BadTokenLimiter,
+  type ChannelContext,
   createTestDatabase,
   type Database,
+  ephemeralSecretBox,
   notFound,
   requireRun,
   VERSION,
@@ -14,6 +16,7 @@ import type { Context } from "hono";
 import { ErrorSchema, errorResponse, handleError, newRouter } from "./errors.ts";
 import { activityRoutes } from "./routes/activity.ts";
 import { boardRoutes } from "./routes/boards.ts";
+import { channelRoutes } from "./routes/channels.ts";
 import { commentRoutes } from "./routes/comments.ts";
 import { epicNoteRoutes } from "./routes/epic-notes.ts";
 import { healthRoutes } from "./routes/health.ts";
@@ -27,6 +30,12 @@ export interface AppOptions {
   db: Database;
   /** Counts bad tokens per client; one per app unless a test passes its own. */
   limiter?: BadTokenLimiter;
+  /**
+   * Seals channel secrets and checks their destinations. The server passes the
+   * key from ASHLOG_SECRET_KEY or the key file; left out, a random key that
+   * lives as long as the app (tests).
+   */
+  channels?: ChannelContext;
 }
 
 /**
@@ -48,7 +57,11 @@ function clientAddress(c: Context): string {
   }
 }
 
-export function createApp({ db, limiter = new BadTokenLimiter() }: AppOptions) {
+export function createApp({
+  db,
+  limiter = new BadTokenLimiter(),
+  channels = { box: ephemeralSecretBox() },
+}: AppOptions) {
   const app = newRouter();
   app.openAPIRegistry.register("Error", ErrorSchema);
   app.openAPIRegistry.registerComponent("securitySchemes", "bearer", {
@@ -100,6 +113,7 @@ export function createApp({ db, limiter = new BadTokenLimiter() }: AppOptions) {
   app.route("/", activityRoutes(db));
   app.route("/", tokenRoutes(db));
   app.route("/", runRoutes(db));
+  app.route("/", channelRoutes(db, channels));
   app.doc31("/openapi.json", OPENAPI_CONFIG);
   return app;
 }

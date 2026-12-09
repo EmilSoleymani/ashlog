@@ -30,6 +30,9 @@ const ActivitySchema = CoreActivitySchema.extend({
   noteId: CoreActivitySchema.shape.noteId
     .clone()
     .openapi({ description: "The epic note added or edited, if any" }),
+  channelId: CoreActivitySchema.shape.channelId
+    .clone()
+    .openapi({ description: "The notification channel added, updated or removed, if any" }),
   changes: CoreActivitySchema.shape.changes.clone().openapi({
     description: "Each changed field with its value before and after (null when absent)",
     example: { title: { from: "Old", to: "New" } },
