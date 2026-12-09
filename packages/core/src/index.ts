@@ -27,6 +27,7 @@ export {
   UpdateBoardSchema,
   updateBoard,
 } from "./boards.ts";
+export { claimIssue, releaseIssue } from "./claims.ts";
 export {
   type AddColumnInput,
   AddColumnSchema,
@@ -119,6 +120,8 @@ export {
   listIssues,
 } from "./issue-list.ts";
 export {
+  type Claim,
+  ClaimSchema,
   type CreateIssueInput,
   CreateIssueSchema,
   createIssue,

@@ -2,6 +2,7 @@ import {
   addBlocker,
   archiveIssue,
   AddBlockerSchema as CoreAddBlockerSchema,
+  ClaimSchema as CoreClaimSchema,
   type ConciseIssueSchema as CoreConciseIssueSchema,
   CreateIssueSchema as CoreCreateIssueSchema,
   EpicProgressSchema as CoreEpicProgressSchema,
@@ -10,6 +11,7 @@ import {
   MoveToBoardSchema as CoreMoveToBoardSchema,
   SetParentSchema as CoreSetParentSchema,
   UpdateIssueSchema as CoreUpdateIssueSchema,
+  claimIssue,
   createIssue,
   type Database,
   getIssueDetail,
@@ -17,6 +19,7 @@ import {
   listIssues,
   moveIssue,
   moveToBoard,
+  releaseIssue,
   removeBlocker,
   restoreIssue,
   setParent,
@@ -26,6 +29,19 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { ErrorSchema, newRouter } from "../errors.ts";
 
 // Shapes come from the core; cloning picks up `.openapi()` (see routes/boards.ts).
+const ClaimSchema = CoreClaimSchema.extend({
+  id: CoreClaimSchema.shape.id
+    .clone()
+    .openapi({ description: "The person, or the agent's name", example: "night-loop" }),
+  runId: CoreClaimSchema.shape.runId
+    .clone()
+    .openapi({ description: "The agent's run that holds it; null for a person" }),
+  sessionLink: CoreClaimSchema.shape.sessionLink
+    .clone()
+    .openapi({ description: "The run's session link; null for a person" }),
+  since: CoreClaimSchema.shape.since.clone().openapi({ description: "When the claim began" }),
+}).openapi("Claim");
+
 export const IssueSchema = CoreIssueSchema.extend({
   key: CoreIssueSchema.shape.key.clone().openapi({ description: "Issue key", example: "ASH-42" }),
   type: CoreIssueSchema.shape.type.clone().openapi({ description: "Ticket type" }),
@@ -50,6 +66,9 @@ export const IssueSchema = CoreIssueSchema.extend({
   }),
   blocked: CoreIssueSchema.shape.blocked.clone().openapi({
     description: "Computed on every read: some issue it is blocked by is still open",
+  }),
+  claim: ClaimSchema.nullable().openapi({
+    description: "Who holds the issue and since when; null when nobody does",
   }),
   version: CoreIssueSchema.shape.version
     .clone()
@@ -359,6 +378,36 @@ const restoreIssueRoute = createRoute({
   },
 });
 
+const claimIssueRoute = createRoute({
+  method: "post",
+  path: "/issues/{ref}/claim",
+  summary:
+    "Claim an issue as a person, or take over an agent's claim; it moves to the first In progress column",
+  request: { params: IssueRefParam },
+  responses: {
+    200: json(IssueSchema, "The claimed issue; claiming one you hold changes nothing"),
+    403: error("An agent token (person_only): agents get work with claim next"),
+    404: error("No issue has this key or id"),
+    409: error(
+      "issue_claimed (another person holds it), issue_closed, or column_category_required (the board has no In progress column)",
+    ),
+  },
+});
+
+const releaseIssueRoute = createRoute({
+  method: "post",
+  path: "/issues/{ref}/release",
+  summary:
+    "Release a claim: your own just ends; an agent's is a send-back (to Todo, Needs triage after two in a row)",
+  request: { params: IssueRefParam },
+  responses: {
+    200: json(IssueSchema, "The issue, no longer claimed"),
+    403: error("An agent token (person_only): agents end a claim with a hand back"),
+    404: error("No issue has this key or id"),
+    409: error("issue_not_claimed, or issue_claimed (another person holds it)"),
+  },
+});
+
 const BlockerParams = IssueRefParam.extend({
   blocker: z.string().openapi({
     param: { name: "blocker", in: "path" },
@@ -417,6 +466,12 @@ export function issueRoutes(db: Database) {
     )
     .openapi(restoreIssueRoute, (c) =>
       c.json(restoreIssue(db, c.get("actor"), c.req.valid("param").ref), 200),
+    )
+    .openapi(claimIssueRoute, (c) =>
+      c.json(claimIssue(db, c.get("actor"), c.req.valid("param").ref), 200),
+    )
+    .openapi(releaseIssueRoute, (c) =>
+      c.json(releaseIssue(db, c.get("actor"), c.req.valid("param").ref), 200),
     )
     .openapi(moveIssueRoute, (c) =>
       c.json(moveIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
