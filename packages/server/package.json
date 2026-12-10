@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "openapi": "node scripts/write-openapi.ts"
+    "openapi": "node --disable-warning=ExperimentalWarning scripts/write-openapi.ts"
   },
   "dependencies": {
     "@ashlog/core": "workspace:*",
