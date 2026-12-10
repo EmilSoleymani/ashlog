@@ -78,7 +78,9 @@ const LOCK_SCRIPT = [
   "$acl.SetAccessRuleProtection($true, $false)",
   "$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User",
   "$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($me, 'FullControl', 'Allow')))",
-  "Set-Acl -LiteralPath $env:ASHLOG_KEY_FILE -AclObject $acl",
+  // .NET directly, not Set-Acl: launched from PowerShell 7, Windows PowerShell
+  // inherits its PSModulePath and cannot load the cmdlet's module.
+  "(New-Object System.IO.FileInfo $env:ASHLOG_KEY_FILE).SetAccessControl($acl)",
 ].join("; ");
 
 export const lockKeyFileOnWindows: KeyFileLock = (path) => {
