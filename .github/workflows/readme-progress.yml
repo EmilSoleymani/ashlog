@@ -1,0 +1,53 @@
+name: README progress
+
+# Redraws the v1 progress bars in the README (scripts/readme-progress.ts) and
+# force-pushes them as a single commit to the readme-progress branch, which the
+# README's images point at. main's ruleset requires a pull request, so the
+# images live on their own branch instead of being committed to main.
+
+on:
+  issues:
+    types: [opened, closed, reopened, deleted, transferred, edited]
+  schedule:
+    - cron: "17 * * * *"
+  push:
+    branches: [main]
+    paths:
+      - scripts/readme-progress.ts
+      - .github/workflows/readme-progress.yml
+  workflow_dispatch:
+
+concurrency:
+  group: readme-progress
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Draw the bars
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/readme-progress.ts "$RUNNER_TEMP/progress"
+      - name: Push to the readme-progress branch
+        working-directory: ${{ runner.temp }}/progress
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q -b readme-progress
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "Redraw v1 progress bars"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" readme-progress

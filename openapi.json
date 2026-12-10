@@ -3791,17 +3791,7 @@
             }
           },
           "403": {
-            "description": "Agent tokens cannot set stale and dead times (person_only)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "An agent token outside its held issue (outside_held_issue)",
+            "description": "Agent tokens cannot set stale and dead times (person_only), or an agent token outside its held issue (outside_held_issue)",
             "content": {
               "application/json": {
                 "schema": {

@@ -173,7 +173,6 @@ export function updateBoard(
   input: UpdateBoardInput,
   now = new Date(),
 ): Board {
-  checkWrite(db, actor, { kind: "other", what: "change a board" });
   const board = getBoard(db, key);
   const changes = parse(UpdateBoardSchema, input);
   if (changes.key !== undefined && changes.key !== board.key) {
@@ -190,7 +189,10 @@ export function updateBoard(
     staleAfterMinutes: changes.staleAfterMinutes ?? board.staleAfterMinutes,
     deadAfterMinutes: changes.deadAfterMinutes ?? board.deadAfterMinutes,
   };
+  // Before the held-issue check, so an agent setting stale or dead times hears
+  // the more specific person_only.
   checkExpiry(actor, changes, next);
+  checkWrite(db, actor, { kind: "other", what: "change a board" });
   const changed = diff(board, { ...board, ...next }, [
     "name",
     "defaultModelTier",
