@@ -68,15 +68,25 @@ function decodeKey(text: string, where: string): Buffer {
 export type KeyFileLock = (path: string) => void;
 
 /**
- * Windows ignores POSIX modes, so a new file inherits its folder's ACL. Drop the
- * inherited entries and grant full control to the current user alone.
+ * Windows ignores POSIX modes, so a new file gets its folder's inherited entries or,
+ * failing those, the process's default ACL (SYSTEM and Administrators too). Replace
+ * the whole ACL with a protected one that grants the current user alone full control.
  */
+const LOCK_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  "$acl = New-Object System.Security.AccessControl.FileSecurity",
+  "$acl.SetAccessRuleProtection($true, $false)",
+  "$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User",
+  "$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($me, 'FullControl', 'Allow')))",
+  "Set-Acl -LiteralPath $env:ASHLOG_KEY_FILE -AclObject $acl",
+].join("; ");
+
 export const lockKeyFileOnWindows: KeyFileLock = (path) => {
-  const user = execFileSync("whoami", { encoding: "utf8", windowsHide: true }).trim();
-  execFileSync("icacls", [path, "/inheritance:r", "/grant:r", `${user}:F`], {
-    stdio: "pipe",
-    windowsHide: true,
-  });
+  execFileSync(
+    "powershell.exe",
+    ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", LOCK_SCRIPT],
+    { env: { ...process.env, ASHLOG_KEY_FILE: path }, stdio: "pipe", windowsHide: true },
+  );
 };
 
 export interface KeyFileOptions {
@@ -114,7 +124,9 @@ export function loadSecretKey(
     (options.lockOnWindows ?? lockKeyFileOnWindows)(keyPath);
   } catch (err) {
     rmSync(keyPath, { force: true });
-    const reason = err instanceof Error ? err.message.trim() : String(err);
+    // A failed child process carries its stderr; prefer it to the long command line.
+    const stderr = (err as { stderr?: Buffer | string }).stderr?.toString().trim();
+    const reason = stderr || (err instanceof Error ? err.message.trim() : String(err));
     throw new Error(
       `Could not make the secret key file ${keyPath} readable by the current user only, ` +
         `so Ashlog will not start with it (${reason}). Fix the folder's permissions, ` +
