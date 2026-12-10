@@ -123,7 +123,7 @@ const AddBlockerSchema = CoreAddBlockerSchema.extend({
   }),
 }).openapi("AddBlocker");
 
-const IssueDetailSchema = IssueSchema.extend({
+export const IssueDetailSchema = IssueSchema.extend({
   children: z
     .array(ConciseIssueSchema)
     .openapi({ description: "The issues directly under this one, in key order" }),

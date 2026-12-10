@@ -41,6 +41,7 @@ describe("AshlogError", () => {
       "link_invalid",
       "not_an_epic",
       "not_found",
+      "origin_not_allowed",
       "parent_cycle",
       "person_only",
       "rate_limited",

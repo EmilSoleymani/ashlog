@@ -5629,6 +5629,54 @@
         }
       }
     },
+    "/mcp": {
+      "post": {
+        "summary": "MCP over Streamable HTTP (stateless): the workflow tools this token may use",
+        "description": "JSON-RPC as the MCP spec (2026-07-28) defines it. Any token may call it, read-only ones too; tools/list shows only the tools the token may use. A browser Origin must be a loopback page or in ASHLOG_ALLOWED_ORIGINS.",
+        "responses": {
+          "200": {
+            "description": "A JSON-RPC response, or an SSE stream for this one request"
+          },
+          "401": {
+            "description": "No valid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A browser Origin that is not allowed (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-protocol": {
+      "get": {
+        "summary": "The agent protocol in Markdown: the same text as the MCP server instructions",
+        "responses": {
+          "200": {
+            "description": "Claiming, runs, hand-back, questions, tiers, write limits and error codes",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/boards/{key}/channels": {
       "get": {
         "summary": "List a board's notification channels, secrets masked (people only)",
