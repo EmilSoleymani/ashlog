@@ -9,7 +9,8 @@ export type Database = NodeSQLiteDatabase & { $client: DatabaseSync };
 export const MEMORY = ":memory:";
 
 export function openSqlite(path: string): Database {
-  const client = new DatabaseSync(path);
+  // Another connection's write lock is waited on for up to 5 s, not failed at once.
+  const client = new DatabaseSync(path, { timeout: 5000 });
   client.exec("PRAGMA foreign_keys = ON");
   if (path !== MEMORY) client.exec("PRAGMA journal_mode = WAL");
   return drizzle({ client }) as Database;

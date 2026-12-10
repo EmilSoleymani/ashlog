@@ -128,6 +128,9 @@ export const issues = sqliteTable(
     // Send-backs in a row (CONTEXT.md: Send-back); the second drops readiness to
     // Needs triage and starts the count again.
     sendBacks: integer("send_backs").notNull().default(0),
+    // When a run last handed the issue back done (CONTEXT.md: Hand back). Claim
+    // next marks the comments made after it as new; null until the first one.
+    doneHandedBackAt: text("done_handed_back_at"),
     version: integer("version").notNull().default(1),
     // Set while the issue is archived: hidden from lists, still found by key and linked.
     archivedAt: text("archived_at"),

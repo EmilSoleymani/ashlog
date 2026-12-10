@@ -51,13 +51,14 @@ function firstColumn(db: Database, issue: Issue, category: Category): number {
 }
 
 /** The column and rank an issue lands on in a category: where it is if already there, else the top of the first. */
-function placeIn(db: Database, issue: Issue, category: Category) {
+export function placeIn(db: Database, issue: Issue, category: Category) {
   if (issue.statusCategory === category) return { columnId: issue.columnId, rank: issue.rank };
   const columnId = firstColumn(db, issue, category);
   return { columnId, rank: edgeRank(db, columnId, "top", issue.id) };
 }
 
-function changes(before: Issue, after: Issue) {
+/** What activity records of a claim change: the claim, and the column, status, rank or readiness it moved. */
+export function claimChanges(before: Issue, after: Issue) {
   const out: Record<string, { from: unknown; to: unknown }> = {
     claim: { from: claimChange(before.claim), to: claimChange(after.claim) },
   };
@@ -110,7 +111,7 @@ export function claimIssue(db: Database, actor: Actor, ref: string | number, now
       boardId: getBoardRow(db, issue.boardKey).id,
       issueId: issue.id,
       action: "issue.claimed",
-      changes: changes(issue, claimed),
+      changes: claimChanges(issue, claimed),
       at,
     });
     return claimed;
@@ -150,7 +151,7 @@ export function sendBack(db: Database, actor: Actor, issue: Issue, at: string): 
     boardId: getBoardRow(db, issue.boardKey).id,
     issueId: issue.id,
     action: "issue.sent_back",
-    changes: changes(issue, sent),
+    changes: claimChanges(issue, sent),
     at,
   });
   return sent;
@@ -198,7 +199,7 @@ export function releaseIssue(db: Database, actor: Actor, ref: string | number, n
       boardId: getBoardRow(db, issue.boardKey).id,
       issueId: issue.id,
       action: "issue.released",
-      changes: changes(issue, released),
+      changes: claimChanges(issue, released),
       at,
     });
     return released;
