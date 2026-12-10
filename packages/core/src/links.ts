@@ -6,6 +6,7 @@ import { getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
 import { boards, columns, issueLinks, issues } from "./db/schema.ts";
 import { AshlogError, notFound } from "./errors.ts";
+import { checkWrite } from "./held-issue.ts";
 import { ConciseIssueSchema } from "./issue-list.ts";
 import { getIssue, type Issue, isClosed, issueFields, parse, withKeys } from "./issues.ts";
 
@@ -144,6 +145,7 @@ export function addBlocker(
   return db.transaction(() => {
     const issue = getIssue(db, ref);
     const blocker = getIssue(db, blockerRef);
+    checkWrite(db, actor, { kind: "link", issue, blocker });
     if (blockerIds(db, issue.id).includes(blocker.id)) return issue;
     checkLink(db, issue, blocker);
     db.insert(issueLinks)
@@ -166,6 +168,7 @@ export function removeBlocker(
   return db.transaction(() => {
     const issue = getIssue(db, ref);
     const blocker = getIssue(db, blockerRef);
+    checkWrite(db, actor, { kind: "link", issue, blocker });
     const where = and(eq(issueLinks.issueId, issue.id), eq(issueLinks.blockerId, blocker.id));
     if (db.delete(issueLinks).where(where).returning().all().length === 0) {
       throw notFound(

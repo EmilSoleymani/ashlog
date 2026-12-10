@@ -6,6 +6,7 @@ import { type BoardRow, getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
 import { issueLabels, issues, labels } from "./db/schema.ts";
 import { AshlogError, notFound } from "./errors.ts";
+import { checkWrite } from "./held-issue.ts";
 import { getIssue, type Issue, parse } from "./issues.ts";
 
 const NAME_MAX = 50;
@@ -148,7 +149,7 @@ export function createLabel(
   now = new Date(),
   random: () => number = Math.random,
 ): Label {
-  checkActor(actor);
+  checkWrite(db, actor, { kind: "other", what: "create a label" });
   const board = getBoardRow(db, boardKey);
   const parsed = parse(CreateLabelSchema, input, HINT);
   const fields = { name: parsed.name, color: parsed.color ?? randomLabelColor(random) };
@@ -180,7 +181,7 @@ export function updateLabel(
   input: UpdateLabelInput,
   now = new Date(),
 ): Label {
-  checkActor(actor);
+  checkWrite(db, actor, { kind: "other", what: "change a label" });
   const board = getBoardRow(db, boardKey);
   const changes = parse(UpdateLabelSchema, input, HINT);
   return db.transaction(() => {
@@ -250,6 +251,7 @@ function changeLabels(
   checkActor(actor);
   return db.transaction(() => {
     const issue = getIssue(db, ref);
+    checkWrite(db, actor, { kind: "issue", issue });
     const label = resolveLabel(db, issue, labelRef);
     const has = issue.labels.some((n) => n.toLowerCase() === label.name.toLowerCase());
     if (has === attach) return issue;

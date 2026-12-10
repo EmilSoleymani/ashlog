@@ -2,12 +2,13 @@ import { asc, eq, isNull } from "drizzle-orm";
 import { createInsertSchema, createSelectSchema } from "drizzle-orm/zod";
 import { z } from "zod";
 import { created, diff, recordActivity } from "./activity.ts";
-import { type Actor, checkActor, DEFAULT_OWNER_ID } from "./actors.ts";
+import { type Actor, DEFAULT_OWNER_ID } from "./actors.ts";
 import { type BoardRow, findBoardRow, getBoardRow } from "./board-rows.ts";
 import { addDefaultColumns, ColumnSchema, columnsByBoard } from "./columns.ts";
 import type { Database } from "./db/index.ts";
 import { boards, MODEL_TIERS } from "./db/schema.ts";
 import { AshlogError, validationFailed } from "./errors.ts";
+import { checkWrite } from "./held-issue.ts";
 
 export { DEFAULT_OWNER_ID };
 
@@ -77,7 +78,7 @@ export function createBoard(
   input: CreateBoardInput,
   now = new Date(),
 ): Board {
-  checkActor(actor);
+  checkWrite(db, actor, { kind: "other", what: "create a board" });
   const { key, name } = parse(CreateBoardSchema, input);
   checkKey(key);
   if (findBoardRow(db, key)) {
@@ -135,7 +136,7 @@ export function updateBoard(
   input: UpdateBoardInput,
   now = new Date(),
 ): Board {
-  checkActor(actor);
+  checkWrite(db, actor, { kind: "other", what: "change a board" });
   const board = getBoard(db, key);
   const changes = parse(UpdateBoardSchema, input);
   if (changes.key !== undefined && changes.key !== board.key) {

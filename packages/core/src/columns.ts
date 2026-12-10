@@ -2,11 +2,12 @@ import { and, asc, count, eq, gt, gte, inArray, lte, ne, sql } from "drizzle-orm
 import { createSelectSchema } from "drizzle-orm/zod";
 import { z } from "zod";
 import { created, diff, recordActivity } from "./activity.ts";
-import { type Actor, checkActor } from "./actors.ts";
+import type { Actor } from "./actors.ts";
 import { type BoardRow, getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
 import { columns, issues, STATUS_CATEGORIES } from "./db/schema.ts";
 import { AshlogError, notFound, validationFailed } from "./errors.ts";
+import { checkWrite } from "./held-issue.ts";
 
 export { STATUS_CATEGORIES };
 export type StatusCategory = (typeof STATUS_CATEGORIES)[number];
@@ -146,7 +147,7 @@ export function addColumn(
   input: AddColumnInput,
   now = new Date(),
 ): Column {
-  checkActor(actor);
+  checkWrite(db, actor, { kind: "other", what: "add a column" });
   const board = getBoardRow(db, boardKey);
   const { name, category, position: wanted } = parse(AddColumnSchema, input);
   const at = now.toISOString();
@@ -180,7 +181,7 @@ export function updateColumn(
   input: UpdateColumnInput,
   now = new Date(),
 ): Column {
-  checkActor(actor);
+  checkWrite(db, actor, { kind: "other", what: "change a column" });
   const board = getBoardRow(db, boardKey);
   const changes = parse(UpdateColumnSchema, input);
   return db.transaction(() => {
@@ -216,7 +217,7 @@ export function removeColumn(
   columnId: number,
   now = new Date(),
 ): void {
-  checkActor(actor);
+  checkWrite(db, actor, { kind: "other", what: "remove a column" });
   const board = getBoardRow(db, boardKey);
   db.transaction(() => {
     const column = getColumn(db, board, columnId);
