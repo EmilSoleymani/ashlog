@@ -1341,7 +1341,7 @@
             "items": {
               "$ref": "#/components/schemas/RosterEntry"
             },
-            "description": "Every agent, by name"
+            "description": "One entry per live run, by agent name then run id; an agent with no live run gets one entry with its latest run, or none"
           }
         },
         "required": [
@@ -6136,8 +6136,8 @@
     },
     "/roster": {
       "get": {
-        "summary": "The roster: every agent with its latest run, its state and the issue it holds",
-        "description": "Each agent's latest run shows its harness, host, reported model and last heartbeat; the held issue shows its effective model tier beside it. States are worked out when read, so they never wait for the next sweep.",
+        "summary": "The roster: every agent with its live runs, their states and the issues they hold",
+        "description": "An agent may run several runs at once, so each live run gets its own entry; an agent with none shows its latest run. Each run shows its harness, host, reported model and last heartbeat; the held issue shows its effective model tier beside it. States are worked out when read, so they never wait for the next sweep.",
         "responses": {
           "200": {
             "description": "Every agent",

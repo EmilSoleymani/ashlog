@@ -6,8 +6,9 @@ import { getIssue } from "./issues.ts";
 import { RunSchema, toRun } from "./runs.ts";
 import { quietState } from "./sweeps.ts";
 
-// The roster (CONTEXT.md: Roster): every agent with its latest run and the
-// state that run is in, computed when read so it never waits for a sweep.
+// The roster (CONTEXT.md: Roster): every agent with its live runs (or its
+// latest run when none is live) and the state each is in, computed when read so
+// it never waits for a sweep.
 
 export const ROSTER_STATES = ["working", "idle", "stale", "dead"] as const;
 export type RosterState = (typeof ROSTER_STATES)[number];
@@ -31,7 +32,7 @@ export const RosterEntrySchema = z.object({
    * the agent has no live run: it never started one, or its last run ended itself.
    */
   state: z.enum(ROSTER_STATES).nullable(),
-  /** The agent's latest run, live or ended; null when it never started one. */
+  /** A live run of the agent, or its latest run when none is live; null when it never started one. */
   run: RunSchema.nullable(),
   /** The issue the run holds, or null. */
   heldIssue: RosterIssueSchema.nullable(),
@@ -39,14 +40,20 @@ export const RosterEntrySchema = z.object({
 export type RosterEntry = z.infer<typeof RosterEntrySchema>;
 
 export const RosterSchema = z.object({
-  /** Every agent, by name. */
+  /** One entry per live run, by agent name then run id; an agent with no live run gets one entry. */
   agents: z.array(RosterEntrySchema),
 });
 export type Roster = z.infer<typeof RosterSchema>;
 
-/** Lists every agent with its latest run, that run's state and the issue it holds. */
+/**
+ * Lists every agent with each of its live runs (an agent may run several at
+ * once), or its latest run when none is live, each run's state and the issue it holds.
+ */
 export function getRoster(db: Database, now = new Date()): Roster {
-  const latest = sql`(select max(r.id) from ${runs} r where r.agent_id = ${agents.id})`;
+  // Every live run of each agent; an agent with none shows its latest ended run.
+  const shown = sql`${runs.agentId} = ${agents.id} and (${runs.endedAt} is null or (
+    ${runs.id} = (select max(r.id) from ${runs} r where r.agent_id = ${agents.id})
+    and not exists (select 1 from ${runs} r where r.agent_id = ${agents.id} and r.ended_at is null)))`;
   const rows = db
     .select({
       agent: agents.name,
@@ -57,10 +64,10 @@ export function getRoster(db: Database, now = new Date()): Roster {
       deadAfter: boards.deadAfterMinutes,
     })
     .from(agents)
-    .leftJoin(runs, eq(runs.id, latest))
+    .leftJoin(runs, shown)
     .leftJoin(issues, eq(issues.claimRunId, runs.id))
     .leftJoin(boards, eq(boards.id, issues.boardId))
-    .orderBy(agents.name)
+    .orderBy(agents.name, runs.id)
     .all();
   return {
     agents: rows.map((row): RosterEntry => {

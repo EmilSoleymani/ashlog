@@ -49,9 +49,9 @@ describe("roster", () => {
     });
   });
 
-  it("shows the latest run's harness, host, model and heartbeat", () => {
+  it("shows the latest run's harness, host, model and heartbeat once older runs ended", () => {
     const { db, run, entry } = setup();
-    run(NIGHT, { host: "old-box" });
+    endRun(db, run(NIGHT, { host: "old-box" }), t0);
     const latest = run(NIGHT, { host: "mac", model: "claude-sonnet-5-5" });
     heartbeat(db, latest, at(5));
     expect(entry("night-loop", at(5))?.run).toMatchObject({
@@ -124,6 +124,26 @@ describe("roster", () => {
       run: { endReason: "dead" },
       heldIssue: null,
     });
+  });
+
+  it("shows every live run of an agent, so a newer run cannot hide one holding an issue", () => {
+    const { db, run } = setup();
+    const first = run(NIGHT);
+    claimNext(db, first, { boards: ["ASH"] }, t0);
+    const second = run(NIGHT);
+    run(DAY);
+    endRun(db, run(DAY), t0);
+    expect(getRoster(db, t0).agents).toMatchObject([
+      { agent: "day-loop", state: "idle", run: { endedAt: null } },
+      {
+        agent: "night-loop",
+        state: "working",
+        run: { id: first.runId },
+        heldIssue: { key: "ASH-1" },
+      },
+      { agent: "night-loop", state: "idle", run: { id: second.runId }, heldIssue: null },
+    ]);
+    expect(getRoster(db, t0).agents).toHaveLength(3);
   });
 
   it("has no state once the latest run ended itself", () => {

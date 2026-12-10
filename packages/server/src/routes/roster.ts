@@ -20,15 +20,21 @@ const RosterEntrySchema = CoreRosterEntrySchema.extend({
   heldIssue: RosterIssueSchema.nullable(),
 }).openapi("RosterEntry");
 const RosterSchema = CoreRosterSchema.extend({
-  agents: z.array(RosterEntrySchema).openapi({ description: "Every agent, by name" }),
+  agents: z.array(RosterEntrySchema).openapi({
+    description:
+      "One entry per live run, by agent name then run id; an agent with no live run gets " +
+      "one entry with its latest run, or none",
+  }),
 }).openapi("Roster");
 
 const rosterRoute = createRoute({
   method: "get",
   path: "/roster",
-  summary: "The roster: every agent with its latest run, its state and the issue it holds",
+  summary: "The roster: every agent with its live runs, their states and the issues they hold",
   description:
-    "Each agent's latest run shows its harness, host, reported model and last heartbeat; " +
+    "An agent may run several runs at once, so each live run gets its own entry; an agent " +
+    "with none shows its latest run. Each run shows its harness, host, reported model and " +
+    "last heartbeat; " +
     "the held issue shows its effective model tier beside it. States are worked out when " +
     "read, so they never wait for the next sweep.",
   responses: {
