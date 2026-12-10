@@ -1,23 +1,39 @@
 import {
   type Actor,
+  AnswerQuestionSchema,
   AshlogError,
   addBlocker,
   addComment,
   addEpicNote,
   agentProtocol,
+  answerQuestion,
   archiveIssue,
+  ClaimNextResultSchema,
+  ClaimNextSchema,
+  claimIssue,
+  claimNext,
   createBoard,
   createIssues,
   type Database,
   editIssue,
+  endRun,
   getBoard,
   getIssueDetail,
+  HandBackResultSchema,
+  HandBackSchema,
+  handBack,
+  heartbeat,
   listBoards,
+  type Notifier,
+  QuestionResultSchema,
+  RunSchema,
   removeBlocker,
   requireRun,
   restoreIssue,
   SearchIssuesSchema,
+  StartRunSchema,
   searchIssues,
+  startRun,
   VERSION,
 } from "@ashlog/core";
 import {
@@ -76,7 +92,15 @@ interface WorkflowTool<I extends z.ZodObject, O extends z.ZodType> {
   /** The token kinds that are shown this tool and may call it. */
   kinds: readonly TokenKind[];
   annotations: ToolAnnotations;
-  run: (db: Database, actor: Actor, args: z.output<I>) => z.input<O>;
+  /** start_run alone: an agent calls it without a run, since it makes one. */
+  startsRun?: true;
+  run: (db: Database, actor: Actor, args: z.output<I>, env: ToolEnv) => z.input<O>;
+}
+
+/** What tools need beyond the database and the caller. */
+export interface ToolEnv {
+  /** Sends a hand-back's questions to the board's channels. */
+  notifier: Notifier | undefined;
 }
 
 const tool = <I extends z.ZodObject, O extends z.ZodType>(t: WorkflowTool<I, O>) => t;
@@ -97,9 +121,108 @@ const SET: ToolAnnotations = { ...ADD, idempotentHint: true };
 const REMOVE: ToolAnnotations = { ...SET, destructiveHint: true };
 
 const Ref = z.string().describe("The issue key, such as ASH-42, or its id");
+const NO_ARGS = z.object({});
 
 /** The workflow tools in the order they are listed (a fixed order helps prompt caching). */
 export const WORKFLOW_TOOLS: readonly AnyTool[] = [
+  tool({
+    name: "start_run",
+    title: "Start a run",
+    description:
+      "Start a run of your agent with your harness, host, session link and optional model. " +
+      "The only call made without a run: send the run_id it returns with every later call " +
+      "(the run_id argument or the Ashlog-Run header); each call is a heartbeat.",
+    input: StartRunSchema,
+    output: RunSchema,
+    kinds: ["agent"],
+    annotations: ADD,
+    startsRun: true,
+    run: (db, actor, input) => startRun(db, actor, input),
+  }),
+  tool({
+    name: "heartbeat",
+    title: "Heartbeat",
+    description:
+      "Say your run is still alive during a long silent step. Any other call counts too; " +
+      "a run with no call for an hour is stale and after 12 hours dead, losing its claim.",
+    input: NO_ARGS,
+    output: RunSchema,
+    kinds: ["agent"],
+    annotations: SET,
+    run: (db, actor) => heartbeat(db, actor),
+  }),
+  tool({
+    name: "claim_next",
+    title: "Claim the next issue",
+    description:
+      "Claim the highest-ranked pickable issue on the named boards in one step and move it " +
+      "to In progress; with modelTiers only those tiers, higher tier first, never others. " +
+      "Returns the comments since its last done hand-back, marked new, and the answered " +
+      "questions to build on; code nothing_pickable when there is none. One claim per run.",
+    input: ClaimNextSchema,
+    output: ClaimNextResultSchema,
+    kinds: ["agent"],
+    annotations: ADD,
+    run: (db, actor, input) => claimNext(db, actor, input),
+  }),
+  tool({
+    name: "claim_issue",
+    title: "Claim an issue",
+    description:
+      "Claim an open issue as yourself, or take over an agent's claim on it; it moves to the " +
+      "first In progress column. Claiming one you hold changes nothing; another person's " +
+      "claim is theirs to release.",
+    input: z.object({ ref: Ref }),
+    output: IssueSchema,
+    kinds: ["person"],
+    annotations: REMOVE,
+    run: (db, actor, { ref }) => claimIssue(db, actor, ref),
+  }),
+  tool({
+    name: "hand_back",
+    title: "Hand back your issue",
+    description:
+      "End your run's claim, always with a Markdown summary posted as your comment. " +
+      "Outcome done: done means every pull request for this issue is open; list them all in " +
+      "pullRequests and the issue moves to In review. needs_person: with questions (each two " +
+      "to four options and a recommended one with a reason) the issue waits in Needs info, " +
+      "without them Ready for human; go straight on to claim_next. gave_up: say what you " +
+      "tried; the issue returns to Todo, and after two send-backs in a row Needs triage. " +
+      "The run stays live.",
+    input: HandBackSchema,
+    output: HandBackResultSchema,
+    kinds: ["agent"],
+    annotations: ADD,
+    run: (db, actor, input, { notifier }) => handBack(db, actor, input, new Date(), notifier),
+  }),
+  tool({
+    name: "answer",
+    title: "Answer a question",
+    description:
+      "Answer an open question with one of its option labels, free text or both; it shows " +
+      "on the issue as your comment. Answering the last open question makes the issue Ready " +
+      "for agent, or the readiness you pick. recordDecision also records it as a Decision " +
+      "on the issue's epic. get_issue lists an issue's questions with their ids.",
+    input: AnswerQuestionSchema.extend({
+      question: z.number().int().describe("The question's id"),
+    }),
+    output: QuestionResultSchema,
+    kinds: ["person"],
+    annotations: ADD,
+    run: (db, actor, { question, ...input }) => answerQuestion(db, actor, question, input),
+  }),
+  tool({
+    name: "end_run",
+    title: "End your run",
+    description:
+      "End your run when you are done; later calls with it fail. Ending a run that still " +
+      "holds a claim is a send-back: the issue returns to Todo, so hand it back first.",
+    input: NO_ARGS,
+    output: RunSchema,
+    kinds: ["agent"],
+    annotations: REMOVE,
+    run: (db, actor) => endRun(db, actor),
+  }),
   tool({
     name: "list_boards",
     title: "List boards",
@@ -288,7 +411,7 @@ export function toolsFor(kind: TokenKind, tools: readonly AnyTool[] = WORKFLOW_T
 }
 
 /** One MCP server for one request, listing only the tools the caller's token may use. */
-export function mcpServer(db: Database, caller: McpCaller): McpServer {
+export function mcpServer(db: Database, caller: McpCaller, env: ToolEnv): McpServer {
   const server = new McpServer(
     { name: "ashlog", version: VERSION },
     { instructions: agentProtocol() },
@@ -299,15 +422,17 @@ export function mcpServer(db: Database, caller: McpCaller): McpServer {
       {
         title: t.title,
         description: t.description,
-        inputSchema: t.input.extend(RunArg),
+        inputSchema: t.startsRun ? t.input : t.input.extend(RunArg),
         outputSchema: t.output,
         annotations: t.annotations,
       },
       (args: Record<string, unknown>): CallToolResult => {
         const { run_id, ...rest } = args;
         try {
-          const actor = requireRun(db, caller.actor, caller.run ?? (run_id as string | number));
-          const result = t.run(db, actor, rest);
+          const actor = t.startsRun
+            ? caller.actor
+            : requireRun(db, caller.actor, caller.run ?? (run_id as string | number));
+          const result = t.run(db, actor, rest, env);
           return {
             content: [{ type: "text", text: JSON.stringify(result) }],
             structuredContent: result,
@@ -323,6 +448,8 @@ export function mcpServer(db: Database, caller: McpCaller): McpServer {
 }
 
 /** The stateless Streamable HTTP handler behind /mcp; the route has already checked the token. */
-export function mcpHandler(db: Database) {
-  return createMcpHandler(({ authInfo }) => mcpServer(db, authInfo?.extra as unknown as McpCaller));
+export function mcpHandler(db: Database, notifier?: Notifier) {
+  return createMcpHandler(({ authInfo }) =>
+    mcpServer(db, authInfo?.extra as unknown as McpCaller, { notifier }),
+  );
 }

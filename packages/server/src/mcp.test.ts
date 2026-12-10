@@ -7,6 +7,8 @@ import {
   createTestDatabase,
   createToken,
   DEFAULT_PERSON,
+  type Notice,
+  type Notifier,
   startRun,
   updateIssue,
 } from "@ashlog/core";
@@ -16,9 +18,13 @@ import { createApp } from "./index.ts";
 import { type AnyTool, tokenKind, toolsFor, WORKFLOW_TOOLS } from "./mcp.ts";
 import { testApp } from "./test-app.ts";
 
-function setup() {
+function setup(notifier?: Notifier) {
   const db = createTestDatabase();
-  const app = createApp({ db, allowedOrigins: ["https://ashlog.example.com"] });
+  const app = createApp({
+    db,
+    allowedOrigins: ["https://ashlog.example.com"],
+    ...(notifier ? { notifier } : {}),
+  });
   createBoard(db, DEFAULT_PERSON, { key: "ASH", name: "Ashlog" });
   createIssue(db, DEFAULT_PERSON, "ASH", { type: "story", title: "Serve MCP" });
   const person = createToken(db, DEFAULT_PERSON, { kind: "person", name: "cc" }).secret;
@@ -66,14 +72,171 @@ describe("/mcp", () => {
       "archive_issue",
       "restore_issue",
     ];
-    expect(await names(person)).toEqual([...reads, "create_issues", ...writes, "create_board"]);
-    expect(await names(agent)).toEqual([...reads, "create_issues", ...writes]);
+    expect(await names(person)).toEqual([
+      "claim_issue",
+      "answer",
+      ...reads,
+      "create_issues",
+      ...writes,
+      "create_board",
+    ]);
+    expect(await names(agent)).toEqual([
+      "start_run",
+      "heartbeat",
+      "claim_next",
+      "hand_back",
+      "end_run",
+      ...reads,
+      "create_issues",
+      ...writes,
+    ]);
     expect(await names(readOnly)).toEqual(reads);
     const client = await connect(person);
     expect(client.getInstructions()).toBe(agentProtocol());
     const { tools } = await client.listTools();
     const destructive = tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name);
-    expect(destructive).toEqual(["remove_blocker", "archive_issue"]);
+    expect(destructive).toEqual(["claim_issue", "remove_blocker", "archive_issue"]);
+    const agentTools = (await (await connect(agent)).listTools()).tools;
+    const agentDestructive = agentTools
+      .filter((t) => t.annotations?.destructiveHint)
+      .map((t) => t.name);
+    expect(agentDestructive).toEqual(["end_run", "remove_blocker", "archive_issue"]);
+    const handBackTool = agentTools.find((t) => t.name === "hand_back");
+    expect(handBackTool?.description).toContain(
+      "done means every pull request for this issue is open",
+    );
+    const startRunTool = agentTools.find((t) => t.name === "start_run");
+    expect(startRunTool?.inputSchema.properties).not.toHaveProperty("run_id");
+  });
+
+  it("runs the agent workflow end to end: run, claim, question, answer, claim again", async () => {
+    const notices: Notice[] = [];
+    const { db, person, agent, connect } = setup({
+      notify: (notice) => notices.push(notice),
+      test: () => Promise.reject(new Error("unused")),
+      settled: () => Promise.resolve(),
+    });
+    updateIssue(db, DEFAULT_PERSON, "ASH-1", { readiness: "ready_for_agent" });
+    const call = async (
+      client: Awaited<ReturnType<typeof connect>>,
+      name: string,
+      args: Record<string, unknown> = {},
+    ) => {
+      const res = await client.callTool({ name, arguments: args });
+      expect(res.isError, `${name}: ${JSON.stringify(res.content)}`).toBeFalsy();
+      return res.structuredContent as Record<string, unknown>;
+    };
+
+    const bare = await connect(agent);
+    const run = await call(bare, "start_run", {
+      harness: "Claude Code",
+      host: "cloud",
+      sessionLink: "https://claude.ai/code/session_1",
+    });
+    expect(run).toMatchObject({ agent: "night-loop", endedAt: null });
+    const bot = await connect(agent, { "ashlog-run": String(run.id) });
+    expect(await call(bot, "heartbeat")).toMatchObject({ id: run.id });
+
+    const first = await call(bot, "claim_next", { boards: ["ASH"] });
+    expect(first).toMatchObject({
+      code: "claimed",
+      issue: { key: "ASH-1", statusCategory: "in_progress" },
+    });
+    const asked = await call(bot, "hand_back", {
+      outcome: "needs_person",
+      summary: "Which transport?",
+      questions: [
+        {
+          question: "Which transport should /mcp use?",
+          context: "The MCP endpoint needs a transport.",
+          options: [
+            { label: "HTTP", consequence: "Streamable HTTP only." },
+            { label: "stdio", consequence: "A local shim too." },
+          ],
+          recommended: "HTTP",
+          reason: "One process.",
+        },
+      ],
+    });
+    expect(asked).toMatchObject({
+      outcome: "needs_person",
+      issue: { readiness: "needs_info", claim: null },
+    });
+    expect(notices).toHaveLength(1);
+    expect(await call(bot, "claim_next", { boards: ["ASH"] })).toMatchObject({
+      code: "nothing_pickable",
+    });
+
+    const human = await connect(person);
+    const issue = await call(human, "get_issue", { ref: "ASH-1" });
+    const [question] = issue.questions as { id: number }[];
+    const answered = await call(human, "answer", {
+      question: question?.id,
+      option: "HTTP",
+      text: "Keep it to one process.",
+    });
+    expect(answered).toMatchObject({
+      question: { state: "answered" },
+      issue: { readiness: "ready_for_agent" },
+    });
+
+    const again = await call(bot, "claim_next", { boards: ["ASH"] });
+    expect(again).toMatchObject({ code: "claimed", issue: { key: "ASH-1" } });
+    expect(again.answeredQuestions).toMatchObject([
+      { id: question?.id, answer: { option: "HTTP", text: "Keep it to one process." } },
+    ]);
+
+    const ended = await call(bot, "end_run");
+    expect(ended).toMatchObject({ endReason: "end_run" });
+    expect((await call(human, "get_issue", { ref: "ASH-1" })).claim).toBeNull();
+    const after = await bot.callTool({ name: "heartbeat", arguments: {} });
+    expect(after.structuredContent).toMatchObject({ code: "run_required" });
+  });
+
+  it("hands back done with pull requests, and lets a person claim and take over", async () => {
+    const { db, person, agent, connect } = setup();
+    createIssue(db, DEFAULT_PERSON, "ASH", { type: "task", title: "Second" });
+    updateIssue(db, DEFAULT_PERSON, "ASH-1", { readiness: "ready_for_agent" });
+    updateIssue(db, DEFAULT_PERSON, "ASH-2", { readiness: "ready_for_agent" });
+    const actor = { kind: "agent" as const, id: "night-loop" };
+    const run = startRun(db, actor, { harness: "cc", host: "cloud", sessionLink: "https://x" });
+    const bot = await connect(agent);
+    const claimed = await bot.callTool({
+      name: "claim_next",
+      arguments: { boards: ["ASH"], run_id: run.id },
+    });
+    expect(claimed.structuredContent).toMatchObject({ issue: { key: "ASH-1" } });
+    const noPulls = await bot.callTool({
+      name: "hand_back",
+      arguments: { outcome: "done", summary: "Built.", run_id: run.id },
+    });
+    expect(noPulls.structuredContent).toMatchObject({ code: "validation_failed" });
+    const done = await bot.callTool({
+      name: "hand_back",
+      arguments: {
+        outcome: "done",
+        summary: "Built.",
+        pullRequests: ["https://github.com/acme/ashlog/pull/7"],
+        run_id: run.id,
+      },
+    });
+    expect(done.structuredContent).toMatchObject({
+      outcome: "done",
+      issue: { statusCategory: "in_review", claim: null },
+    });
+
+    await bot.callTool({ name: "claim_next", arguments: { boards: ["ASH"], run_id: run.id } });
+    const human = await connect(person);
+    const takeover = await human.callTool({ name: "claim_issue", arguments: { ref: "ASH-2" } });
+    expect(takeover.structuredContent).toMatchObject({
+      key: "ASH-2",
+      claim: { kind: "person", id: DEFAULT_PERSON.id },
+    });
+    const notPerson = await bot.callTool({
+      name: "hand_back",
+      arguments: { outcome: "gave_up", summary: "Lost it.", run_id: run.id },
+    });
+    expect(notPerson.structuredContent).toMatchObject({ code: "issue_not_claimed" });
   });
 
   it("edits through the write tools, the same as the HTTP routes", async () => {
