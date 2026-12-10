@@ -258,7 +258,8 @@ describe("secret key", () => {
     const path = join(dir, "ashlog.db.key");
     const made = loadSecretKey(path, {});
     expect(made).toHaveLength(32);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    // Windows has no POSIX permission bits: Node reports 0o666 whatever mode was asked for.
+    if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(loadSecretKey(path, {})).toEqual(made);
     const sealed = secretBox(made).seal("hi");
     expect(secretBox(loadSecretKey(path, {})).open(sealed)).toBe("hi");
