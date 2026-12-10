@@ -1,8 +1,10 @@
 import {
   addBlocker,
+  answerQuestion,
   archiveIssue,
   askQuestion,
   AddBlockerSchema as CoreAddBlockerSchema,
+  AnswerQuestionSchema as CoreAnswerQuestionSchema,
   AskQuestionFieldsSchema as CoreAskQuestionFieldsSchema,
   AskQuestionResultSchema as CoreAskQuestionResultSchema,
   ClaimSchema as CoreClaimSchema,
@@ -15,6 +17,7 @@ import {
   QuestionSchema as CoreQuestionSchema,
   SetParentSchema as CoreSetParentSchema,
   UpdateIssueSchema as CoreUpdateIssueSchema,
+  WithdrawQuestionSchema as CoreWithdrawQuestionSchema,
   claimIssue,
   createIssue,
   type Database,
@@ -28,6 +31,7 @@ import {
   restoreIssue,
   setParent,
   updateIssue,
+  withdrawQuestion,
 } from "@ashlog/core";
 import { createRoute, z } from "@hono/zod-openapi";
 import { ErrorSchema, newRouter } from "../errors.ts";
@@ -111,6 +115,30 @@ const AskQuestionResultSchema = CoreAskQuestionResultSchema.extend({
   question: QuestionSchema,
   issue: IssueSchema.openapi({ description: "The issue after the question, now Needs info" }),
 }).openapi("AskQuestionResult");
+
+const AnswerQuestionSchema = CoreAnswerQuestionSchema.extend({
+  option: CoreAnswerQuestionSchema.shape.option
+    .clone()
+    .openapi({ description: "The label of the option picked (case-insensitive)" }),
+  text: CoreAnswerQuestionSchema.shape.text
+    .clone()
+    .openapi({ description: "Free text, alone or with the option; send option, text or both" }),
+  readiness: CoreAnswerQuestionSchema.shape.readiness.clone().openapi({
+    description:
+      "Only with the last open question's answer: the issue's readiness after it (default ready_for_agent)",
+  }),
+  recordDecision: CoreAnswerQuestionSchema.shape.recordDecision.clone().openapi({
+    description: "Also record the answer as a decided Decision on the issue's epic",
+  }),
+}).openapi("AnswerQuestion");
+const WithdrawQuestionSchema = CoreWithdrawQuestionSchema.extend({
+  reason: CoreWithdrawQuestionSchema.shape.reason
+    .clone()
+    .openapi({ description: "Why the question no longer needs an answer" }),
+}).openapi("WithdrawQuestion");
+const QuestionResultSchema = z
+  .object({ question: QuestionSchema, issue: IssueSchema })
+  .openapi("QuestionResult");
 
 const CreateIssueSchema = CoreCreateIssueSchema.extend({
   description: CoreCreateIssueSchema.shape.description.clone().openapi({ description: "Markdown" }),
@@ -469,6 +497,50 @@ const askQuestionRoute = createRoute({
   },
 });
 
+const QuestionIdParam = z.object({
+  id: z.coerce
+    .number()
+    .int()
+    .openapi({ param: { name: "id", in: "path" }, description: "The question's id", example: 3 }),
+});
+
+const answerQuestionRoute = createRoute({
+  method: "post",
+  path: "/questions/{id}/answer",
+  summary: "Answer an open question with one of its options, free text or both",
+  description:
+    "The answer shows on the issue as your comment. Answering the last open question sets the " +
+    "issue's readiness to Ready for agent (an unclaimed issue In progress returns to the top of " +
+    "Todo), or the readiness you pick; after a withdrawal left it in Needs triage it stays there " +
+    "unless you pick. The next claim next returns the answered questions with the issue.",
+  request: { params: QuestionIdParam, body: body(AnswerQuestionSchema) },
+  responses: {
+    200: json(QuestionResultSchema, "The answered question and its issue"),
+    400: error(
+      "Neither option nor text, an unknown option, or readiness while other questions are open (validation_failed)",
+    ),
+    403: error("An agent token (person_only)"),
+    404: error("No question has this id"),
+    409: error(
+      "Already answered or withdrawn (question_closed), recordDecision on an issue with no epic (not_an_epic), or readiness on a closed issue (issue_closed)",
+    ),
+  },
+});
+
+const withdrawQuestionRoute = createRoute({
+  method: "post",
+  path: "/questions/{id}/withdraw",
+  summary: "Withdraw an open question with a reason; the issue drops to Needs triage",
+  request: { params: QuestionIdParam, body: body(WithdrawQuestionSchema) },
+  responses: {
+    200: json(QuestionResultSchema, "The withdrawn question and its issue"),
+    400: error("No reason (validation_failed)"),
+    403: error("An agent token (person_only)"),
+    404: error("No question has this id"),
+    409: error("Already answered or withdrawn (question_closed)"),
+  },
+});
+
 const BlockerParams = IssueRefParam.extend({
   blocker: z.string().openapi({
     param: { name: "blocker", in: "path" },
@@ -538,6 +610,15 @@ export function issueRoutes(db: Database) {
     )
     .openapi(askQuestionRoute, (c) =>
       c.json(askQuestion(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 201),
+    )
+    .openapi(answerQuestionRoute, (c) =>
+      c.json(answerQuestion(db, c.get("actor"), c.req.valid("param").id, c.req.valid("json")), 200),
+    )
+    .openapi(withdrawQuestionRoute, (c) =>
+      c.json(
+        withdrawQuestion(db, c.get("actor"), c.req.valid("param").id, c.req.valid("json")),
+        200,
+      ),
     )
     .openapi(moveIssueRoute, (c) =>
       c.json(moveIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),

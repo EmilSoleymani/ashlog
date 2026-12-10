@@ -30,6 +30,7 @@ import { healthRoutes } from "./routes/health.ts";
 import { issueRoutes } from "./routes/issues.ts";
 import { labelRoutes } from "./routes/labels.ts";
 import { questionRoutes } from "./routes/questions.ts";
+import { rosterRoutes } from "./routes/roster.ts";
 import { runRoutes } from "./routes/runs.ts";
 import { searchRoutes } from "./routes/search.ts";
 import { tokenRoutes } from "./routes/tokens.ts";
@@ -140,6 +141,7 @@ export function createApp({
   app.route("/", labelRoutes(db));
   app.route("/", searchRoutes(db));
   app.route("/", questionRoutes(db));
+  app.route("/", rosterRoutes(db));
   app.route("/", commentRoutes(db));
   app.route("/", epicNoteRoutes(db));
   app.route("/", activityRoutes(db));

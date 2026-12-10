@@ -45,6 +45,7 @@ describe("AshlogError", () => {
       "outside_held_issue",
       "parent_cycle",
       "person_only",
+      "question_closed",
       "questions_open",
       "rate_limited",
       "run_holds_claim",
