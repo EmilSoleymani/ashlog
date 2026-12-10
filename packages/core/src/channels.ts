@@ -25,7 +25,8 @@ const NAME_MAX = 100;
 const HINT =
   `Name 1-${NAME_MAX} characters; kind ${CHANNEL_KINDS.join(", ")}; events any of ` +
   `${CHANNEL_EVENTS.join(", ")}; secret is the webhook URL (webhook, discord) or bot token ` +
-  "(telegram), or env:ASHLOG_SECRET_<NAME>; chatId only for telegram.";
+  "(telegram), or env:ASHLOG_SECRET_<NAME>; chatId only for telegram; " +
+  "rotateSigningSecret: true only for webhook.";
 
 /** What the core needs beyond the database to save a channel secret. */
 export interface ChannelContext {
