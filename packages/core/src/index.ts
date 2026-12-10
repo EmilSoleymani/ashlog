@@ -249,6 +249,14 @@ export {
   secretBox,
 } from "./secrets.ts";
 export {
+  DEFAULT_DEAD_AFTER_MINUTES,
+  DEFAULT_STALE_AFTER_MINUTES,
+  SWEEP_EVERY_MS,
+  type SweepResult,
+  startSweeps,
+  sweepRuns,
+} from "./sweeps.ts";
+export {
   AGENT_NAME_PATTERN,
   authenticate,
   type CreatedToken,

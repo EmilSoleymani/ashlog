@@ -93,6 +93,20 @@
             "type": "boolean",
             "description": "Whether notification channels may send to private, loopback and link-local addresses"
           },
+          "staleAfterMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Minutes without a heartbeat before a run holding one of its issues is stale",
+            "example": 60
+          },
+          "deadAfterMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Minutes without a heartbeat before that run is dead and its claim is sent back",
+            "example": 720
+          },
           "archivedAt": {
             "type": [
               "string",
@@ -121,6 +135,8 @@
           "ownerId",
           "defaultModelTier",
           "allowPrivateDestinations",
+          "staleAfterMinutes",
+          "deadAfterMinutes",
           "archivedAt",
           "createdAt",
           "updatedAt",
@@ -215,6 +231,18 @@
           "allowPrivateDestinations": {
             "type": "boolean",
             "description": "true lets notification channels send to private, loopback and link-local addresses"
+          },
+          "staleAfterMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 43200,
+            "description": "Person only. Whole minutes, 1-43200; must stay below deadAfterMinutes"
+          },
+          "deadAfterMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 43200,
+            "description": "Person only. Whole minutes, 1-43200; must stay above staleAfterMinutes"
           }
         }
       },
@@ -2409,6 +2437,23 @@
               "string",
               "null"
             ]
+          },
+          "staleAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "end_run",
+              "dead",
+              null
+            ]
           }
         },
         "required": [
@@ -2420,7 +2465,9 @@
           "model",
           "startedAt",
           "lastHeartbeatAt",
-          "endedAt"
+          "endedAt",
+          "staleAt",
+          "endReason"
         ]
       },
       "StartRun": {
@@ -3700,7 +3747,7 @@
         }
       },
       "patch": {
-        "summary": "Rename a board or set its default model tier",
+        "summary": "Rename a board, or set its default model tier or its stale and dead times",
         "parameters": [
           {
             "schema": {
@@ -3734,7 +3781,17 @@
             }
           },
           "400": {
-            "description": "Invalid name or model tier, or an attempt to change the key (board_key_immutable)",
+            "description": "Invalid name, model tier or times, dead not longer than stale (validation_failed), or an attempt to change the key (board_key_immutable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot set stale and dead times (person_only)",
             "content": {
               "application/json": {
                 "schema": {

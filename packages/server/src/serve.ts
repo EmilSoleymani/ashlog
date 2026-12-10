@@ -8,6 +8,7 @@ import {
   openDatabase,
   type SecretBox,
   secretBox,
+  startSweeps,
 } from "@ashlog/core";
 import { type ServerType, serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
@@ -65,9 +66,12 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
     allowedOrigins: options.allowedOrigins ?? [],
   });
   const setupCode = issueSetupCode(database.db);
+  // Stale and dead runs are found by a timer in this process (ADR 0011).
+  const stopSweeps = startSweeps(database.db);
   return new Promise((resolve, reject) => {
     let server: ServerType | undefined;
     const fail = (err: unknown) => {
+      stopSweeps();
       database.close();
       reject(err);
     };
@@ -83,6 +87,7 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
             close: () =>
               new Promise<void>((done, failClose) =>
                 s.close((err) => {
+                  stopSweeps();
                   database.close();
                   if (err) failClose(err);
                   else done();

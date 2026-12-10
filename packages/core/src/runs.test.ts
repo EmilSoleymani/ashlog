@@ -65,6 +65,8 @@ describe("runs", () => {
       startedAt: t0.toISOString(),
       lastHeartbeatAt: t0.toISOString(),
       endedAt: null,
+      staleAt: null,
+      endReason: null,
     });
     expect(startRun(db, loop, start).id).not.toBe(run.id);
     expect(startRun(db, loop, start).model).toBeNull();

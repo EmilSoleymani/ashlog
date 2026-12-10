@@ -3,7 +3,7 @@ import { z } from "zod";
 import { type Actor, checkActor } from "./actors.ts";
 import { sendBack } from "./claims.ts";
 import type { Database } from "./db/index.ts";
-import { agents, issues, runs } from "./db/schema.ts";
+import { agents, issues, RUN_END_REASONS, runs } from "./db/schema.ts";
 import { AshlogError } from "./errors.ts";
 import { getIssue, parse } from "./issues.ts";
 
@@ -26,8 +26,12 @@ export const RunSchema = z.object({
   model: z.string().nullable(),
   startedAt: z.string(),
   lastHeartbeatAt: z.string(),
-  /** When end_run ended it, or null while it is live. */
+  /** When end_run or the sweep ended it, or null while it is live. */
   endedAt: z.string().nullable(),
+  /** When the sweep found it stale; null while it is live and heard from, cleared by any call. */
+  staleAt: z.string().nullable(),
+  /** end_run, or dead when the sweep ended it; null while it is live. */
+  endReason: z.enum(RUN_END_REASONS).nullable(),
 });
 export type Run = z.infer<typeof RunSchema>;
 
@@ -54,6 +58,8 @@ function toRun(row: RunRow, agent: string): Run {
     startedAt: row.startedAt,
     lastHeartbeatAt: row.lastHeartbeatAt,
     endedAt: row.endedAt,
+    staleAt: row.staleAt,
+    endReason: row.endReason,
   };
 }
 
@@ -111,7 +117,8 @@ export function parseRunId(value: string | number | undefined | null): number | 
 /**
  * The check every call makes. A person needs no run and passes as is. An agent
  * must carry a live run of its own; the call is then its heartbeat, and the
- * returned actor carries the run so the change records it.
+ * returned actor carries the run so the change records it, and a stale run is
+ * live again.
  */
 export function requireRun(
   db: Database,
@@ -130,7 +137,7 @@ export function requireRun(
       ? undefined
       : db
           .update(runs)
-          .set({ lastHeartbeatAt: now.toISOString() })
+          .set({ lastHeartbeatAt: now.toISOString(), staleAt: null })
           .where(
             and(eq(runs.id, id), eq(runs.agentId, agentId(db, actor.id)), isNull(runs.endedAt)),
           )
@@ -179,7 +186,12 @@ export function endRun(db: Database, actor: Actor, now = new Date()): Run {
         outcome: { from: null, to: "run_ended" },
       });
     }
-    const ended = db.update(runs).set({ endedAt: at }).where(eq(runs.id, row.id)).returning().get();
+    const ended = db
+      .update(runs)
+      .set({ endedAt: at, endReason: "end_run" })
+      .where(eq(runs.id, row.id))
+      .returning()
+      .get();
     return toRun(ended ?? row, actor.id);
   });
 }
