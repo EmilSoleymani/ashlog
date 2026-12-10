@@ -47,7 +47,8 @@ export function parseQuestion(input: unknown) {
 
 /**
  * Writes checked questions on an issue, each with a question.asked activity
- * entry. Leaves readiness to the caller. Call it inside the write's transaction.
+ * entry, and returns their ids. Leaves readiness to the caller. Call it inside
+ * the write's transaction.
  */
 export function insertQuestions(
   db: Database,
@@ -55,8 +56,9 @@ export function insertQuestions(
   issue: Issue,
   asked: z.infer<typeof AskQuestionSchema>[],
   at: string,
-): void {
+): number[] {
   const boardId = getBoardRow(db, issue.boardKey).id;
+  const ids: number[] = [];
   for (const q of asked) {
     const label = q.options.find((o) => o.label.toLowerCase() === q.recommended.toLowerCase());
     const stored = {
@@ -87,7 +89,9 @@ export function insertQuestions(
       changes: created(stored, ["question", "options", "recommended", "reason", "context"]),
       at,
     });
+    ids.push(row.id);
   }
+  return ids;
 }
 
 /** A person asks a question on any open issue; its readiness becomes Needs info. */

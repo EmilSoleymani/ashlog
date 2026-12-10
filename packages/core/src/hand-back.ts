@@ -9,6 +9,7 @@ import type { Database } from "./db/index.ts";
 import { issuePullRequests, issues } from "./db/schema.ts";
 import { AshlogError, validationFailed } from "./errors.ts";
 import { getIssue, type Issue, IssueSchema, parse } from "./issues.ts";
+import type { Notifier } from "./notifications.ts";
 import { AskQuestionSchema } from "./question-rows.ts";
 import { insertQuestions, QUESTION_HINT } from "./questions.ts";
 import { requireAgent, requireRun } from "./runs.ts";
@@ -79,12 +80,16 @@ const unclaimed = {
   claimedAt: null,
 };
 
-/** Ends the claim of the run the actor carries, with a summary and an outcome. */
+/**
+ * Ends the claim of the run the actor carries, with a summary and an outcome.
+ * Questions are sent to the board's channels once the hand-back is written.
+ */
 export function handBack(
   db: Database,
   actor: Actor,
   input: HandBackInput,
   now = new Date(),
+  notifier?: Notifier,
 ): HandBackResult {
   requireAgent(actor, "hand back");
   const parsed = parse(HandBackSchema, input, HINT);
@@ -108,7 +113,8 @@ export function handBack(
     );
   }
   const asked = parsed.questions ?? [];
-  return db.transaction(() => {
+  let notice: Parameters<Notifier["notify"]>[0] | undefined;
+  const result = db.transaction((): HandBackResult => {
     const run = requireRun(db, actor, actor.runId, now);
     const runId = run.runId as number;
     const issue = heldIssue(db, runId);
@@ -144,7 +150,10 @@ export function handBack(
         .onConflictDoNothing()
         .run();
     }
-    insertQuestions(db, run, issue, asked, at);
+    const questionIds = insertQuestions(db, run, issue, asked, at);
+    if (questionIds.length > 0) {
+      notice = { event: "question_asked", issueId: issue.id, runId, questionIds };
+    }
     const after = getIssue(db, issue.id);
     recordActivity(db, run, {
       boardId: getBoardRow(db, issue.boardKey).id,
@@ -168,4 +177,6 @@ export function handBack(
           : `Handed back ${issue.key}: it needs a person (Ready for human).`,
     };
   });
+  if (notice) notifier?.notify(notice);
+  return result;
 }

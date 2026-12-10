@@ -10,6 +10,7 @@ import {
   endRun,
   handBack,
   heartbeat,
+  type Notifier,
   startRun,
 } from "@ashlog/core";
 import { createRoute, type z } from "@hono/zod-openapi";
@@ -115,11 +116,13 @@ const handBackRoute = createRoute({
   },
 });
 
-export function runRoutes(db: Database) {
+export function runRoutes(db: Database, notifier: Notifier) {
   return newRouter()
     .openapi(startRunRoute, (c) => c.json(startRun(db, c.get("actor"), c.req.valid("json")), 201))
     .openapi(heartbeatRoute, (c) => c.json(heartbeat(db, c.get("actor")), 200))
     .openapi(endRunRoute, (c) => c.json(endRun(db, c.get("actor")), 200))
     .openapi(claimNextRoute, (c) => c.json(claimNext(db, c.get("actor"), c.req.valid("json")), 200))
-    .openapi(handBackRoute, (c) => c.json(handBack(db, c.get("actor"), c.req.valid("json")), 200));
+    .openapi(handBackRoute, (c) =>
+      c.json(handBack(db, c.get("actor"), c.req.valid("json"), new Date(), notifier), 200),
+    );
 }
