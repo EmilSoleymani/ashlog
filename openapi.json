@@ -742,6 +742,122 @@
           "title"
         ]
       },
+      "CreateIssuesResult": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ref",
+                "key"
+              ]
+            },
+            "description": "Each item's new key and its ref (null without one), in the order sent"
+          }
+        },
+        "required": [
+          "created"
+        ]
+      },
+      "CreateIssues": {
+        "type": "object",
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateIssuesItem"
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "description": "1 to 50 issues, created in one all-or-nothing call"
+          }
+        },
+        "required": [
+          "issues"
+        ]
+      },
+      "CreateIssuesItem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "epic",
+              "story",
+              "task",
+              "bug",
+              "spike"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Markdown"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "description": "Another item's ref, or an existing issue's key or id on this board",
+            "example": "ASH-7"
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "A temporary ref other items in this call can name as parent or blocker; it must not look like an issue key or id",
+            "example": "api"
+          },
+          "blockedBy": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "maxItems": 50,
+            "description": "Other items' refs, or existing issues' keys or ids on any board",
+            "example": [
+              "api",
+              "GAME-3"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title"
+        ]
+      },
       "IssuePage": {
         "type": "object",
         "properties": {
@@ -5166,6 +5282,84 @@
           },
           "404": {
             "description": "No board has this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/issues/bulk": {
+      "post": {
+        "summary": "Create 1 to 50 issues in one all-or-nothing call; items can be each other's parent or blocker through temporary refs",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIssues"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new keys, mapped to the items' refs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateIssuesResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "0 or more than 50 items, or an invalid item (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has this key, or an item names an issue that does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An item breaks the hierarchy or forms a parent or blocker cycle",
             "content": {
               "application/json": {
                 "schema": {

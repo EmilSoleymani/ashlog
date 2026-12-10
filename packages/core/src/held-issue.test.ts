@@ -217,6 +217,10 @@ describe("every core write is guarded", () => {
       code: OUTSIDE,
       call: (db, a) => core.createIssue(db, a, "ASH", { type: "task", title: "x" }),
     },
+    createIssues: {
+      code: OUTSIDE,
+      call: (db, a) => core.createIssues(db, a, "ASH", { issues: [{ type: "task", title: "x" }] }),
+    },
     updateIssue: {
       code: OUTSIDE,
       call: (db, a) => core.updateIssue(db, a, "ASH-3", { title: "x" }),

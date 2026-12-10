@@ -144,16 +144,30 @@ export function addBlocker(
   const { blocker: blockerRef } = parse(AddBlockerSchema, input, "Send { blocker: key or id }.");
   return db.transaction(() => {
     const issue = getIssue(db, ref);
-    const blocker = getIssue(db, blockerRef);
-    checkWrite(db, actor, { kind: "link", issue, blocker });
-    if (blockerIds(db, issue.id).includes(blocker.id)) return issue;
-    checkLink(db, issue, blocker);
-    db.insert(issueLinks)
-      .values({ issueId: issue.id, blockerId: blocker.id, createdAt: now.toISOString() })
-      .run();
-    record(db, actor, issue, blocker, true, now);
+    insertBlocker(db, actor, issue, getIssue(db, blockerRef), now);
     return getIssue(db, issue.id);
   });
+}
+
+/**
+ * The body of addBlocker, inside a transaction the caller opened: checks the
+ * held-issue limit, refuses cycles and links across one hierarchy, and records
+ * the link in both issues' activity. An existing link changes nothing.
+ */
+export function insertBlocker(
+  db: Database,
+  actor: Actor,
+  issue: Issue,
+  blocker: Issue,
+  now: Date,
+): void {
+  checkWrite(db, actor, { kind: "link", issue, blocker });
+  if (blockerIds(db, issue.id).includes(blocker.id)) return;
+  checkLink(db, issue, blocker);
+  db.insert(issueLinks)
+    .values({ issueId: issue.id, blockerId: blocker.id, createdAt: now.toISOString() })
+    .run();
+  record(db, actor, issue, blocker, true, now);
 }
 
 /** Removes the link saying `ref` is blocked by `blockerRef`. */

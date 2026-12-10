@@ -83,6 +83,16 @@ export {
   listComments,
 } from "./comments.ts";
 export {
+  CREATE_ISSUES_MAX,
+  type CreateIssuesInput,
+  type CreateIssuesItem,
+  CreateIssuesItemSchema,
+  type CreateIssuesResult,
+  CreateIssuesResultSchema,
+  CreateIssuesSchema,
+  createIssues,
+} from "./create-issues.ts";
+export {
   createTestDatabase,
   type Database,
   latestSchemaVersion,
