@@ -1,10 +1,11 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { type Actor, checkActor } from "./actors.ts";
+import { sendBack } from "./claims.ts";
 import type { Database } from "./db/index.ts";
-import { agents, runs } from "./db/schema.ts";
+import { agents, issues, runs } from "./db/schema.ts";
 import { AshlogError } from "./errors.ts";
-import { parse } from "./issues.ts";
+import { getIssue, parse } from "./issues.ts";
 
 const HINT =
   "harness 1-100 characters (such as Claude Code), host 1-200, sessionLink 1-2000, " +
@@ -160,16 +161,27 @@ export function heartbeat(db: Database, actor: Actor, now = new Date()): Run {
   return toRun(currentRun(db, actor, now), actor.id);
 }
 
-/** Ends the run the call carries. Later calls with it fail. */
+/**
+ * Ends the run the call carries. Later calls with it fail. Ending a run that
+ * still holds a claim is a send-back (CONTEXT.md: Send-back).
+ */
 export function endRun(db: Database, actor: Actor, now = new Date()): Run {
-  const row = currentRun(db, actor, now);
-  const ended = db
-    .update(runs)
-    .set({ endedAt: now.toISOString() })
-    .where(eq(runs.id, row.id))
-    .returning()
-    .get();
-  return toRun(ended ?? row, actor.id);
+  return db.transaction(() => {
+    const row = currentRun(db, actor, now);
+    const at = now.toISOString();
+    const held = db
+      .select({ id: issues.id })
+      .from(issues)
+      .where(eq(issues.claimRunId, row.id))
+      .get();
+    if (held) {
+      sendBack(db, { kind: "agent", id: actor.id, runId: row.id }, getIssue(db, held.id), at, {
+        outcome: { from: null, to: "run_ended" },
+      });
+    }
+    const ended = db.update(runs).set({ endedAt: at }).where(eq(runs.id, row.id)).returning().get();
+    return toRun(ended ?? row, actor.id);
+  });
 }
 
 /** The session link of each run, for showing on comments. */

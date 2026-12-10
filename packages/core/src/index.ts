@@ -130,6 +130,15 @@ export {
   notFound,
   validationFailed,
 } from "./errors.ts";
+export {
+  HAND_BACK_OUTCOMES,
+  type HandBackInput,
+  type HandBackResult,
+  HandBackResultSchema,
+  HandBackSchema,
+  handBack,
+  PULL_REQUEST_URL,
+} from "./hand-back.ts";
 export { getHealth, type Health } from "./health.ts";
 export {
   type EpicProgress,

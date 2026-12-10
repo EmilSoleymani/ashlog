@@ -369,6 +369,12 @@
           "claim": {
             "$ref": "#/components/schemas/Claim"
           },
+          "pullRequests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "version": {
             "type": "integer",
             "description": "Goes up by one on every change; send it back as if_version"
@@ -406,6 +412,7 @@
           "labels",
           "blocked",
           "claim",
+          "pullRequests",
           "version",
           "archivedAt",
           "createdAt",
@@ -1845,6 +1852,7 @@
               "issue.claimed",
               "issue.released",
               "issue.sent_back",
+              "issue.handed_back",
               "issue.parent_changed",
               "issue.child_added",
               "issue.child_removed",
@@ -2389,6 +2397,12 @@
                   "since"
                 ]
               },
+              "pullRequests": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
               "version": {
                 "type": "integer"
               },
@@ -2424,6 +2438,7 @@
               "labels",
               "blocked",
               "claim",
+              "pullRequests",
               "version",
               "archivedAt",
               "createdAt",
@@ -2539,6 +2554,299 @@
         },
         "required": [
           "boards"
+        ],
+        "additionalProperties": false
+      },
+      "HandBackResult": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "done",
+              "needs_person",
+              "gave_up"
+            ]
+          },
+          "issue": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "key": {
+                "type": "string"
+              },
+              "boardKey": {
+                "type": "string"
+              },
+              "number": {
+                "type": "integer"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "epic",
+                  "story",
+                  "task",
+                  "bug",
+                  "spike"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "readiness": {
+                "type": "string",
+                "enum": [
+                  "needs_triage",
+                  "needs_info",
+                  "ready_for_agent",
+                  "ready_for_human"
+                ]
+              },
+              "modelTier": {
+                "type": "string",
+                "enum": [
+                  "frontier",
+                  "standard",
+                  "light"
+                ]
+              },
+              "modelTierSource": {
+                "type": "string",
+                "enum": [
+                  "set",
+                  "inherited",
+                  "board_default"
+                ]
+              },
+              "columnId": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "statusCategory": {
+                "type": "string",
+                "enum": [
+                  "backlog",
+                  "todo",
+                  "in_progress",
+                  "in_review",
+                  "done",
+                  "canceled"
+                ]
+              },
+              "rank": {
+                "type": "string"
+              },
+              "parentKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "blocked": {
+                "type": "boolean"
+              },
+              "claim": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "person",
+                      "agent"
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "runId": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "sessionLink": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "since": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "runId",
+                  "sessionLink",
+                  "since"
+                ]
+              },
+              "pullRequests": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "version": {
+                "type": "integer"
+              },
+              "archivedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "key",
+              "boardKey",
+              "number",
+              "type",
+              "title",
+              "description",
+              "readiness",
+              "modelTier",
+              "modelTierSource",
+              "columnId",
+              "status",
+              "statusCategory",
+              "rank",
+              "parentKey",
+              "labels",
+              "blocked",
+              "claim",
+              "pullRequests",
+              "version",
+              "archivedAt",
+              "createdAt",
+              "updatedAt"
+            ]
+          },
+          "comment": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "issueKey": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "actor": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "person",
+                      "agent"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "runId": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ]
+              },
+              "sessionLink": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "editedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "issueKey",
+              "body",
+              "actor",
+              "sessionLink",
+              "createdAt",
+              "editedAt"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "issue",
+          "comment",
+          "message"
+        ]
+      },
+      "HandBack": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "done",
+              "needs_person",
+              "gave_up"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 65536
+          },
+          "pullRequests": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^https:\\/\\/github\\.com\\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\\/[A-Za-z0-9._-]{1,100}\\/pull\\/[1-9][0-9]{0,9}$"
+            },
+            "minItems": 1,
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "outcome",
+          "summary"
         ],
         "additionalProperties": false
       },
@@ -5536,7 +5844,7 @@
     "/runs/end": {
       "post": {
         "summary": "End the run the call carries",
-        "description": "Later calls carrying the run fail with run_required.",
+        "description": "Later calls carrying the run fail with run_required. Ending a run that still holds a claim is a send-back: the issue returns to Todo.",
         "responses": {
           "200": {
             "description": "The ended run",
@@ -5618,6 +5926,64 @@
           },
           "409": {
             "description": "The run already holds a claim (run_holds_claim)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/hand-back": {
+      "post": {
+        "summary": "End the claim of the run the call carries",
+        "description": "Always with a summary, posted as the run's comment. done moves the issue to the first In review column and lists every pull request the run opened for it (only once all of them are open); needs_person sets readiness to Ready for human and is not a send-back; gave_up is a send-back: back to Todo, and the second in a row drops readiness to Needs triage. A done hand-back starts the send-back count again. The run stays live.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandBack"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The issue as the hand-back left it, and the summary comment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandBackResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad outcome, summary or pull request URLs (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an agent token (agent_only), or no live run of this agent (run_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run holds no claim (issue_not_claimed)",
             "content": {
               "application/json": {
                 "schema": {

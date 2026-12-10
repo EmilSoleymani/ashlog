@@ -200,6 +200,22 @@ export const issueKeyAliases = sqliteTable(
   ],
 );
 
+// The pull requests a run listed when it handed an issue back done (CONTEXT.md:
+// Hand back), kept as plain links until GitHub connections arrive (phase 5).
+// `run_id` is the run that listed it. A link is listed once per issue.
+export const issuePullRequests = sqliteTable(
+  "issue_pull_requests",
+  {
+    issueId: integer("issue_id")
+      .notNull()
+      .references(() => issues.id),
+    url: text("url").notNull(),
+    runId: integer("run_id").references((): AnySQLiteColumn => runs.id),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.issueId, t.url] })],
+);
+
 // Blocked-by links (CONTEXT.md: Blocked by): `issue_id` is blocked by
 // `blocker_id`. Either may be on any board. Blocked is computed from these and
 // the blockers' status categories, never stored.
@@ -239,6 +255,7 @@ export const ACTIVITY_ACTIONS = [
   "issue.claimed",
   "issue.released",
   "issue.sent_back",
+  "issue.handed_back",
   "issue.parent_changed",
   "issue.child_added",
   "issue.child_removed",

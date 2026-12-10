@@ -15,7 +15,7 @@ export const COMMENT_PAGE_SIZE = 25;
 const BODY_MAX = 65_536;
 const HINT = `A comment body is Markdown, 1-${BODY_MAX} characters, not only whitespace.`;
 
-const body = z
+export const commentBody = z
   .string()
   .max(BODY_MAX)
   .refine((b) => b.trim().length > 0, "must not be empty");
@@ -42,10 +42,10 @@ export const CommentPageSchema = z.object({
 });
 export type CommentPage = z.infer<typeof CommentPageSchema>;
 
-export const AddCommentSchema = z.object({ body });
+export const AddCommentSchema = z.object({ body: commentBody });
 export type AddCommentInput = z.input<typeof AddCommentSchema>;
 
-export const EditCommentSchema = z.object({ body });
+export const EditCommentSchema = z.object({ body: commentBody });
 export type EditCommentInput = z.input<typeof EditCommentSchema>;
 
 type CommentRow = typeof comments.$inferSelect;
@@ -115,30 +115,38 @@ export function addComment(
   checkActor(actor);
   const parsed = parse(AddCommentSchema, input, HINT);
   const at = now.toISOString();
-  return db.transaction(() => {
-    const issue = getIssue(db, ref);
-    const row = db
-      .insert(comments)
-      .values({
-        issueId: issue.id,
-        body: parsed.body,
-        actorKind: actor.kind,
-        actorId: actor.id,
-        runId: actor.kind === "agent" ? (actor.runId ?? null) : null,
-        createdAt: at,
-      })
-      .returning()
-      .get();
-    recordActivity(db, actor, {
-      boardId: getBoardRow(db, issue.boardKey).id,
+  return db.transaction(() => insertComment(db, actor, getIssue(db, ref), parsed.body, at));
+}
+
+/** Writes a checked comment body and its activity; call it inside the write's transaction. */
+export function insertComment(
+  db: Database,
+  actor: Actor,
+  issue: Issue,
+  body: string,
+  at: string,
+): Comment {
+  const row = db
+    .insert(comments)
+    .values({
       issueId: issue.id,
-      commentId: row.id,
-      action: "comment.added",
-      changes: { body: { from: null, to: row.body } },
-      at,
-    });
-    return toComment(db, issue, row);
+      body,
+      actorKind: actor.kind,
+      actorId: actor.id,
+      runId: actor.kind === "agent" ? (actor.runId ?? null) : null,
+      createdAt: at,
+    })
+    .returning()
+    .get();
+  recordActivity(db, actor, {
+    boardId: getBoardRow(db, issue.boardKey).id,
+    issueId: issue.id,
+    commentId: row.id,
+    action: "comment.added",
+    changes: { body: { from: null, to: row.body } },
+    at,
   });
+  return toComment(db, issue, row);
 }
 
 /** Changes a comment's body. Only its author may; the edit sets its edited-at time. */

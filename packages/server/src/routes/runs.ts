@@ -1,11 +1,14 @@
 import {
   ClaimNextResultSchema as CoreClaimNextResultSchema,
   ClaimNextSchema as CoreClaimNextSchema,
+  HandBackResultSchema as CoreHandBackResultSchema,
+  HandBackSchema as CoreHandBackSchema,
   RunSchema as CoreRunSchema,
   StartRunSchema as CoreStartRunSchema,
   claimNext,
   type Database,
   endRun,
+  handBack,
   heartbeat,
   startRun,
 } from "@ashlog/core";
@@ -16,6 +19,9 @@ const RunSchema = CoreRunSchema.extend({}).openapi("Run");
 const StartRunSchema = CoreStartRunSchema.extend({}).openapi("StartRun");
 const ClaimNextSchema = CoreClaimNextSchema.extend({}).openapi("ClaimNext");
 const ClaimNextResultSchema = CoreClaimNextResultSchema.extend({}).openapi("ClaimNextResult");
+
+const HandBackSchema = CoreHandBackSchema.extend({}).openapi("HandBack");
+const HandBackResultSchema = CoreHandBackResultSchema.extend({}).openapi("HandBackResult");
 
 const json = <T extends z.ZodType>(schema: T, description: string) => ({
   description,
@@ -56,7 +62,9 @@ const endRunRoute = createRoute({
   method: "post",
   path: "/runs/end",
   summary: "End the run the call carries",
-  description: "Later calls carrying the run fail with run_required.",
+  description:
+    "Later calls carrying the run fail with run_required. Ending a run that still holds a " +
+    "claim is a send-back: the issue returns to Todo.",
   responses: {
     200: json(RunSchema, "The ended run"),
     403: error("Not an agent token (agent_only), or no live run of this agent (run_required)"),
@@ -84,12 +92,32 @@ const claimNextRoute = createRoute({
   },
 });
 
+const handBackRoute = createRoute({
+  method: "post",
+  path: "/runs/hand-back",
+  summary: "End the claim of the run the call carries",
+  description:
+    "Always with a summary, posted as the run's comment. done moves the issue to the first " +
+    "In review column and lists every pull request the run opened for it (only once all of " +
+    "them are open); needs_person sets readiness to Ready for human and is not a send-back; " +
+    "gave_up is a send-back: back to Todo, and the second in a row drops readiness to Needs " +
+    "triage. A done hand-back starts the send-back count again. The run stays live.",
+  request: {
+    body: { required: true, content: { "application/json": { schema: HandBackSchema } } },
+  },
+  responses: {
+    200: json(HandBackResultSchema, "The issue as the hand-back left it, and the summary comment"),
+    400: error("Bad outcome, summary or pull request URLs (validation_failed)"),
+    403: error("Not an agent token (agent_only), or no live run of this agent (run_required)"),
+    409: error("The run holds no claim (issue_not_claimed)"),
+  },
+});
+
 export function runRoutes(db: Database) {
   return newRouter()
     .openapi(startRunRoute, (c) => c.json(startRun(db, c.get("actor"), c.req.valid("json")), 201))
     .openapi(heartbeatRoute, (c) => c.json(heartbeat(db, c.get("actor")), 200))
     .openapi(endRunRoute, (c) => c.json(endRun(db, c.get("actor")), 200))
-    .openapi(claimNextRoute, (c) =>
-      c.json(claimNext(db, c.get("actor"), c.req.valid("json")), 200),
-    );
+    .openapi(claimNextRoute, (c) => c.json(claimNext(db, c.get("actor"), c.req.valid("json")), 200))
+    .openapi(handBackRoute, (c) => c.json(handBack(db, c.get("actor"), c.req.valid("json")), 200));
 }
