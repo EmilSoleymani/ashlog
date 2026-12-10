@@ -1278,6 +1278,61 @@
           }
         ]
       },
+      "QuestionQueuePage": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueuedQuestion"
+            },
+            "description": "Most issues waiting behind first, then oldest, then highest issue rank"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Every open question in the queue across all pages, for a badge"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass back as cursor for the next page; null on the last page"
+          }
+        },
+        "required": [
+          "questions",
+          "total",
+          "nextCursor"
+        ]
+      },
+      "QueuedQuestion": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "$ref": "#/components/schemas/Question"
+          },
+          "issue": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConciseIssue"
+              },
+              {
+                "description": "The issue the question is on"
+              }
+            ]
+          },
+          "waiting": {
+            "type": "integer",
+            "description": "How many open issues wait behind that issue: blocked by it directly or further down the blocked-by chain, each counted once"
+          }
+        },
+        "required": [
+          "question",
+          "issue",
+          "waiting"
+        ]
+      },
       "CommentPage": {
         "type": "object",
         "properties": {
@@ -5841,6 +5896,75 @@
           },
           "400": {
             "description": "Missing q, or an invalid filter, label, limit or cursor (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has a key given in board",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/questions": {
+      "get": {
+        "summary": "The question queue: every open question across boards, 25 a page",
+        "parameters": [
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Only questions on this board's issues; repeat it for several. Every board when left out"
+            },
+            "required": false,
+            "description": "Only questions on this board's issues; repeat it for several. Every board when left out",
+            "name": "board",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "The nextCursor of the previous page"
+            },
+            "required": false,
+            "description": "The nextCursor of the previous page",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of open questions with their issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionQueuePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid cursor (validation_failed)",
             "content": {
               "application/json": {
                 "schema": {

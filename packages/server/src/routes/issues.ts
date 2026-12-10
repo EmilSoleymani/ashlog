@@ -46,7 +46,7 @@ const ClaimSchema = CoreClaimSchema.extend({
   since: CoreClaimSchema.shape.since.clone().openapi({ description: "When the claim began" }),
 }).openapi("Claim");
 
-const QuestionSchema = CoreQuestionSchema.extend({
+export const QuestionSchema = CoreQuestionSchema.extend({
   recommended: CoreQuestionSchema.shape.recommended
     .clone()
     .openapi({ description: "The label of the recommended option" }),
@@ -128,7 +128,7 @@ const UpdateIssueSchema = CoreUpdateIssueSchema.extend({
   }),
 }).openapi("UpdateIssue");
 
-const ConciseIssueSchema = IssueSchema.pick({
+export const ConciseIssueSchema = IssueSchema.pick({
   key: true,
   title: true,
   type: true,
