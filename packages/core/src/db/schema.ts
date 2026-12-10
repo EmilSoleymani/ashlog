@@ -274,6 +274,7 @@ export const ACTIVITY_ACTIONS = [
   "channel.added",
   "channel.updated",
   "channel.removed",
+  "question.asked",
 ] as const;
 
 // One change to a board or issue (CONTEXT.md: Activity). Append-only: the core
@@ -283,6 +284,7 @@ export const ACTIVITY_ACTIONS = [
 // `comment_id` the comment of a comment.* change, and `note_id` the epic note
 // of an epic_note.* change. `channel_id` names the notification channel of a
 // channel.* change; no foreign key, because removed channels keep their activity.
+// `question_id` names the question of a question.* change.
 export const activity = sqliteTable(
   "activity",
   {
@@ -296,6 +298,7 @@ export const activity = sqliteTable(
     commentId: integer("comment_id"),
     noteId: integer("note_id"),
     channelId: integer("channel_id"),
+    questionId: integer("question_id"),
     action: text("action", { enum: ACTIVITY_ACTIONS }).notNull(),
     changes: text("changes").notNull(),
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
@@ -448,4 +451,31 @@ export const notificationChannels = sqliteTable(
     updatedAt: text("updated_at").notNull(),
   },
   (t) => [index("notification_channels_board_id").on(t.boardId, t.id)],
+);
+
+// Where a question stands (CONTEXT.md: Question, Answer, Withdrawn).
+export const QUESTION_STATES = ["open", "answered", "withdrawn"] as const;
+
+// A request for a person's decision on one issue (CONTEXT.md: Question, ADR
+// 0004). `options` is JSON: 2-4 { label, consequence }; `recommended` is the
+// label of one of them. An agent's question records its run.
+export const questions = sqliteTable(
+  "questions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    issueId: integer("issue_id")
+      .notNull()
+      .references(() => issues.id),
+    question: text("question").notNull(),
+    options: text("options").notNull(),
+    recommended: text("recommended").notNull(),
+    reason: text("reason").notNull(),
+    context: text("context").notNull().default(""),
+    state: text("state", { enum: QUESTION_STATES }).notNull().default("open"),
+    actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
+    actorId: text("actor_id").notNull(),
+    runId: integer("run_id").references(() => runs.id),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("questions_issue_id").on(t.issueId, t.id)],
 );

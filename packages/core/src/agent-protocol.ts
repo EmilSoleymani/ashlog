@@ -28,6 +28,7 @@ const MEANINGS: Record<ErrorCode, string> = {
   person_only: "Only a person token may do this.",
   agent_only: "Only an agent token may do this.",
   run_holds_claim: "Your run already holds an issue; hand it back before claiming another.",
+  questions_open: "The issue has open questions, so its readiness stays Needs info.",
   run_required: "Carry a live run of your agent; call start_run for one.",
   destination_not_https: "Notification destinations must be https URLs.",
   destination_unresolvable: "The destination's host name does not resolve.",

@@ -375,6 +375,13 @@
               "type": "string"
             }
           },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            },
+            "description": "Its questions, oldest first; while any is open, readiness is Needs info"
+          },
           "version": {
             "type": "integer",
             "description": "Goes up by one on every change; send it back as if_version"
@@ -413,6 +420,7 @@
           "blocked",
           "claim",
           "pullRequests",
+          "questions",
           "version",
           "archivedAt",
           "createdAt",
@@ -464,6 +472,100 @@
           "since"
         ],
         "description": "Who holds the issue and since when; null when nobody does"
+      },
+      "Question": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "question": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "consequence": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "consequence"
+              ]
+            }
+          },
+          "recommended": {
+            "type": "string",
+            "description": "The label of the recommended option"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "context": {
+            "type": "string",
+            "description": "Markdown"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "answered",
+              "withdrawn"
+            ],
+            "description": "open until a person answers or withdraws it"
+          },
+          "actor": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "agent"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "runId": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ]
+          },
+          "sessionLink": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The session link of the agent run that asked; null for a person"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "options",
+          "recommended",
+          "reason",
+          "context",
+          "state",
+          "actor",
+          "sessionLink",
+          "createdAt"
+        ]
       },
       "CreateIssue": {
         "type": "object",
@@ -754,6 +856,86 @@
         "required": [
           "blocker"
         ]
+      },
+      "AskQuestionResult": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "$ref": "#/components/schemas/Question"
+          },
+          "issue": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Issue"
+              },
+              {
+                "description": "The issue after the question, now Needs info"
+              }
+            ]
+          }
+        },
+        "required": [
+          "question",
+          "issue"
+        ]
+      },
+      "AskQuestion": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "consequence": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                }
+              },
+              "required": [
+                "label",
+                "consequence"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 2,
+            "maxItems": 4
+          },
+          "recommended": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The label of the option you recommend"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Markdown background for the person deciding"
+          }
+        },
+        "required": [
+          "question",
+          "options",
+          "recommended",
+          "reason"
+        ],
+        "additionalProperties": false
       },
       "IssueConflict": {
         "allOf": [
@@ -1870,7 +2052,8 @@
               "epic_note.edited",
               "channel.added",
               "channel.updated",
-              "channel.removed"
+              "channel.removed",
+              "question.asked"
             ],
             "example": "issue.updated"
           },
@@ -1916,6 +2099,12 @@
             ],
             "description": "The notification channel added, updated or removed, if any"
           },
+          "questionId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "changes": {
             "type": "object",
             "additionalProperties": {
@@ -1949,6 +2138,7 @@
           "commentId",
           "noteId",
           "channelId",
+          "questionId",
           "changes",
           "actor",
           "createdAt"
@@ -2403,6 +2593,99 @@
                   "type": "string"
                 }
               },
+              "questions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "question": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "consequence": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "label",
+                          "consequence"
+                        ]
+                      }
+                    },
+                    "recommended": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "context": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "answered",
+                        "withdrawn"
+                      ]
+                    },
+                    "actor": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "person",
+                            "agent"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "runId": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    "sessionLink": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "question",
+                    "options",
+                    "recommended",
+                    "reason",
+                    "context",
+                    "state",
+                    "actor",
+                    "sessionLink",
+                    "createdAt"
+                  ]
+                }
+              },
               "version": {
                 "type": "integer"
               },
@@ -2439,6 +2722,7 @@
               "blocked",
               "claim",
               "pullRequests",
+              "questions",
               "version",
               "archivedAt",
               "createdAt",
@@ -2705,6 +2989,99 @@
                   "type": "string"
                 }
               },
+              "questions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "question": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "consequence": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "label",
+                          "consequence"
+                        ]
+                      }
+                    },
+                    "recommended": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "context": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "answered",
+                        "withdrawn"
+                      ]
+                    },
+                    "actor": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "person",
+                            "agent"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "runId": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    "sessionLink": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "question",
+                    "options",
+                    "recommended",
+                    "reason",
+                    "context",
+                    "state",
+                    "actor",
+                    "sessionLink",
+                    "createdAt"
+                  ]
+                }
+              },
               "version": {
                 "type": "integer"
               },
@@ -2741,6 +3118,7 @@
               "blocked",
               "claim",
               "pullRequests",
+              "questions",
               "version",
               "archivedAt",
               "createdAt",
@@ -2842,6 +3220,66 @@
             },
             "minItems": 1,
             "maxItems": 20
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "question": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "consequence": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "consequence"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 2,
+                  "maxItems": 4
+                },
+                "recommended": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "context": {
+                  "type": "string",
+                  "maxLength": 65536
+                }
+              },
+              "required": [
+                "question",
+                "options",
+                "recommended",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
           }
         },
         "required": [
@@ -3898,7 +4336,7 @@
             }
           },
           "409": {
-            "description": "if_version does not match (conflict; `current` is the issue), or a readiness change on a closed issue (issue_closed)",
+            "description": "if_version does not match (conflict; `current` is the issue), a readiness change on a closed issue (issue_closed), or leaving Needs info while a question is open (questions_open)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4297,6 +4735,87 @@
           },
           "409": {
             "description": "issue_not_claimed, or issue_claimed (another person holds it)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/questions": {
+      "post": {
+        "summary": "Ask a person's decision on an issue; its readiness becomes Needs info",
+        "description": "Two to four options, each a label and what happens if picked, the label of the recommended one with a reason, and Markdown context. People ask on any open issue; an agent asks only by handing back the issue its run holds with outcome needs_person.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskQuestion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The question, and the issue now in Needs info",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskQuestionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad question, options, recommended option or reason (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token (person_only): agents ask in a needs_person hand-back",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No issue has this key or id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The issue is closed (issue_closed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5940,7 +6459,7 @@
     "/runs/hand-back": {
       "post": {
         "summary": "End the claim of the run the call carries",
-        "description": "Always with a summary, posted as the run's comment. done moves the issue to the first In review column and lists every pull request the run opened for it (only once all of them are open); needs_person sets readiness to Ready for human and is not a send-back; gave_up is a send-back: back to Todo, and the second in a row drops readiness to Needs triage. A done hand-back starts the send-back count again. The run stays live.",
+        "description": "Always with a summary, posted as the run's comment. done moves the issue to the first In review column and lists every pull request the run opened for it (only once all of them are open); needs_person is not a send-back: with questions (any number, each two to four options and a recommended one with a reason) readiness becomes Needs info, without them Ready for human; gave_up is a send-back: back to Todo, and the second in a row drops readiness to Needs triage. A done hand-back starts the send-back count again. The run stays live.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5963,7 +6482,7 @@
             }
           },
           "400": {
-            "description": "Bad outcome, summary or pull request URLs (validation_failed)",
+            "description": "Bad outcome, summary, pull request URLs or questions (validation_failed)",
             "content": {
               "application/json": {
                 "schema": {
