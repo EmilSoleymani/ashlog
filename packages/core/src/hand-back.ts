@@ -1,0 +1,153 @@
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { recordActivity } from "./activity.ts";
+import type { Actor } from "./actors.ts";
+import { getBoardRow } from "./board-rows.ts";
+import { claimChanges, placeIn, sendBack } from "./claims.ts";
+import { CommentSchema, commentBody, insertComment } from "./comments.ts";
+import type { Database } from "./db/index.ts";
+import { issuePullRequests, issues } from "./db/schema.ts";
+import { AshlogError, validationFailed } from "./errors.ts";
+import { getIssue, type Issue, IssueSchema, parse } from "./issues.ts";
+import { requireAgent, requireRun } from "./runs.ts";
+
+// Hand back (CONTEXT.md: Hand back, Send-back; ADR 0003, ADR 0007). How a run
+// ends its claim, always with a summary posted as the run's comment: done moves
+// the issue to In review with the pull requests it opened, needs a person sets
+// Ready for human, gave up is a send-back. Until GitHub connections arrive
+// (phase 5) the pull requests are stored as plain links on the issue.
+
+export const HAND_BACK_OUTCOMES = ["done", "needs_person", "gave_up"] as const;
+const PULL_REQUESTS_MAX = 20;
+
+/** A GitHub pull request URL: https://github.com/<owner>/<repo>/pull/<number>. */
+export const PULL_REQUEST_URL =
+  /^https:\/\/github\.com\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}\/pull\/[1-9][0-9]{0,9}$/;
+
+export const HandBackSchema = z.strictObject({
+  /** done (to In review), needs_person (Ready for human) or gave_up (a send-back). */
+  outcome: z.enum(HAND_BACK_OUTCOMES),
+  /** What the run did and why it ends here, in Markdown; posted as the run's comment. */
+  summary: commentBody,
+  /** Done only, and required there: every pull request the run opened for the issue. */
+  pullRequests: z
+    .array(z.string().trim().regex(PULL_REQUEST_URL, "must be a GitHub pull request URL"))
+    .min(1)
+    .max(PULL_REQUESTS_MAX)
+    .optional(),
+});
+export type HandBackInput = z.input<typeof HandBackSchema>;
+
+export const HandBackResultSchema = z.object({
+  outcome: z.enum(HAND_BACK_OUTCOMES),
+  /** The issue as the hand-back left it, no longer claimed. */
+  issue: IssueSchema,
+  /** The summary, posted as the run's comment. */
+  comment: CommentSchema,
+  /** What happened, in a sentence. */
+  message: z.string(),
+});
+export type HandBackResult = z.infer<typeof HandBackResultSchema>;
+
+const HINT =
+  "outcome: done, needs_person or gave_up; summary: Markdown, 1-65536 characters; " +
+  `pullRequests: for done only, 1-${PULL_REQUESTS_MAX} URLs like https://github.com/owner/repo/pull/12.`;
+
+/** The issue the run holds, or issue_not_claimed. */
+function heldIssue(db: Database, runId: number): Issue {
+  const held = db.select({ id: issues.id }).from(issues).where(eq(issues.claimRunId, runId)).get();
+  if (!held) {
+    throw new AshlogError(
+      "issue_not_claimed",
+      `Run ${runId} holds no claim to hand back.`,
+      "Get an issue with claim next first.",
+    );
+  }
+  return getIssue(db, held.id);
+}
+
+const unclaimed = {
+  claimActorKind: null,
+  claimActorId: null,
+  claimRunId: null,
+  claimedAt: null,
+};
+
+/** Ends the claim of the run the actor carries, with a summary and an outcome. */
+export function handBack(
+  db: Database,
+  actor: Actor,
+  input: HandBackInput,
+  now = new Date(),
+): HandBackResult {
+  requireAgent(actor, "hand back");
+  const parsed = parse(HandBackSchema, input, HINT);
+  const pulls = [...new Set(parsed.pullRequests ?? [])];
+  if (parsed.outcome === "done" && pulls.length === 0) {
+    throw validationFailed(
+      "A done hand-back must list the pull requests the run opened.",
+      `Send pullRequests: every pull request for the issue, once all are open. ${HINT}`,
+    );
+  }
+  if (parsed.outcome !== "done" && pulls.length > 0) {
+    throw validationFailed(
+      "Only a done hand-back lists pull requests.",
+      "Leave pullRequests out, or hand back done once every pull request is open.",
+    );
+  }
+  return db.transaction(() => {
+    const run = requireRun(db, actor, actor.runId, now);
+    const runId = run.runId as number;
+    const issue = heldIssue(db, runId);
+    const at = now.toISOString();
+    const comment = insertComment(db, run, issue, parsed.summary, at);
+    const outcome = { outcome: { from: null, to: parsed.outcome } };
+    if (parsed.outcome === "gave_up") {
+      const sent = sendBack(db, run, issue, at, outcome);
+      return {
+        outcome: parsed.outcome,
+        issue: sent,
+        comment,
+        message: `Gave up on ${issue.key}: sent back to ${sent.status}.`,
+      };
+    }
+    const done = parsed.outcome === "done";
+    db.update(issues)
+      .set({
+        ...unclaimed,
+        ...(done
+          ? { ...placeIn(db, issue, "in_review"), sendBacks: 0, doneHandedBackAt: at }
+          : { readiness: "ready_for_human" as const }),
+        version: issue.version + 1,
+        updatedAt: at,
+      })
+      .where(eq(issues.id, issue.id))
+      .run();
+    if (done) {
+      db.insert(issuePullRequests)
+        .values(pulls.map((url) => ({ issueId: issue.id, url, runId, createdAt: at })))
+        .onConflictDoNothing()
+        .run();
+    }
+    const after = getIssue(db, issue.id);
+    recordActivity(db, run, {
+      boardId: getBoardRow(db, issue.boardKey).id,
+      issueId: issue.id,
+      action: "issue.handed_back",
+      changes: {
+        ...outcome,
+        ...claimChanges(issue, after),
+        ...(done ? { pullRequests: { from: issue.pullRequests, to: after.pullRequests } } : {}),
+      },
+      at,
+    });
+    return {
+      outcome: parsed.outcome,
+      issue: after,
+      comment,
+      message: done
+        ? `Handed back ${issue.key} done: now in ${after.status}.`
+        : `Handed back ${issue.key}: it needs a person (Ready for human).`,
+    };
+  });
+}

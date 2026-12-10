@@ -9,6 +9,7 @@ import {
   boards,
   columns,
   issueKeyAliases,
+  issuePullRequests,
   issues,
   MODEL_TIERS,
   READINESS,
@@ -80,6 +81,8 @@ export const IssueSchema = z.object({
   blocked: z.boolean(),
   /** Who holds it and since when; null when nobody does. */
   claim: ClaimSchema.nullable(),
+  /** The pull request links its done hand-backs listed, oldest first. */
+  pullRequests: z.array(z.string()),
   version: z.number().int(),
   /** When it was archived; null unless it is archived. */
   archivedAt: z.string().nullable(),
@@ -169,7 +172,10 @@ export const issueFields = {
   updatedAt: issues.updatedAt,
 };
 
-type IssueRow = Omit<Issue, "key" | "labels" | "parentKey" | "blocked" | "claim"> & {
+type IssueRow = Omit<
+  Issue,
+  "key" | "labels" | "parentKey" | "blocked" | "claim" | "pullRequests"
+> & {
   parentNumber: number | null;
   blocked: number | boolean;
   claimKind: Claim["kind"] | null;
@@ -179,12 +185,25 @@ type IssueRow = Omit<Issue, "key" | "labels" | "parentKey" | "blocked" | "claim"
   claimSessionLink: string | null;
 };
 
+/** The pull request links of each issue, oldest first, keyed by issue id. */
+function pullRequestsByIssue(db: Database, issueIds: number[]): Map<number, string[]> {
+  const byIssue = new Map<number, string[]>();
+  if (issueIds.length === 0) return byIssue;
+  const rows = db
+    .select({ issueId: issuePullRequests.issueId, url: issuePullRequests.url })
+    .from(issuePullRequests)
+    .where(inArray(issuePullRequests.issueId, issueIds))
+    .orderBy(asc(issuePullRequests.createdAt), asc(issuePullRequests.url))
+    .all();
+  for (const { issueId, url } of rows) byIssue.set(issueId, [...(byIssue.get(issueId) ?? []), url]);
+  return byIssue;
+}
+
 /** Completes issue rows with their keys, parent keys and labels. */
 export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
-  const names = labelNamesByIssue(
-    db,
-    rows.map((r) => r.id),
-  );
+  const ids = rows.map((r) => r.id);
+  const names = labelNamesByIssue(db, ids);
+  const pulls = pullRequestsByIssue(db, ids);
   return rows.map(
     ({
       parentNumber,
@@ -211,6 +230,7 @@ export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
           : null,
       parentKey: parentNumber === null ? null : `${row.boardKey}-${parentNumber}`,
       labels: names.get(row.id) ?? [],
+      pullRequests: pulls.get(row.id) ?? [],
     }),
   );
 }

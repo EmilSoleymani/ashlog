@@ -10,7 +10,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "start": "node src/index.ts"
+    "start": "node --disable-warning=ExperimentalWarning src/index.ts"
   },
   "dependencies": {
     "@ashlog/server": "workspace:*"

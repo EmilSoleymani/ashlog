@@ -122,9 +122,16 @@ export function claimIssue(db: Database, actor: Actor, ref: string | number, now
  * Ends a claim without the work done (CONTEXT.md: Send-back): the issue returns
  * to the top of the board's first Todo column, and the second send-back in a row
  * drops its readiness to Needs triage and starts the count again. Call it inside
- * the write's transaction; gave-up hand-backs and expiry use it too.
+ * the write's transaction; gave-up hand-backs, end run and expiry use it too.
+ * `extra` adds changes to its activity, such as why it happened.
  */
-export function sendBack(db: Database, actor: Actor, issue: Issue, at: string): Issue {
+export function sendBack(
+  db: Database,
+  actor: Actor,
+  issue: Issue,
+  at: string,
+  extra: Record<string, { from: unknown; to: unknown }> = {},
+): Issue {
   const row = db
     .select({ sendBacks: issues.sendBacks })
     .from(issues)
@@ -151,7 +158,7 @@ export function sendBack(db: Database, actor: Actor, issue: Issue, at: string): 
     boardId: getBoardRow(db, issue.boardKey).id,
     issueId: issue.id,
     action: "issue.sent_back",
-    changes: claimChanges(issue, sent),
+    changes: { ...extra, ...claimChanges(issue, sent) },
     at,
   });
   return sent;
