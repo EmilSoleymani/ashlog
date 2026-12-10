@@ -70,6 +70,23 @@ export const QuestionSchema = z.object({
   /** The session link of the agent run that asked, or null for a person. */
   sessionLink: z.string().nullable(),
   createdAt: z.string(),
+  /** The person's answer; null unless state is answered. */
+  answer: z
+    .object({
+      /** The label of the option picked, or null for a free-text answer. */
+      option: z.string().nullable(),
+      /** Free text, alone or alongside the option; null when none. */
+      text: z.string().nullable(),
+      actor: ActorSchema,
+      at: z.string(),
+      /** The comment that shows the answer on the issue. */
+      commentId: z.number().int(),
+      /** The Decision recorded on the epic, or null when not asked for. */
+      decisionNoteId: z.number().int().nullable(),
+    })
+    .nullable(),
+  /** Why a person withdrew it; null unless state is withdrawn. */
+  withdrawal: z.object({ reason: z.string(), actor: ActorSchema, at: z.string() }).nullable(),
 });
 export type Question = z.infer<typeof QuestionSchema>;
 
@@ -99,7 +116,23 @@ export function questionsByIssue(db: Database, issueIds: number[]): Map<number, 
           : { kind: row.actorKind, id: row.actorId, runId: row.runId },
       sessionLink: sessionLink ?? null,
       createdAt: row.createdAt,
+      answer: null,
+      withdrawal: null,
     };
+    const closer = { kind: "person" as const, id: row.closedBy ?? "" };
+    const at = row.closedAt ?? "";
+    if (row.state === "answered") {
+      question.answer = {
+        option: row.answerOption,
+        text: row.answerText,
+        actor: closer,
+        at,
+        commentId: row.answerCommentId ?? 0,
+        decisionNoteId: row.decisionNoteId,
+      };
+    } else if (row.state === "withdrawn") {
+      question.withdrawal = { reason: row.withdrawReason ?? "", actor: closer, at };
+    }
     byIssue.set(row.issueId, [...(byIssue.get(row.issueId) ?? []), question]);
   }
   return byIssue;

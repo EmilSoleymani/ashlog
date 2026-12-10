@@ -3,6 +3,7 @@ import { sendBack } from "./claims.ts";
 import type { Database } from "./db/index.ts";
 import { agents, boards, issues, runs } from "./db/schema.ts";
 import { getIssue } from "./issues.ts";
+import type { Notifier } from "./notifications.ts";
 
 /** Quiet times of a run that holds no issue (CONTEXT.md: Heartbeat). */
 export const DEFAULT_STALE_AFTER_MINUTES = 60;
@@ -21,13 +22,31 @@ export interface SweepResult {
 const MINUTE = 60_000;
 
 /**
+ * How a live run stands by its quiet time alone: past the dead time it is dead,
+ * past the stale time stale, else live. A null setting takes the default.
+ */
+export function quietState(
+  lastHeartbeatAt: string,
+  staleAfterMinutes: number | null,
+  deadAfterMinutes: number | null,
+  now: Date,
+): "live" | "stale" | "dead" {
+  const quiet = now.getTime() - Date.parse(lastHeartbeatAt);
+  if (quiet >= (deadAfterMinutes ?? DEFAULT_DEAD_AFTER_MINUTES) * MINUTE) return "dead";
+  if (quiet >= (staleAfterMinutes ?? DEFAULT_STALE_AFTER_MINUTES) * MINUTE) return "stale";
+  return "live";
+}
+
+/**
  * Checks every live run against the stale and dead times of the board whose
  * issue it holds, or the defaults when it holds none. A run quiet past its
  * stale time is marked stale once; one quiet past its dead time is ended, and
  * the issue it held is sent back (CONTEXT.md: Send-back). Both times run from
- * the last heartbeat, so a call in between makes the run live again.
+ * the last heartbeat, so a call in between makes the run live again. A run
+ * holding an issue is reported to that board's channels, once when stale and
+ * once when dead; a run holding nothing is idle and reported nowhere.
  */
-export function sweepRuns(db: Database, now = new Date()): SweepResult {
+export function sweepRuns(db: Database, now = new Date(), notifier?: Notifier): SweepResult {
   const result: SweepResult = { stale: [], dead: [] };
   const at = now.toISOString();
   const live = db
@@ -47,10 +66,8 @@ export function sweepRuns(db: Database, now = new Date()): SweepResult {
     .where(isNull(runs.endedAt))
     .all();
   for (const run of live) {
-    const quiet = now.getTime() - Date.parse(run.lastHeartbeatAt);
-    const deadAfter = (run.deadAfter ?? DEFAULT_DEAD_AFTER_MINUTES) * MINUTE;
-    const staleAfter = (run.staleAfter ?? DEFAULT_STALE_AFTER_MINUTES) * MINUTE;
-    if (quiet >= deadAfter) {
+    const state = quietState(run.lastHeartbeatAt, run.staleAfter, run.deadAfter, now);
+    if (state === "dead") {
       db.transaction(() => {
         if (run.issueId !== null) {
           const actor = { kind: "agent" as const, id: run.agent, runId: run.id };
@@ -64,9 +81,15 @@ export function sweepRuns(db: Database, now = new Date()): SweepResult {
           .run();
       });
       result.dead.push(run.id);
-    } else if (quiet >= staleAfter && run.staleAt === null) {
+      if (run.issueId !== null) {
+        notifier?.notify({ event: "run_dead", issueId: run.issueId, runId: run.id });
+      }
+    } else if (state === "stale" && run.staleAt === null) {
       db.update(runs).set({ staleAt: at }).where(eq(runs.id, run.id)).run();
       result.stale.push(run.id);
+      if (run.issueId !== null) {
+        notifier?.notify({ event: "run_stale", issueId: run.issueId, runId: run.id });
+      }
     }
   }
   return result;
@@ -83,11 +106,17 @@ export function startSweeps(
     everyMs = SWEEP_EVERY_MS,
     clock = () => new Date(),
     onError = (err: unknown) => console.error("Run sweep failed:", err),
+    notifier,
+  }: {
+    everyMs?: number;
+    clock?: () => Date;
+    onError?: (err: unknown) => void;
+    notifier?: Notifier;
   } = {},
 ): () => void {
   const timer = setInterval(() => {
     try {
-      sweepRuns(db, clock());
+      sweepRuns(db, clock(), notifier);
     } catch (err) {
       onError(err);
     }

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { type Changes, recordActivity } from "./activity.ts";
@@ -24,7 +25,8 @@ const NAME_MAX = 100;
 const HINT =
   `Name 1-${NAME_MAX} characters; kind ${CHANNEL_KINDS.join(", ")}; events any of ` +
   `${CHANNEL_EVENTS.join(", ")}; secret is the webhook URL (webhook, discord) or bot token ` +
-  "(telegram), or env:ASHLOG_SECRET_<NAME>; chatId only for telegram.";
+  "(telegram), or env:ASHLOG_SECRET_<NAME>; chatId only for telegram; " +
+  "rotateSigningSecret: true only for webhook.";
 
 /** What the core needs beyond the database to save a channel secret. */
 export interface ChannelContext {
@@ -44,6 +46,12 @@ export const ChannelSchema = z.object({
   secret: z.string(),
   /** The Telegram chat; null for the other kinds. */
   chatId: z.string().nullable(),
+  /**
+   * Generic webhooks: the key of the HMAC-SHA256 signature on every message.
+   * Present only in the response that makes it (adding the channel, or
+   * rotateSigningSecret); never shown again.
+   */
+  signingSecret: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -72,12 +80,14 @@ export const UpdateChannelSchema = z.object({
   events: events.optional(),
   secret: secret.optional(),
   chatId: chatId.optional(),
+  /** Generic webhooks: replace the signing secret; the response shows the new one once. */
+  rotateSigningSecret: z.literal(true).optional(),
 });
 export type UpdateChannelInput = z.input<typeof UpdateChannelSchema>;
 
 type Row = typeof notificationChannels.$inferSelect;
 
-function requirePerson(actor: Actor): void {
+export function requireChannelPerson(actor: Actor): void {
   if (checkActor(actor).kind !== "person") {
     throw new AshlogError(
       "person_only",
@@ -90,8 +100,14 @@ function requirePerson(actor: Actor): void {
 const mask = (row: Pick<Row, "secretEnv">) =>
   row.secretEnv ? `${ENV_PREFIX}${row.secretEnv}` : SECRET_MASK;
 
-function toChannel(row: Row): Channel {
+/** A new signing secret for a generic webhook. */
+function newSigningSecret(): string {
+  return `ashsig_${randomBytes(32).toString("base64url")}`;
+}
+
+function toChannel(row: Row, signingSecret?: string): Channel {
   return {
+    ...(signingSecret ? { signingSecret } : {}),
     id: row.id,
     kind: row.kind,
     name: row.name,
@@ -103,7 +119,7 @@ function toChannel(row: Row): Channel {
   };
 }
 
-function getRow(db: Database, board: BoardRow, id: number): Row {
+export function getChannelRow(db: Database, board: BoardRow, id: number): Row {
   const row = db
     .select()
     .from(notificationChannels)
@@ -195,7 +211,7 @@ function checkChat(kind: ChannelKind, chat: string | undefined, required: boolea
 
 /** A board's notification channels, oldest first, secrets masked. People only. */
 export function listChannels(db: Database, actor: Actor, boardKey: string): Channel[] {
-  requirePerson(actor);
+  requireChannelPerson(actor);
   const board = getBoardRow(db, boardKey);
   return db
     .select()
@@ -203,7 +219,7 @@ export function listChannels(db: Database, actor: Actor, boardKey: string): Chan
     .where(eq(notificationChannels.boardId, board.id))
     .orderBy(asc(notificationChannels.id))
     .all()
-    .map(toChannel);
+    .map((row) => toChannel(row));
 }
 
 /** Adds a notification channel to a board. People only. */
@@ -215,12 +231,13 @@ export async function addChannel(
   input: AddChannelInput,
   now = new Date(),
 ): Promise<Channel> {
-  requirePerson(actor);
+  requireChannelPerson(actor);
   const board = getBoardRow(db, boardKey);
   const fields = parse(AddChannelSchema, input, HINT);
   checkChat(fields.kind, fields.chatId, true);
   const stored = await storeSecret(ctx, fields.kind, fields.secret, board);
   const at = now.toISOString();
+  const signingSecret = fields.kind === "webhook" ? newSigningSecret() : undefined;
   return db.transaction(() => {
     const row = db
       .insert(notificationChannels)
@@ -231,12 +248,13 @@ export async function addChannel(
         events: JSON.stringify(fields.events),
         ...stored,
         chatId: fields.chatId ?? null,
+        signingSecretBox: signingSecret ? ctx.box.seal(signingSecret) : null,
         createdAt: at,
         updatedAt: at,
       })
       .returning()
       .get();
-    const channel = toChannel(row);
+    const channel = toChannel(row, signingSecret);
     const changes: Changes = {};
     for (const f of ["kind", "name", "events", "chatId", "secret"] as const) {
       if (channel[f] !== null) changes[f] = { from: null, to: channel[f] };
@@ -262,11 +280,15 @@ export async function updateChannel(
   input: UpdateChannelInput,
   now = new Date(),
 ): Promise<Channel> {
-  requirePerson(actor);
+  requireChannelPerson(actor);
   const board = getBoardRow(db, boardKey);
   const fields = parse(UpdateChannelSchema, input, HINT);
-  const before = getRow(db, board, id);
+  const before = getChannelRow(db, board, id);
   checkChat(before.kind, fields.chatId, false);
+  if (fields.rotateSigningSecret && before.kind !== "webhook") {
+    throw validationFailed("Only generic webhook channels have a signing secret.", HINT);
+  }
+  const signingSecret = fields.rotateSigningSecret ? newSigningSecret() : undefined;
   const stored =
     fields.secret === undefined
       ? { secretBox: before.secretBox, secretEnv: before.secretEnv }
@@ -276,6 +298,7 @@ export async function updateChannel(
     events: fields.events ? JSON.stringify(fields.events) : before.events,
     chatId: fields.chatId ?? before.chatId,
     ...stored,
+    signingSecretBox: signingSecret ? ctx.box.seal(signingSecret) : before.signingSecretBox,
   };
   const changes: Changes = {};
   for (const f of ["name", "events", "chatId"] as const) {
@@ -293,6 +316,7 @@ export async function updateChannel(
   if (fields.secret !== undefined) {
     changes.secret = { from: mask(before), to: mask(stored) };
   }
+  if (signingSecret) changes.signingSecret = { from: SECRET_MASK, to: SECRET_MASK };
   if (Object.keys(changes).length === 0) return toChannel(before);
   const at = now.toISOString();
   return db.transaction(() => {
@@ -309,7 +333,7 @@ export async function updateChannel(
       changes,
       at,
     });
-    return toChannel(row as Row);
+    return toChannel(row as Row, signingSecret);
   });
 }
 
@@ -321,10 +345,10 @@ export function removeChannel(
   id: number,
   now = new Date(),
 ): void {
-  requirePerson(actor);
+  requireChannelPerson(actor);
   const board = getBoardRow(db, boardKey);
   db.transaction(() => {
-    const channel = toChannel(getRow(db, board, id));
+    const channel = toChannel(getChannelRow(db, board, id));
     db.delete(notificationChannels).where(eq(notificationChannels.id, id)).run();
     recordActivity(db, actor, {
       boardId: board.id,

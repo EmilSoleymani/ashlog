@@ -9,6 +9,7 @@ import type { Database } from "./db/index.ts";
 import { boards, columns, issues, MODEL_TIERS } from "./db/schema.ts";
 import { AshlogError } from "./errors.ts";
 import { effectiveModelTier, getIssue, IssueSchema, issueFields, parse } from "./issues.ts";
+import { QuestionSchema } from "./question-rows.ts";
 import { requireAgent, requireRun } from "./runs.ts";
 
 // Claim next (CONTEXT.md: Claim next, Pickable; ADR 0003, ADR 0008). The one
@@ -36,6 +37,8 @@ export const ClaimNextResultSchema = z.object({
   issue: IssueSchema.nullable(),
   /** Comments made since the issue's last done hand-back, oldest first, each marked new. */
   comments: z.array(NewCommentSchema),
+  /** Questions answered since the issue's last done hand-back, oldest first: the decisions to build on. */
+  answeredQuestions: z.array(QuestionSchema),
   /** What happened, in a sentence. */
   message: z.string(),
 });
@@ -128,6 +131,7 @@ export function claimNext(
           code: "nothing_pickable" as const,
           issue: null,
           comments: [],
+          answeredQuestions: [],
           message: `No issue${tierText} is pickable on ${query.boards.join(", ")}.`,
         };
       }
@@ -165,6 +169,9 @@ export function claimNext(
           ...c,
           new: true as const,
         })),
+        answeredQuestions: claimed.questions.filter(
+          (q) => q.answer !== null && (since?.at == null || q.answer.at > since.at),
+        ),
         message: `Claimed ${claimed.key} for run ${runId}.`,
       };
     },

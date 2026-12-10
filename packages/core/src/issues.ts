@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gt, inArray, lt, max, min, ne, type SQL, sql } from
 import { z } from "zod";
 import { created, diff, recordActivity } from "./activity.ts";
 import { type Actor, checkActor } from "./actors.ts";
-import { findBoardRow, getBoardRow } from "./board-rows.ts";
+import { type BoardRow, findBoardRow, getBoardRow } from "./board-rows.ts";
 import { type Database, transact } from "./db/index.ts";
 import {
   ACTOR_KINDS,
@@ -319,71 +319,86 @@ export function createIssue(
   checkActor(actor);
   const board = getBoardRow(db, boardKey);
   const fields = parse(CreateIssueSchema, input);
-  const at = now.toISOString();
   const id = db.transaction(() => {
     const parent = fields.parent === undefined ? null : getIssue(db, fields.parent);
-    checkWrite(db, actor, { kind: "new_issue", parent });
-    // Taking the number with one UPDATE ... RETURNING claims SQLite's write lock
-    // first, so concurrent creates on any connection never share a number.
-    const taken = db
-      .update(boards)
-      .set({ nextIssueNumber: sql`${boards.nextIssueNumber} + 1` })
-      .where(eq(boards.id, board.id))
-      .returning({ next: boards.nextIssueNumber })
-      .get();
-    const todo = db
-      .select({ id: columns.id })
-      .from(columns)
-      .where(and(eq(columns.boardId, board.id), eq(columns.category, "todo")))
-      .orderBy(asc(columns.position))
-      .get();
-    if (!taken || !todo) {
-      throw new AshlogError("internal", `Board ${board.key} has no Todo column.`, "Add one.");
-    }
-    const issue = db
-      .insert(issues)
-      .values({
-        boardId: board.id,
-        columnId: todo.id,
-        number: taken.next - 1,
-        type: fields.type,
-        title: fields.title,
-        description: fields.description ?? "",
-        readiness: "needs_triage",
-        rank: edgeRank(db, todo.id, "bottom"),
-        createdRunId: actor.kind === "agent" ? (actor.runId ?? null) : null,
-        createdAt: at,
-        updatedAt: at,
-      })
-      .returning()
-      .get();
-    recordActivity(db, actor, {
-      boardId: board.id,
-      issueId: issue.id,
-      action: "issue.created",
-      changes: created(issue, ["type", "title", "description", "readiness", "columnId", "rank"]),
-      at,
-    });
-    if (parent) {
-      checkParent(db, getIssue(db, issue.id), parent);
-      db.update(issues).set({ parentId: parent.id }).where(eq(issues.id, issue.id)).run();
-      const parentAt = { boardId: board.id, at };
-      recordActivity(db, actor, {
-        ...parentAt,
-        issueId: issue.id,
-        action: "issue.parent_changed",
-        changes: { parent: { from: null, to: parent.key } },
-      });
-      recordActivity(db, actor, {
-        ...parentAt,
-        issueId: parent.id,
-        action: "issue.child_added",
-        changes: { child: { from: null, to: `${board.key}-${issue.number}` } },
-      });
-    }
-    return issue.id;
+    return insertIssue(db, actor, board, fields, parent, now.toISOString());
   });
   return getIssue(db, id);
+}
+
+/**
+ * The body of createIssue, inside a transaction the caller opened: checks the
+ * held-issue limit and the hierarchy, takes the board's next number and records
+ * the activity. Returns the new issue's id.
+ */
+export function insertIssue(
+  db: Database,
+  actor: Actor,
+  board: BoardRow,
+  fields: Pick<z.output<typeof CreateIssueSchema>, "type" | "title" | "description">,
+  parent: Issue | null,
+  at: string,
+): number {
+  checkWrite(db, actor, { kind: "new_issue", parent });
+  // Taking the number with one UPDATE ... RETURNING claims SQLite's write lock
+  // first, so concurrent creates on any connection never share a number.
+  const taken = db
+    .update(boards)
+    .set({ nextIssueNumber: sql`${boards.nextIssueNumber} + 1` })
+    .where(eq(boards.id, board.id))
+    .returning({ next: boards.nextIssueNumber })
+    .get();
+  const todo = db
+    .select({ id: columns.id })
+    .from(columns)
+    .where(and(eq(columns.boardId, board.id), eq(columns.category, "todo")))
+    .orderBy(asc(columns.position))
+    .get();
+  if (!taken || !todo) {
+    throw new AshlogError("internal", `Board ${board.key} has no Todo column.`, "Add one.");
+  }
+  const issue = db
+    .insert(issues)
+    .values({
+      boardId: board.id,
+      columnId: todo.id,
+      number: taken.next - 1,
+      type: fields.type,
+      title: fields.title,
+      description: fields.description ?? "",
+      readiness: "needs_triage",
+      rank: edgeRank(db, todo.id, "bottom"),
+      createdRunId: actor.kind === "agent" ? (actor.runId ?? null) : null,
+      createdAt: at,
+      updatedAt: at,
+    })
+    .returning()
+    .get();
+  recordActivity(db, actor, {
+    boardId: board.id,
+    issueId: issue.id,
+    action: "issue.created",
+    changes: created(issue, ["type", "title", "description", "readiness", "columnId", "rank"]),
+    at,
+  });
+  if (parent) {
+    checkParent(db, getIssue(db, issue.id), parent);
+    db.update(issues).set({ parentId: parent.id }).where(eq(issues.id, issue.id)).run();
+    const parentAt = { boardId: board.id, at };
+    recordActivity(db, actor, {
+      ...parentAt,
+      issueId: issue.id,
+      action: "issue.parent_changed",
+      changes: { parent: { from: null, to: parent.key } },
+    });
+    recordActivity(db, actor, {
+      ...parentAt,
+      issueId: parent.id,
+      action: "issue.child_added",
+      changes: { child: { from: null, to: `${board.key}-${issue.number}` } },
+    });
+  }
+  return issue.id;
 }
 
 /** Closed (CONTEXT.md): the issue's column is in the Done or Canceled category. */

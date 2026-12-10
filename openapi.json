@@ -580,6 +580,111 @@
           },
           "createdAt": {
             "type": "string"
+          },
+          "answer": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "option": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "text": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "actor": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "person",
+                      "agent"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "runId": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ]
+              },
+              "at": {
+                "type": "string"
+              },
+              "commentId": {
+                "type": "integer"
+              },
+              "decisionNoteId": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "option",
+              "text",
+              "actor",
+              "at",
+              "commentId",
+              "decisionNoteId"
+            ]
+          },
+          "withdrawal": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string"
+              },
+              "actor": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "person",
+                      "agent"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "runId": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ]
+              },
+              "at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "actor",
+              "at"
+            ]
           }
         },
         "required": [
@@ -592,7 +697,9 @@
           "state",
           "actor",
           "sessionLink",
-          "createdAt"
+          "createdAt",
+          "answer",
+          "withdrawal"
         ]
       },
       "CreateIssue": {
@@ -627,6 +734,122 @@
               {
                 "type": "integer"
               }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title"
+        ]
+      },
+      "CreateIssuesResult": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ref",
+                "key"
+              ]
+            },
+            "description": "Each item's new key and its ref (null without one), in the order sent"
+          }
+        },
+        "required": [
+          "created"
+        ]
+      },
+      "CreateIssues": {
+        "type": "object",
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateIssuesItem"
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "description": "1 to 50 issues, created in one all-or-nothing call"
+          }
+        },
+        "required": [
+          "issues"
+        ]
+      },
+      "CreateIssuesItem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "epic",
+              "story",
+              "task",
+              "bug",
+              "spike"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Markdown"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "description": "Another item's ref, or an existing issue's key or id on this board",
+            "example": "ASH-7"
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "A temporary ref other items in this call can name as parent or blocker; it must not look like an issue key or id",
+            "example": "api"
+          },
+          "blockedBy": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "maxItems": 50,
+            "description": "Other items' refs, or existing issues' keys or ids on any board",
+            "example": [
+              "api",
+              "GAME-3"
             ]
           }
         },
@@ -972,6 +1195,68 @@
           "question",
           "options",
           "recommended",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "QuestionResult": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "$ref": "#/components/schemas/Question"
+          },
+          "issue": {
+            "$ref": "#/components/schemas/Issue"
+          }
+        },
+        "required": [
+          "question",
+          "issue"
+        ]
+      },
+      "AnswerQuestion": {
+        "type": "object",
+        "properties": {
+          "option": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The label of the option picked (case-insensitive)"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000,
+            "description": "Free text, alone or with the option; send option, text or both"
+          },
+          "readiness": {
+            "type": "string",
+            "enum": [
+              "ready_for_agent",
+              "ready_for_human",
+              "needs_triage"
+            ],
+            "description": "Only with the last open question's answer: the issue's readiness after it (default ready_for_agent)"
+          },
+          "recordDecision": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also record the answer as a decided Decision on the issue's epic"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WithdrawQuestion": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Why the question no longer needs an answer"
+          }
+        },
+        "required": [
           "reason"
         ],
         "additionalProperties": false
@@ -1439,6 +1724,154 @@
           "question",
           "issue",
           "waiting"
+        ]
+      },
+      "Roster": {
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RosterEntry"
+            },
+            "description": "One entry per live run, by agent name then run id; an agent with no live run gets one entry with its latest run, or none"
+          }
+        },
+        "required": [
+          "agents"
+        ]
+      },
+      "RosterEntry": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "working",
+              "idle",
+              "stale",
+              "dead",
+              null
+            ],
+            "description": "working: a live run holding an issue; idle: a live run holding nothing; stale and dead: quiet past the stale or dead time of the held issue's board (the defaults when it holds none), or ended by the sweep as dead. Null when the agent has no live run: it never started one, or its last run ended itself"
+          },
+          "run": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "agent": {
+                "type": "string"
+              },
+              "harness": {
+                "type": "string"
+              },
+              "host": {
+                "type": "string"
+              },
+              "sessionLink": {
+                "type": "string"
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "startedAt": {
+                "type": "string"
+              },
+              "lastHeartbeatAt": {
+                "type": "string"
+              },
+              "endedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "staleAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "endReason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "end_run",
+                  "dead",
+                  null
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "agent",
+              "harness",
+              "host",
+              "sessionLink",
+              "model",
+              "startedAt",
+              "lastHeartbeatAt",
+              "endedAt",
+              "staleAt",
+              "endReason"
+            ]
+          },
+          "heldIssue": {
+            "$ref": "#/components/schemas/RosterIssue"
+          }
+        },
+        "required": [
+          "agent",
+          "state",
+          "run",
+          "heldIssue"
+        ]
+      },
+      "RosterIssue": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "modelTier": {
+            "type": "string",
+            "enum": [
+              "frontier",
+              "standard",
+              "light"
+            ]
+          },
+          "claimedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "modelTier",
+          "claimedAt"
         ]
       },
       "CommentPage": {
@@ -2255,7 +2688,9 @@
               "channel.added",
               "channel.updated",
               "channel.removed",
-              "question.asked"
+              "question.asked",
+              "question.answered",
+              "question.withdrawn"
             ],
             "example": "issue.updated"
           },
@@ -2891,6 +3326,111 @@
                     },
                     "createdAt": {
                       "type": "string"
+                    },
+                    "answer": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "option": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "text": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "actor": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "agent"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "runId": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id"
+                          ]
+                        },
+                        "at": {
+                          "type": "string"
+                        },
+                        "commentId": {
+                          "type": "integer"
+                        },
+                        "decisionNoteId": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "option",
+                        "text",
+                        "actor",
+                        "at",
+                        "commentId",
+                        "decisionNoteId"
+                      ]
+                    },
+                    "withdrawal": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "reason": {
+                          "type": "string"
+                        },
+                        "actor": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "agent"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "runId": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id"
+                          ]
+                        },
+                        "at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "reason",
+                        "actor",
+                        "at"
+                      ]
                     }
                   },
                   "required": [
@@ -2903,7 +3443,9 @@
                     "state",
                     "actor",
                     "sessionLink",
-                    "createdAt"
+                    "createdAt",
+                    "answer",
+                    "withdrawal"
                   ]
                 }
               },
@@ -3021,6 +3563,206 @@
               ]
             }
           },
+          "answeredQuestions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "question": {
+                  "type": "string"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "consequence": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "consequence"
+                    ]
+                  }
+                },
+                "recommended": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "context": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "answered",
+                    "withdrawn"
+                  ]
+                },
+                "actor": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "person",
+                        "agent"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "runId": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ]
+                },
+                "sessionLink": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "answer": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "option": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "text": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "actor": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "person",
+                            "agent"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "runId": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    "at": {
+                      "type": "string"
+                    },
+                    "commentId": {
+                      "type": "integer"
+                    },
+                    "decisionNoteId": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "option",
+                    "text",
+                    "actor",
+                    "at",
+                    "commentId",
+                    "decisionNoteId"
+                  ]
+                },
+                "withdrawal": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "reason": {
+                      "type": "string"
+                    },
+                    "actor": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "person",
+                            "agent"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "runId": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    "at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "reason",
+                    "actor",
+                    "at"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "question",
+                "options",
+                "recommended",
+                "reason",
+                "context",
+                "state",
+                "actor",
+                "sessionLink",
+                "createdAt",
+                "answer",
+                "withdrawal"
+              ]
+            }
+          },
           "message": {
             "type": "string"
           }
@@ -3029,6 +3771,7 @@
           "code",
           "issue",
           "comments",
+          "answeredQuestions",
           "message"
         ]
       },
@@ -3287,6 +4030,111 @@
                     },
                     "createdAt": {
                       "type": "string"
+                    },
+                    "answer": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "option": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "text": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "actor": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "agent"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "runId": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id"
+                          ]
+                        },
+                        "at": {
+                          "type": "string"
+                        },
+                        "commentId": {
+                          "type": "integer"
+                        },
+                        "decisionNoteId": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "option",
+                        "text",
+                        "actor",
+                        "at",
+                        "commentId",
+                        "decisionNoteId"
+                      ]
+                    },
+                    "withdrawal": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "reason": {
+                          "type": "string"
+                        },
+                        "actor": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "agent"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "runId": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id"
+                          ]
+                        },
+                        "at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "reason",
+                        "actor",
+                        "at"
+                      ]
                     }
                   },
                   "required": [
@@ -3299,7 +4147,9 @@
                     "state",
                     "actor",
                     "sessionLink",
-                    "createdAt"
+                    "createdAt",
+                    "answer",
+                    "withdrawal"
                   ]
                 }
               },
@@ -3509,6 +4359,85 @@
         ],
         "additionalProperties": false
       },
+      "TestSendResult": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ok",
+          "status",
+          "error"
+        ]
+      },
+      "NotificationAttempt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "question_asked",
+              "run_stale",
+              "run_dead",
+              "test"
+            ]
+          },
+          "issueKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attempt": {
+            "type": "integer"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "purpose",
+          "issueKey",
+          "attempt",
+          "ok",
+          "status",
+          "error",
+          "at"
+        ]
+      },
       "NotificationChannel": {
         "type": "object",
         "properties": {
@@ -3548,6 +4477,10 @@
               "null"
             ],
             "description": "The Telegram chat; null for the other kinds"
+          },
+          "signingSecret": {
+            "type": "string",
+            "description": "Generic webhooks: the HMAC-SHA256 key for the Ashlog-Signature header (sha256=<hex of HMAC(key, '<Ashlog-Timestamp>.<body>')>). Only in the response that makes it: adding the channel or rotateSigningSecret."
           },
           "createdAt": {
             "type": "string"
@@ -3642,6 +4575,13 @@
           "chatId": {
             "type": "string",
             "minLength": 1
+          },
+          "rotateSigningSecret": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Generic webhooks: true replaces the signing secret; the response shows it once"
           }
         }
       }
@@ -4551,6 +5491,84 @@
         }
       }
     },
+    "/boards/{key}/issues/bulk": {
+      "post": {
+        "summary": "Create 1 to 50 issues in one all-or-nothing call; items can be each other's parent or blocker through temporary refs",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIssues"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new keys, mapped to the items' refs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateIssuesResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "0 or more than 50 items, or an invalid item (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has this key, or an item names an issue that does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An item breaks the hierarchy or forms a parent or blocker cycle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/issues/{ref}": {
       "get": {
         "summary": "Get an issue by its key or id, with its children and, for an epic, epic progress",
@@ -5187,6 +6205,173 @@
           },
           "409": {
             "description": "The issue is closed (issue_closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/questions/{id}/answer": {
+      "post": {
+        "summary": "Answer an open question with one of its options, free text or both",
+        "description": "The answer shows on the issue as your comment. Answering the last open question sets the issue's readiness to Ready for agent (an unclaimed issue In progress returns to the top of Todo), or the readiness you pick; after a withdrawal left it in Needs triage it stays there unless you pick. The next claim next returns the answered questions with the issue.",
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "The question's id",
+              "example": 3
+            },
+            "required": false,
+            "description": "The question's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerQuestion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answered question and its issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Neither option nor text, an unknown option, or readiness while other questions are open (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No question has this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already answered or withdrawn (question_closed), recordDecision on an issue with no epic (not_an_epic), or readiness on a closed issue (issue_closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/questions/{id}/withdraw": {
+      "post": {
+        "summary": "Withdraw an open question with a reason; the issue drops to Needs triage",
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "The question's id",
+              "example": 3
+            },
+            "required": false,
+            "description": "The question's id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawQuestion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The withdrawn question and its issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No question has this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already answered or withdrawn (question_closed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6087,6 +7272,24 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/roster": {
+      "get": {
+        "summary": "The roster: every agent with its live runs, their states and the issues they hold",
+        "description": "An agent may run several runs at once, so each live run gets its own entry; an agent with none shows its latest run. Each run shows its harness, host, reported model and last heartbeat; the held issue shows its effective model tier beside it. States are worked out when read, so they never wait for the next sweep.",
+        "responses": {
+          "200": {
+            "description": "Every agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roster"
                 }
               }
             }
@@ -7075,6 +8278,138 @@
               "text/markdown": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/channels/{id}/test": {
+      "post": {
+        "summary": "Send a test message to a channel and report the result (people only)",
+        "description": "One attempt, no retries, logged with the channel's attempts.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 1
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether the receiver took it; a failure is reported here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestSendResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot use channels (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board, or no such channel on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/channels/{id}/attempts": {
+      "get": {
+        "summary": "A channel's last 50 delivery attempts, newest first (people only)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 1
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "attempts": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/NotificationAttempt"
+                      }
+                    }
+                  },
+                  "required": [
+                    "attempts"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot see channels (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board, or no such channel on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

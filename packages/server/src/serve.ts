@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createServer as createHttpsServer } from "node:https";
 import {
   checkListenAddress,
+  createNotifier,
   ephemeralSecretBox,
   issueSetupCode,
   loadSecretKey,
@@ -26,6 +27,8 @@ export interface StartOptions {
   allowedOrigins?: readonly string[] | undefined;
   /** Where ASHLOG_SECRET_KEY and channel secrets' env: references are read. */
   env?: Record<string, string | undefined>;
+  /** Where links in notifications point (ASHLOG_PUBLIC_URL); defaults to the listen address. */
+  publicUrl?: string | undefined;
 }
 
 /** The key file for channel secrets: next to the database, so it is backed up with it. */
@@ -60,14 +63,20 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
     database.close();
     return Promise.reject(err);
   }
+  const channels = { box, env };
+  const notifier = createNotifier(database.db, channels, {
+    publicUrl:
+      options.publicUrl ?? `${tls ? "https" : "http"}://${options.hostname}:${options.port}`,
+  });
   const app = createApp({
     db: database.db,
-    channels: { box, env },
+    channels,
+    notifier,
     allowedOrigins: options.allowedOrigins ?? [],
   });
   const setupCode = issueSetupCode(database.db);
   // Stale and dead runs are found by a timer in this process (ADR 0011).
-  const stopSweeps = startSweeps(database.db);
+  const stopSweeps = startSweeps(database.db, { notifier });
   return new Promise((resolve, reject) => {
     let server: ServerType | undefined;
     const fail = (err: unknown) => {

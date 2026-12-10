@@ -38,5 +38,6 @@ export function resolveOptions(
     tls: cert && key ? { cert, key } : undefined,
     trustProxy: flags["trust-proxy"] === true || env.ASHLOG_TRUST_PROXY === "1",
     allowedOrigins: origins,
+    publicUrl: env.ASHLOG_PUBLIC_URL || undefined,
   };
 }

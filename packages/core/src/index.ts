@@ -83,6 +83,16 @@ export {
   listComments,
 } from "./comments.ts";
 export {
+  CREATE_ISSUES_MAX,
+  type CreateIssuesInput,
+  type CreateIssuesItem,
+  CreateIssuesItemSchema,
+  type CreateIssuesResult,
+  CreateIssuesResultSchema,
+  CreateIssuesSchema,
+  createIssues,
+} from "./create-issues.ts";
+export {
   createTestDatabase,
   type Database,
   latestSchemaVersion,
@@ -213,6 +223,25 @@ export {
 } from "./links.ts";
 export { checkListenAddress, checkOrigin, isLoopbackHost, type ListenSafety } from "./network.ts";
 export {
+  type ChannelEvent,
+  createNotifier,
+  DEFAULT_RETRY_DELAYS_MS,
+  EVENT_HEADER,
+  listNotificationAttempts,
+  type Notice,
+  type NotificationAttempt,
+  NotificationAttemptSchema,
+  type NotificationPayload,
+  type NotificationPurpose,
+  type Notifier,
+  type NotifierOptions,
+  SIGNATURE_HEADER,
+  signPayload,
+  type TestSendResult,
+  TestSendResultSchema,
+  TIMESTAMP_HEADER,
+} from "./notifications.ts";
+export {
   QUESTION_PAGE_SIZE,
   type QuestionQueuePage,
   QuestionQueuePageSchema,
@@ -233,7 +262,31 @@ export {
   QuestionSchema,
   type QuestionState,
 } from "./question-rows.ts";
-export { type AskQuestionResult, AskQuestionResultSchema, askQuestion } from "./questions.ts";
+export {
+  ANSWER_MAX,
+  type AnswerQuestionInput,
+  AnswerQuestionSchema,
+  type AskQuestionResult,
+  AskQuestionResultSchema,
+  answerQuestion,
+  askQuestion,
+  type QuestionResult,
+  QuestionResultSchema,
+  type WithdrawQuestionInput,
+  WithdrawQuestionSchema,
+  withdrawQuestion,
+} from "./questions.ts";
+export {
+  getRoster,
+  ROSTER_STATES,
+  type Roster,
+  type RosterEntry,
+  RosterEntrySchema,
+  type RosterIssue,
+  RosterIssueSchema,
+  RosterSchema,
+  type RosterState,
+} from "./roster.ts";
 export {
   endRun,
   heartbeat,

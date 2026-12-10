@@ -66,8 +66,8 @@ describe("/mcp", () => {
       "archive_issue",
       "restore_issue",
     ];
-    expect(await names(person)).toEqual([...reads, ...writes, "create_board"]);
-    expect(await names(agent)).toEqual([...reads, ...writes]);
+    expect(await names(person)).toEqual([...reads, "create_issues", ...writes, "create_board"]);
+    expect(await names(agent)).toEqual([...reads, "create_issues", ...writes]);
     expect(await names(readOnly)).toEqual(reads);
     const client = await connect(person);
     expect(client.getInstructions()).toBe(agentProtocol());
@@ -152,6 +152,42 @@ describe("/mcp", () => {
     await expect(
       client.callTool({ name: "create_board", arguments: { key: "X1", name: "x" } }),
     ).rejects.toThrow(/create_board not found/);
+  });
+
+  it("creates issues with create_issues, the same as the HTTP route", async () => {
+    const { person, connect, app } = setup();
+    const client = await connect(person);
+    const items = [
+      { type: "task", title: "API", ref: "api", blockedBy: ["ASH-1"] },
+      { type: "task", title: "UI", blockedBy: ["api"] },
+    ];
+    const res = await client.callTool({
+      name: "create_issues",
+      arguments: { board: "ASH", issues: items },
+    });
+    expect(res.isError).toBeFalsy();
+    expect(res.structuredContent).toEqual({
+      created: [
+        { ref: "api", key: "ASH-2" },
+        { ref: null, key: "ASH-3" },
+      ],
+    });
+    const http = await app.request("/boards/ASH/issues/bulk", {
+      method: "POST",
+      headers: { authorization: `Bearer ${person}`, "content-type": "application/json" },
+      body: JSON.stringify({ issues: items }),
+    });
+    expect(await http.json()).toEqual({
+      created: [
+        { ref: "api", key: "ASH-4" },
+        { ref: null, key: "ASH-5" },
+      ],
+    });
+    const bad = await client.callTool({
+      name: "create_issues",
+      arguments: { board: "ASH", issues: [{ type: "task", title: "X", parent: "ASH-99" }] },
+    });
+    expect(bad.structuredContent).toMatchObject({ code: "not_found" });
   });
 
   it("returns the same data as the HTTP routes", async () => {

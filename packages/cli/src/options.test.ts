@@ -36,6 +36,9 @@ describe("resolveOptions", () => {
       "https://b.example",
     ]);
     expect(() => resolveOptions({ "tls-cert": "c.pem" }, {})).toThrow("--tls-key");
+    expect(resolveOptions({}, { ASHLOG_PUBLIC_URL: "https://ashlog.example" }).publicUrl).toBe(
+      "https://ashlog.example",
+    );
   });
 
   it("rejects a port that is not a number in range", () => {

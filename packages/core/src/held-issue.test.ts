@@ -217,6 +217,10 @@ describe("every core write is guarded", () => {
       code: OUTSIDE,
       call: (db, a) => core.createIssue(db, a, "ASH", { type: "task", title: "x" }),
     },
+    createIssues: {
+      code: OUTSIDE,
+      call: (db, a) => core.createIssues(db, a, "ASH", { issues: [{ type: "task", title: "x" }] }),
+    },
     updateIssue: {
       code: OUTSIDE,
       call: (db, a) => core.updateIssue(db, a, "ASH-3", { title: "x" }),
@@ -270,7 +274,19 @@ describe("every core write is guarded", () => {
           reason: "r",
         }),
     },
+    answerQuestion: {
+      code: "person_only",
+      call: (db, a) => core.answerQuestion(db, a, 1, { text: "x" }),
+    },
+    withdrawQuestion: {
+      code: "person_only",
+      call: (db, a) => core.withdrawQuestion(db, a, 1, { reason: "x" }),
+    },
     listChannels: { code: "person_only", call: (db, a) => core.listChannels(db, a, "ASH") },
+    listNotificationAttempts: {
+      code: "person_only",
+      call: (db, a) => core.listNotificationAttempts(db, a, "ASH", 1),
+    },
     addChannel: {
       code: "person_only",
       call: (db, a) =>

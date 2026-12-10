@@ -7,6 +7,7 @@ import {
   agentProtocol,
   archiveIssue,
   createBoard,
+  createIssues,
   type Database,
   editIssue,
   getBoard,
@@ -31,6 +32,8 @@ import { AddCommentSchema, CommentSchema } from "./routes/comments.ts";
 import { AddEpicNoteSchema, EpicNoteSchema } from "./routes/epic-notes.ts";
 import {
   AddBlockerSchema,
+  CreateIssuesResultSchema,
+  CreateIssuesSchema,
   EditIssueSchema,
   IssueDetailSchema,
   IssueSchema,
@@ -145,6 +148,22 @@ export const WORKFLOW_TOOLS: readonly AnyTool[] = [
     kinds: EVERYONE,
     annotations: READ,
     run: (db, _actor, args) => getIssueDetail(db, args.ref),
+  }),
+  tool({
+    name: "create_issues",
+    title: "Create issues",
+    description:
+      "Create 1 to 50 issues on a board in one all-or-nothing call. Give items a temporary " +
+      "ref and name it in other items' parent or blockedBy; existing keys work there too. " +
+      "Any invalid item fails the whole call with an error naming it. An agent creates " +
+      "issues only under its held issue.",
+    input: CreateIssuesSchema.extend({
+      board: z.string().describe("The board key, such as ASH"),
+    }),
+    output: CreateIssuesResultSchema,
+    kinds: WRITERS,
+    annotations: ADD,
+    run: (db, actor, { board, ...input }) => createIssues(db, actor, board, input),
   }),
   tool({
     name: "update_issue",

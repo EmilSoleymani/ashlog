@@ -1,13 +1,17 @@
 import {
   addBlocker,
+  answerQuestion,
   archiveIssue,
   askQuestion,
   AddBlockerSchema as CoreAddBlockerSchema,
+  AnswerQuestionSchema as CoreAnswerQuestionSchema,
   AskQuestionFieldsSchema as CoreAskQuestionFieldsSchema,
   AskQuestionResultSchema as CoreAskQuestionResultSchema,
   ClaimSchema as CoreClaimSchema,
   type ConciseIssueSchema as CoreConciseIssueSchema,
   CreateIssueSchema as CoreCreateIssueSchema,
+  CreateIssuesItemSchema as CoreCreateIssuesItemSchema,
+  CreateIssuesResultSchema as CoreCreateIssuesResultSchema,
   EditIssueSchema as CoreEditIssueSchema,
   EpicProgressSchema as CoreEpicProgressSchema,
   IssueSchema as CoreIssueSchema,
@@ -15,8 +19,10 @@ import {
   MoveToBoardSchema as CoreMoveToBoardSchema,
   QuestionSchema as CoreQuestionSchema,
   SetParentSchema as CoreSetParentSchema,
+  WithdrawQuestionSchema as CoreWithdrawQuestionSchema,
   claimIssue,
   createIssue,
+  createIssues,
   type Database,
   editIssue,
   getIssueDetail,
@@ -28,6 +34,7 @@ import {
   removeBlocker,
   restoreIssue,
   setParent,
+  withdrawQuestion,
 } from "@ashlog/core";
 import { createRoute, z } from "@hono/zod-openapi";
 import { ErrorSchema, newRouter } from "../errors.ts";
@@ -112,9 +119,67 @@ const AskQuestionResultSchema = CoreAskQuestionResultSchema.extend({
   issue: IssueSchema.openapi({ description: "The issue after the question, now Needs info" }),
 }).openapi("AskQuestionResult");
 
+const AnswerQuestionSchema = CoreAnswerQuestionSchema.extend({
+  option: CoreAnswerQuestionSchema.shape.option
+    .clone()
+    .openapi({ description: "The label of the option picked (case-insensitive)" }),
+  text: CoreAnswerQuestionSchema.shape.text
+    .clone()
+    .openapi({ description: "Free text, alone or with the option; send option, text or both" }),
+  readiness: CoreAnswerQuestionSchema.shape.readiness.clone().openapi({
+    description:
+      "Only with the last open question's answer: the issue's readiness after it (default ready_for_agent)",
+  }),
+  recordDecision: CoreAnswerQuestionSchema.shape.recordDecision.clone().openapi({
+    description: "Also record the answer as a decided Decision on the issue's epic",
+  }),
+}).openapi("AnswerQuestion");
+const WithdrawQuestionSchema = CoreWithdrawQuestionSchema.extend({
+  reason: CoreWithdrawQuestionSchema.shape.reason
+    .clone()
+    .openapi({ description: "Why the question no longer needs an answer" }),
+}).openapi("WithdrawQuestion");
+const QuestionResultSchema = z
+  .object({ question: QuestionSchema, issue: IssueSchema })
+  .openapi("QuestionResult");
+
 const CreateIssueSchema = CoreCreateIssueSchema.extend({
   description: CoreCreateIssueSchema.shape.description.clone().openapi({ description: "Markdown" }),
 }).openapi("CreateIssue");
+
+const CreateIssuesItemSchema = CoreCreateIssuesItemSchema.extend({
+  description: CoreCreateIssuesItemSchema.shape.description
+    .clone()
+    .openapi({ description: "Markdown" }),
+  ref: CoreCreateIssuesItemSchema.shape.ref.clone().openapi({
+    description:
+      "A temporary ref other items in this call can name as parent or blocker; it must not look like an issue key or id",
+    example: "api",
+  }),
+  parent: CoreCreateIssuesItemSchema.shape.parent.clone().openapi({
+    description: "Another item's ref, or an existing issue's key or id on this board",
+    example: "ASH-7",
+  }),
+  blockedBy: CoreCreateIssuesItemSchema.shape.blockedBy.clone().openapi({
+    description: "Other items' refs, or existing issues' keys or ids on any board",
+    example: ["api", "GAME-3"],
+  }),
+}).openapi("CreateIssuesItem");
+// The core refuses 0 or more than 50 items with an error naming the limit.
+export const CreateIssuesSchema = z
+  .object({
+    issues: z
+      .array(CreateIssuesItemSchema)
+      .min(1)
+      .max(50)
+      .openapi({ description: "1 to 50 issues, created in one all-or-nothing call" }),
+  })
+  .openapi("CreateIssues");
+export const CreateIssuesResultSchema = CoreCreateIssuesResultSchema.extend({
+  created: CoreCreateIssuesResultSchema.shape.created.clone().openapi({
+    description: "Each item's new key and its ref (null without one), in the order sent",
+  }),
+}).openapi("CreateIssuesResult");
 
 const E = CoreEditIssueSchema.shape;
 /** Every change PATCH /issues/{ref} and the update_issue tool make in one call. */
@@ -327,6 +392,21 @@ const createIssueRoute = createRoute({
   },
 });
 
+const createIssuesRoute = createRoute({
+  method: "post",
+  path: "/boards/{key}/issues/bulk",
+  summary:
+    "Create 1 to 50 issues in one all-or-nothing call; items can be each other's parent or blocker through temporary refs",
+  request: { params: BoardKeyParam, body: body(CreateIssuesSchema) },
+  responses: {
+    201: json(CreateIssuesResultSchema, "The new keys, mapped to the items' refs"),
+    400: error("0 or more than 50 items, or an invalid item (validation_failed)"),
+    404: error("No board has this key, or an item names an issue that does not exist"),
+    409: error("An item breaks the hierarchy or forms a parent or blocker cycle"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
+  },
+});
+
 const listIssuesRoute = createRoute({
   method: "get",
   path: "/boards/{key}/issues",
@@ -493,6 +573,50 @@ const askQuestionRoute = createRoute({
   },
 });
 
+const QuestionIdParam = z.object({
+  id: z.coerce
+    .number()
+    .int()
+    .openapi({ param: { name: "id", in: "path" }, description: "The question's id", example: 3 }),
+});
+
+const answerQuestionRoute = createRoute({
+  method: "post",
+  path: "/questions/{id}/answer",
+  summary: "Answer an open question with one of its options, free text or both",
+  description:
+    "The answer shows on the issue as your comment. Answering the last open question sets the " +
+    "issue's readiness to Ready for agent (an unclaimed issue In progress returns to the top of " +
+    "Todo), or the readiness you pick; after a withdrawal left it in Needs triage it stays there " +
+    "unless you pick. The next claim next returns the answered questions with the issue.",
+  request: { params: QuestionIdParam, body: body(AnswerQuestionSchema) },
+  responses: {
+    200: json(QuestionResultSchema, "The answered question and its issue"),
+    400: error(
+      "Neither option nor text, an unknown option, or readiness while other questions are open (validation_failed)",
+    ),
+    403: error("An agent token (person_only)"),
+    404: error("No question has this id"),
+    409: error(
+      "Already answered or withdrawn (question_closed), recordDecision on an issue with no epic (not_an_epic), or readiness on a closed issue (issue_closed)",
+    ),
+  },
+});
+
+const withdrawQuestionRoute = createRoute({
+  method: "post",
+  path: "/questions/{id}/withdraw",
+  summary: "Withdraw an open question with a reason; the issue drops to Needs triage",
+  request: { params: QuestionIdParam, body: body(WithdrawQuestionSchema) },
+  responses: {
+    200: json(QuestionResultSchema, "The withdrawn question and its issue"),
+    400: error("No reason (validation_failed)"),
+    403: error("An agent token (person_only)"),
+    404: error("No question has this id"),
+    409: error("Already answered or withdrawn (question_closed)"),
+  },
+});
+
 const BlockerParams = IssueRefParam.extend({
   blocker: z.string().openapi({
     param: { name: "blocker", in: "path" },
@@ -534,6 +658,9 @@ export function issueRoutes(db: Database) {
     .openapi(createIssueRoute, (c) =>
       c.json(createIssue(db, c.get("actor"), c.req.valid("param").key, c.req.valid("json")), 201),
     )
+    .openapi(createIssuesRoute, (c) =>
+      c.json(createIssues(db, c.get("actor"), c.req.valid("param").key, c.req.valid("json")), 201),
+    )
     .openapi(listIssuesRoute, (c) =>
       c.json(listIssues(db, c.req.valid("param").key, c.req.valid("query")), 200),
     )
@@ -562,6 +689,15 @@ export function issueRoutes(db: Database) {
     )
     .openapi(askQuestionRoute, (c) =>
       c.json(askQuestion(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 201),
+    )
+    .openapi(answerQuestionRoute, (c) =>
+      c.json(answerQuestion(db, c.get("actor"), c.req.valid("param").id, c.req.valid("json")), 200),
+    )
+    .openapi(withdrawQuestionRoute, (c) =>
+      c.json(
+        withdrawQuestion(db, c.get("actor"), c.req.valid("param").id, c.req.valid("json")),
+        200,
+      ),
     )
     .openapi(moveIssueRoute, (c) =>
       c.json(moveIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
