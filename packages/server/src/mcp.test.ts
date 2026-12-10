@@ -49,18 +49,52 @@ function setup() {
 }
 
 describe("/mcp", () => {
-  it("lists the read tools and serves the agent protocol as instructions", async () => {
-    const { person, connect } = setup();
+  it("lists the tools and serves the agent protocol as instructions", async () => {
+    const { person, readOnly, connect } = setup();
     const client = await connect(person);
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual([
-      "list_boards",
-      "get_board",
-      "search_issues",
-      "get_issue",
-    ]);
-    expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+    const reads = ["list_boards", "get_board", "search_issues", "get_issue"];
+    expect(tools.map((t) => t.name)).toEqual([...reads, "create_issues"]);
     expect(client.getInstructions()).toBe(agentProtocol());
+    const readOnlyTools = (await (await connect(readOnly)).listTools()).tools;
+    expect(readOnlyTools.map((t) => t.name)).toEqual(reads);
+    expect(readOnlyTools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+  });
+
+  it("creates issues with create_issues, the same as the HTTP route", async () => {
+    const { person, connect, app } = setup();
+    const client = await connect(person);
+    const items = [
+      { type: "task", title: "API", ref: "api", blockedBy: ["ASH-1"] },
+      { type: "task", title: "UI", blockedBy: ["api"] },
+    ];
+    const res = await client.callTool({
+      name: "create_issues",
+      arguments: { board: "ASH", issues: items },
+    });
+    expect(res.isError).toBeFalsy();
+    expect(res.structuredContent).toEqual({
+      created: [
+        { ref: "api", key: "ASH-2" },
+        { ref: null, key: "ASH-3" },
+      ],
+    });
+    const http = await app.request("/boards/ASH/issues/bulk", {
+      method: "POST",
+      headers: { authorization: `Bearer ${person}`, "content-type": "application/json" },
+      body: JSON.stringify({ issues: items }),
+    });
+    expect(await http.json()).toEqual({
+      created: [
+        { ref: "api", key: "ASH-4" },
+        { ref: null, key: "ASH-5" },
+      ],
+    });
+    const bad = await client.callTool({
+      name: "create_issues",
+      arguments: { board: "ASH", issues: [{ type: "task", title: "X", parent: "ASH-99" }] },
+    });
+    expect(bad.structuredContent).toMatchObject({ code: "not_found" });
   });
 
   it("returns the same data as the HTTP routes", async () => {
@@ -159,10 +193,10 @@ describe("tools per token", () => {
     expect(tokenKind({ actor: { kind: "agent", id: "a" }, readOnly: false })).toBe("agent");
   });
 
-  it("every read tool is open to every kind and marked read-only", () => {
+  it("only read-only tools are shown to read-only tokens", () => {
     for (const t of WORKFLOW_TOOLS) {
       expect(t.kinds.length, t.name).toBeGreaterThan(0);
-      expect(t.annotations.readOnlyHint, t.name).toBe(true);
+      expect(t.kinds.includes("read_only"), t.name).toBe(t.annotations.readOnlyHint === true);
     }
   });
 });

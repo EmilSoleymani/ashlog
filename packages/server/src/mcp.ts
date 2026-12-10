@@ -2,6 +2,7 @@ import {
   type Actor,
   AshlogError,
   agentProtocol,
+  createIssues,
   type Database,
   getBoard,
   getIssueDetail,
@@ -19,7 +20,11 @@ import {
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { BoardSchema } from "./routes/boards.ts";
-import { IssueDetailSchema } from "./routes/issues.ts";
+import {
+  CreateIssuesResultSchema,
+  CreateIssuesSchema,
+  IssueDetailSchema,
+} from "./routes/issues.ts";
 import { SearchPageSchema } from "./routes/search.ts";
 
 /** Who a token speaks as, for deciding which tools it is shown. */
@@ -64,7 +69,15 @@ interface WorkflowTool<I extends z.ZodObject, O extends z.ZodType> {
 const tool = <I extends z.ZodObject, O extends z.ZodType>(t: WorkflowTool<I, O>) => t;
 
 const EVERYONE = ["person", "read_only", "agent"] as const;
+const WRITERS = ["person", "agent"] as const;
 const READ: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
+/** Writes that only add: nothing is overwritten or deleted. */
+const ADD: ToolAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+};
 
 /** The workflow tools in the order they are listed (a fixed order helps prompt caching). */
 export const WORKFLOW_TOOLS: readonly AnyTool[] = [
@@ -116,6 +129,22 @@ export const WORKFLOW_TOOLS: readonly AnyTool[] = [
     kinds: EVERYONE,
     annotations: READ,
     run: (db, _actor, args) => getIssueDetail(db, args.ref),
+  }),
+  tool({
+    name: "create_issues",
+    title: "Create issues",
+    description:
+      "Create 1 to 50 issues on a board in one all-or-nothing call. Give items a temporary " +
+      "ref and name it in other items' parent or blockedBy; existing keys work there too. " +
+      "Any invalid item fails the whole call with an error naming it. An agent creates " +
+      "issues only under its held issue.",
+    input: CreateIssuesSchema.extend({
+      board: z.string().describe("The board key, such as ASH"),
+    }),
+    output: CreateIssuesResultSchema,
+    kinds: WRITERS,
+    annotations: ADD,
+    run: (db, actor, { board, ...input }) => createIssues(db, actor, board, input),
   }),
 ];
 
