@@ -45,9 +45,9 @@ export const StartRunSchema = z.strictObject({
 });
 export type StartRunInput = z.input<typeof StartRunSchema>;
 
-type RunRow = typeof runs.$inferSelect;
+export type RunRow = typeof runs.$inferSelect;
 
-function toRun(row: RunRow, agent: string): Run {
+export function toRun(row: RunRow, agent: string): Run {
   return {
     id: row.id,
     agent,
