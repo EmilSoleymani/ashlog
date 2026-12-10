@@ -198,9 +198,10 @@ const updateBoardRoute = createRoute({
     400: error(
       "Invalid name, model tier or times, dead not longer than stale (validation_failed), or an attempt to change the key (board_key_immutable)",
     ),
-    403: error("Agent tokens cannot set stale and dead times (person_only)"),
+    403: error(
+      "Agent tokens cannot set stale and dead times (person_only), or an agent token outside its held issue (outside_held_issue)",
+    ),
     404: error("No board has this key"),
-    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
