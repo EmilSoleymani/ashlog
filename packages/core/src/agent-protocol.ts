@@ -1,0 +1,77 @@
+import { ERROR_CODES, type ErrorCode } from "./errors.ts";
+
+/** What each error code tells a caller. Typed against ERROR_CODES, so a new code must say. */
+const MEANINGS: Record<ErrorCode, string> = {
+  not_found: "No such board, issue, column, label, comment, note or token.",
+  validation_failed: "The input does not match the schema; the message names the field.",
+  conflict: "The thing changed since you read it (if_version); `current` holds it now.",
+  board_key_invalid: "Board keys are 2-10 capitals and digits, starting with a capital.",
+  board_key_taken: "Another board has this key.",
+  board_key_immutable: "A board key never changes; rename the board instead.",
+  column_category_required: "No column of the needed status category exists.",
+  column_not_empty: "Move the column's issues out before removing it.",
+  hierarchy_invalid: "Epic > story/task/bug > sub-issue is the only nesting allowed.",
+  parent_cycle: "The issue would end up under itself.",
+  link_invalid: "An issue cannot be blocked by its own ancestor or descendant.",
+  link_cycle: "The issue would end up blocking itself.",
+  label_name_taken: "The board already has a label with this name.",
+  label_archived: "The label is archived.",
+  label_other_board: "The label belongs to another board.",
+  issue_closed: "The issue is Done or Canceled, so this cannot change.",
+  issue_claimed: "Someone else holds the issue.",
+  issue_not_claimed: "Nobody holds the issue.",
+  comment_not_author: "Only the comment's author may edit it.",
+  not_an_epic: "Epic notes live only on epics.",
+  update_too_long: "An epic update is at most 250 words.",
+  unauthorized: "Send a live API token as `Authorization: Bearer`.",
+  token_read_only: "The token is read-only; use one that may write.",
+  person_only: "Only a person token may do this.",
+  agent_only: "Only an agent token may do this.",
+  run_holds_claim: "Your run already holds an issue; hand it back before claiming another.",
+  run_required: "Carry a live run of your agent; call start_run for one.",
+  destination_not_https: "Notification destinations must be https URLs.",
+  destination_unresolvable: "The destination's host name does not resolve.",
+  destination_private: "The destination is a private address; the board must allow those.",
+  secret_env_invalid: "An env: secret must name an ASHLOG_SECRET_* variable.",
+  secret_env_missing: "The env: secret's variable is not set on the server.",
+  origin_not_allowed: "The request's Origin is not allowed.",
+  rate_limited: "Too many bad tokens from this client; wait and retry.",
+  internal: "A server fault; retrying may help.",
+};
+
+const SECTIONS = `# Ashlog agent protocol
+
+Ashlog is an issue tracker that people and agents share. The server enforces every rule below whatever a harness reads; this text explains them.
+
+## Tokens
+A person token acts as its person; it may be read-only, which only reads. An agent token belongs to one agent and every call it makes must carry a live run. Each caller is shown only the tools its token may use.
+
+## Runs
+Start each execution with \`start_run\` (harness, host, session link, model); it returns a \`run_id\`. Send that \`run_id\` as an argument on every later call, or as the \`Ashlog-Run\` header. Any call counts as a heartbeat; \`heartbeat\` exists for long silent steps. Call \`end_run\` when done. A run with no call for 1 hour is stale and after 12 hours dead (per-board settings); a dead run loses its claim.
+
+## Claiming
+An agent gets work only through \`claim_next\` with the boards it works on: the server claims the highest-ranked pickable issue in one step. Pickable means Ready for agent, not blocked by an open issue and not held. One claim per run. People may claim, take over or release any issue; their claims never expire.
+
+## What an agent may change
+Only the issue its run holds, sub-issues it creates under it, blocked-by links that involve it, and epic notes on its epic. It may comment on any issue. Leave a comment instead of editing anything else.
+
+## Hand back
+End every claim with \`hand_back\`: **done** (every pull request for the issue is open), **needs a person** (with questions), or **gave up** (with what you tried). Gave up, expiry and a run ending while holding a claim are send-backs: the issue returns to Todo, and after two in a row it drops to Needs triage.
+
+## Questions
+Ask as part of a needs-a-person hand-back: two to four options, a recommended one with a reason, and Markdown context. Your claim ends and the issue becomes Needs info; go straight on to \`claim_next\`. Once every question is answered the issue is Ready for agent again, and claim next returns the answers with it.
+
+## Model tiers
+Every issue has a tier: frontier, standard or light, set on it, inherited from its parent or the board's default. It is a recommendation, never checked. \`claim_next\` takes optional tiers; with them only those tiers are considered, never others. Agents set tiers only on sub-issues they create under the issue they hold.
+
+## Errors
+Domain errors come back as tool results (HTTP: the status below) with \`code\`, \`message\` and \`hint\`. Follow the hint.
+`;
+
+/** The agent protocol in Markdown: MCP server instructions and GET /agent-protocol. */
+export function agentProtocol(): string {
+  const codes = (Object.keys(ERROR_CODES) as ErrorCode[]).map(
+    (code) => `- \`${code}\` (${ERROR_CODES[code].status}): ${MEANINGS[code]}`,
+  );
+  return `${SECTIONS}\n${codes.join("\n")}\n`;
+}

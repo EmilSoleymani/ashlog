@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import { createServer as createHttpsServer } from "node:https";
 import {
+  checkListenAddress,
   ephemeralSecretBox,
   issueSetupCode,
   loadSecretKey,
@@ -14,6 +17,12 @@ export interface StartOptions {
   hostname: string;
   /** The SQLite file. Migrations run on start, after a backup copy when needed. */
   dbPath: string;
+  /** PEM files: serve HTTPS. Needed to listen beyond loopback unless trustProxy is set. */
+  tls?: { cert: string; key: string } | undefined;
+  /** A proxy in front of Ashlog terminates TLS, so a non-loopback address is allowed. */
+  trustProxy?: boolean | undefined;
+  /** Browser origins allowed on /mcp besides loopback pages. */
+  allowedOrigins?: readonly string[] | undefined;
   /** Where ASHLOG_SECRET_KEY and channel secrets' env: references are read. */
   env?: Record<string, string | undefined>;
 }
@@ -32,6 +41,12 @@ export interface StartedServer {
 }
 
 export function startServer(options: StartOptions): Promise<StartedServer> {
+  const { tls } = options;
+  checkListenAddress(options.hostname, { tls: tls !== undefined, trustProxy: options.trustProxy });
+  const https = tls && {
+    createServer: createHttpsServer,
+    serverOptions: { cert: readFileSync(tls.cert), key: readFileSync(tls.key) },
+  };
   const database = openDatabase(options.dbPath);
   const env = options.env ?? process.env;
   let box: SecretBox;
@@ -44,7 +59,11 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
     database.close();
     return Promise.reject(err);
   }
-  const app = createApp({ db: database.db, channels: { box, env } });
+  const app = createApp({
+    db: database.db,
+    channels: { box, env },
+    allowedOrigins: options.allowedOrigins ?? [],
+  });
   const setupCode = issueSetupCode(database.db);
   return new Promise((resolve, reject) => {
     let server: ServerType | undefined;
@@ -54,11 +73,11 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
     };
     try {
       server = serve(
-        { fetch: app.fetch, port: options.port, hostname: options.hostname },
+        { fetch: app.fetch, port: options.port, hostname: options.hostname, ...https },
         (info) => {
           const s = server as ServerType;
           resolve({
-            url: `http://${options.hostname}:${info.port}`,
+            url: `${tls ? "https" : "http"}://${options.hostname}:${info.port}`,
             backupPath: database.backupPath,
             setupCode,
             close: () =>

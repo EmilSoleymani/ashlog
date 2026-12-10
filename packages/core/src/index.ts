@@ -10,6 +10,7 @@ export {
   listIssueActivity,
 } from "./activity.ts";
 export { type Actor, ActorSchema, DEFAULT_PERSON } from "./actors.ts";
+export { agentProtocol } from "./agent-protocol.ts";
 export { archiveBoard, archiveIssue, restoreBoard, restoreIssue } from "./archive.ts";
 export { authorize, BadTokenLimiter, isWriteMethod } from "./auth.ts";
 export { type MoveToBoardInput, MoveToBoardSchema, moveToBoard } from "./board-move.ts";
@@ -209,6 +210,7 @@ export {
   LinkedIssueSchema,
   removeBlocker,
 } from "./links.ts";
+export { checkListenAddress, checkOrigin, isLoopbackHost, type ListenSafety } from "./network.ts";
 export {
   endRun,
   heartbeat,
