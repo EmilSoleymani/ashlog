@@ -6,9 +6,11 @@ import {
   BadTokenLimiter,
   type ChannelContext,
   checkOrigin,
+  createNotifier,
   createTestDatabase,
   type Database,
   ephemeralSecretBox,
+  type Notifier,
   notFound,
   requireRun,
   VERSION,
@@ -44,7 +46,15 @@ export interface AppOptions {
    * lives as long as the app (tests).
    */
   channels?: ChannelContext;
+  /**
+   * Sends notifications and test messages. The server passes one that links to
+   * its public URL; left out, one built on `channels` that links to the default address.
+   */
+  notifier?: Notifier;
 }
+
+/** Where message links point when no public URL is given. */
+export const DEFAULT_PUBLIC_URL = "http://127.0.0.1:3000";
 
 /**
  * The only routes that answer without a token. Auth is deny-by-default: every
@@ -75,6 +85,7 @@ export function createApp({
   limiter = new BadTokenLimiter(),
   allowedOrigins = [],
   channels = { box: ephemeralSecretBox() },
+  notifier = createNotifier(db, channels, { publicUrl: DEFAULT_PUBLIC_URL }),
 }: AppOptions) {
   const app = newRouter();
   const mcp = mcpHandler(db);
@@ -133,12 +144,12 @@ export function createApp({
   app.route("/", epicNoteRoutes(db));
   app.route("/", activityRoutes(db));
   app.route("/", tokenRoutes(db));
-  app.route("/", runRoutes(db));
+  app.route("/", runRoutes(db, notifier));
   app.openAPIRegistry.registerPath(MCP_ROUTE_DOC);
   app.openapi(agentProtocolRoute, (c) =>
     c.text(agentProtocol(), 200, { "content-type": "text/markdown; charset=utf-8" }),
   );
-  app.route("/", channelRoutes(db, channels));
+  app.route("/", channelRoutes(db, channels, notifier));
   app.doc31("/openapi.json", OPENAPI_CONFIG);
   return app;
 }

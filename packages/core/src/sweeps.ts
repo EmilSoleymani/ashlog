@@ -3,6 +3,7 @@ import { sendBack } from "./claims.ts";
 import type { Database } from "./db/index.ts";
 import { agents, boards, issues, runs } from "./db/schema.ts";
 import { getIssue } from "./issues.ts";
+import type { Notifier } from "./notifications.ts";
 
 /** Quiet times of a run that holds no issue (CONTEXT.md: Heartbeat). */
 export const DEFAULT_STALE_AFTER_MINUTES = 60;
@@ -25,9 +26,11 @@ const MINUTE = 60_000;
  * issue it holds, or the defaults when it holds none. A run quiet past its
  * stale time is marked stale once; one quiet past its dead time is ended, and
  * the issue it held is sent back (CONTEXT.md: Send-back). Both times run from
- * the last heartbeat, so a call in between makes the run live again.
+ * the last heartbeat, so a call in between makes the run live again. A run
+ * holding an issue is reported to that board's channels, once when stale and
+ * once when dead; a run holding nothing is idle and reported nowhere.
  */
-export function sweepRuns(db: Database, now = new Date()): SweepResult {
+export function sweepRuns(db: Database, now = new Date(), notifier?: Notifier): SweepResult {
   const result: SweepResult = { stale: [], dead: [] };
   const at = now.toISOString();
   const live = db
@@ -64,9 +67,15 @@ export function sweepRuns(db: Database, now = new Date()): SweepResult {
           .run();
       });
       result.dead.push(run.id);
+      if (run.issueId !== null) {
+        notifier?.notify({ event: "run_dead", issueId: run.issueId, runId: run.id });
+      }
     } else if (quiet >= staleAfter && run.staleAt === null) {
       db.update(runs).set({ staleAt: at }).where(eq(runs.id, run.id)).run();
       result.stale.push(run.id);
+      if (run.issueId !== null) {
+        notifier?.notify({ event: "run_stale", issueId: run.issueId, runId: run.id });
+      }
     }
   }
   return result;
@@ -83,11 +92,17 @@ export function startSweeps(
     everyMs = SWEEP_EVERY_MS,
     clock = () => new Date(),
     onError = (err: unknown) => console.error("Run sweep failed:", err),
+    notifier,
+  }: {
+    everyMs?: number;
+    clock?: () => Date;
+    onError?: (err: unknown) => void;
+    notifier?: Notifier;
   } = {},
 ): () => void {
   const timer = setInterval(() => {
     try {
-      sweepRuns(db, clock());
+      sweepRuns(db, clock(), notifier);
     } catch (err) {
       onError(err);
     }

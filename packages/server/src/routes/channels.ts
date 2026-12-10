@@ -3,9 +3,13 @@ import {
   type ChannelContext,
   AddChannelSchema as CoreAddChannelSchema,
   ChannelSchema as CoreChannelSchema,
+  NotificationAttemptSchema as CoreNotificationAttemptSchema,
+  TestSendResultSchema as CoreTestSendResultSchema,
   UpdateChannelSchema as CoreUpdateChannelSchema,
   type Database,
   listChannels,
+  listNotificationAttempts,
+  type Notifier,
   removeChannel,
   updateChannel,
 } from "@ashlog/core";
@@ -25,7 +29,18 @@ const ChannelSchema = CoreChannelSchema.extend({
   chatId: CoreChannelSchema.shape.chatId
     .clone()
     .openapi({ description: "The Telegram chat; null for the other kinds" }),
+  signingSecret: CoreChannelSchema.shape.signingSecret.clone().openapi({
+    description:
+      "Generic webhooks: the HMAC-SHA256 key for the Ashlog-Signature header " +
+      "(sha256=<hex of HMAC(key, '<Ashlog-Timestamp>.<body>')>). Only in the response " +
+      "that makes it: adding the channel or rotateSigningSecret.",
+  }),
 }).openapi("NotificationChannel");
+
+const NotificationAttemptSchema = CoreNotificationAttemptSchema.extend({}).openapi(
+  "NotificationAttempt",
+);
+const TestSendResultSchema = CoreTestSendResultSchema.extend({}).openapi("TestSendResult");
 
 const AddChannelSchema = CoreAddChannelSchema.extend({
   secret: CoreAddChannelSchema.shape.secret
@@ -40,6 +55,9 @@ const UpdateChannelSchema = CoreUpdateChannelSchema.extend({
   secret: CoreUpdateChannelSchema.shape.secret
     .clone()
     .openapi({ description: `Replaces the secret. ${SECRET_DOC}` }),
+  rotateSigningSecret: CoreUpdateChannelSchema.shape.rotateSigningSecret.clone().openapi({
+    description: "Generic webhooks: true replaces the signing secret; the response shows it once",
+  }),
 }).openapi("UpdateNotificationChannel");
 
 const KeyParam = z.object({
@@ -105,6 +123,31 @@ const updateChannelRoute = createRoute({
   },
 });
 
+const testChannelRoute = createRoute({
+  method: "post",
+  path: "/boards/{key}/channels/{id}/test",
+  summary: "Send a test message to a channel and report the result (people only)",
+  description: "One attempt, no retries, logged with the channel's attempts.",
+  request: { params: ChannelParams },
+  responses: {
+    200: json(TestSendResultSchema, "Whether the receiver took it; a failure is reported here"),
+    403: error("Agent tokens cannot use channels (person_only)"),
+    404: error("No such board, or no such channel on it"),
+  },
+});
+
+const listAttemptsRoute = createRoute({
+  method: "get",
+  path: "/boards/{key}/channels/{id}/attempts",
+  summary: "A channel's last 50 delivery attempts, newest first (people only)",
+  request: { params: ChannelParams },
+  responses: {
+    200: json(z.object({ attempts: z.array(NotificationAttemptSchema) }), "Newest first"),
+    403: error("Agent tokens cannot see channels (person_only)"),
+    404: error("No such board, or no such channel on it"),
+  },
+});
+
 const removeChannelRoute = createRoute({
   method: "delete",
   path: "/boards/{key}/channels/{id}",
@@ -117,8 +160,16 @@ const removeChannelRoute = createRoute({
   },
 });
 
-export function channelRoutes(db: Database, ctx: ChannelContext) {
+export function channelRoutes(db: Database, ctx: ChannelContext, notifier: Notifier) {
   return newRouter()
+    .openapi(testChannelRoute, async (c) => {
+      const { key, id } = c.req.valid("param");
+      return c.json(await notifier.test(c.get("actor"), key, id), 200);
+    })
+    .openapi(listAttemptsRoute, (c) => {
+      const { key, id } = c.req.valid("param");
+      return c.json({ attempts: listNotificationAttempts(db, c.get("actor"), key, id) }, 200);
+    })
     .openapi(listChannelsRoute, (c) =>
       c.json({ channels: listChannels(db, c.get("actor"), c.req.valid("param").key) }, 200),
     )

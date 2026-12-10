@@ -462,10 +462,35 @@ export const notificationChannels = sqliteTable(
     secretEnv: text("secret_env"),
     // The Telegram chat a bot posts to; null for the other kinds.
     chatId: text("chat_id"),
+    // Generic webhooks only: the sealed key their HMAC-SHA256 signature uses.
+    signingSecretBox: text("signing_secret_box"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
   (t) => [index("notification_channels_board_id").on(t.boardId, t.id)],
+);
+
+// What a delivery attempt was for: one of the channel's events, or a test message.
+export const NOTIFICATION_PURPOSES = [...CHANNEL_EVENTS, "test"] as const;
+
+// One try at sending a message to a notification channel (ADR 0005: every
+// attempt is logged). `issue_id` is null for a test message.
+export const notificationAttempts = sqliteTable(
+  "notification_attempts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    channelId: integer("channel_id")
+      .notNull()
+      .references(() => notificationChannels.id, { onDelete: "cascade" }),
+    purpose: text("purpose", { enum: NOTIFICATION_PURPOSES }).notNull(),
+    issueId: integer("issue_id").references(() => issues.id),
+    attempt: integer("attempt").notNull(),
+    ok: integer("ok", { mode: "boolean" }).notNull(),
+    status: integer("status"),
+    error: text("error"),
+    at: text("at").notNull(),
+  },
+  (t) => [index("notification_attempts_channel_id").on(t.channelId, t.id)],
 );
 
 // Where a question stands (CONTEXT.md: Question, Answer, Withdrawn).

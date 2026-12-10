@@ -3401,6 +3401,85 @@
         ],
         "additionalProperties": false
       },
+      "TestSendResult": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ok",
+          "status",
+          "error"
+        ]
+      },
+      "NotificationAttempt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "question_asked",
+              "run_stale",
+              "run_dead",
+              "test"
+            ]
+          },
+          "issueKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attempt": {
+            "type": "integer"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "purpose",
+          "issueKey",
+          "attempt",
+          "ok",
+          "status",
+          "error",
+          "at"
+        ]
+      },
       "NotificationChannel": {
         "type": "object",
         "properties": {
@@ -3440,6 +3519,10 @@
               "null"
             ],
             "description": "The Telegram chat; null for the other kinds"
+          },
+          "signingSecret": {
+            "type": "string",
+            "description": "Generic webhooks: the HMAC-SHA256 key for the Ashlog-Signature header (sha256=<hex of HMAC(key, '<Ashlog-Timestamp>.<body>')>). Only in the response that makes it: adding the channel or rotateSigningSecret."
           },
           "createdAt": {
             "type": "string"
@@ -3534,6 +3617,13 @@
           "chatId": {
             "type": "string",
             "minLength": 1
+          },
+          "rotateSigningSecret": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Generic webhooks: true replaces the signing secret; the response shows it once"
           }
         }
       }
@@ -6967,6 +7057,138 @@
               "text/markdown": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/channels/{id}/test": {
+      "post": {
+        "summary": "Send a test message to a channel and report the result (people only)",
+        "description": "One attempt, no retries, logged with the channel's attempts.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 1
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether the receiver took it; a failure is reported here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestSendResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot use channels (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board, or no such channel on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/channels/{id}/attempts": {
+      "get": {
+        "summary": "A channel's last 50 delivery attempts, newest first (people only)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 1
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "attempts": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/NotificationAttempt"
+                      }
+                    }
+                  },
+                  "required": [
+                    "attempts"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot see channels (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board, or no such channel on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

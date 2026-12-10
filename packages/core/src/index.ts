@@ -212,6 +212,25 @@ export {
 } from "./links.ts";
 export { checkListenAddress, checkOrigin, isLoopbackHost, type ListenSafety } from "./network.ts";
 export {
+  type ChannelEvent,
+  createNotifier,
+  DEFAULT_RETRY_DELAYS_MS,
+  EVENT_HEADER,
+  listNotificationAttempts,
+  type Notice,
+  type NotificationAttempt,
+  NotificationAttemptSchema,
+  type NotificationPayload,
+  type NotificationPurpose,
+  type Notifier,
+  type NotifierOptions,
+  SIGNATURE_HEADER,
+  signPayload,
+  type TestSendResult,
+  TestSendResultSchema,
+  TIMESTAMP_HEADER,
+} from "./notifications.ts";
+export {
   QUESTION_PAGE_SIZE,
   type QuestionQueuePage,
   QuestionQueuePageSchema,
