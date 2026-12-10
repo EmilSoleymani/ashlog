@@ -13,8 +13,9 @@ const repo = process.env.GITHUB_REPOSITORY ?? "EmilSoleymani/ashlog";
 const mapIssue = 1;
 
 // Estimates for phases whose tickets are not written yet, from the pace so far
-// (phase 1 merged Dec 7-8, phase 2 two-thirds merged by Dec 9). Update them
-// when the pace changes; they are ignored once the phase's epic exists.
+// (phase 1 merged Dec 7-8, phase 2 two-thirds merged by Dec 9), with Dec 25 to
+// Jan 1 off (vacation, little or no work). Update them when the pace changes;
+// they are ignored once the phase's epic exists.
 type Phase = { number: number; name: string; issue?: number; start?: string; end?: string };
 const phases: Phase[] = [
   { number: 0, name: "Skeleton", issue: 49 },
@@ -22,9 +23,9 @@ const phases: Phase[] = [
   { number: 2, name: "Agent workflow" },
   { number: 3, name: "MCP" },
   { number: 4, name: "Web UI", start: "Dec 11", end: "Dec 23" },
-  { number: 5, name: "GitHub", start: "Dec 21", end: "Jan 3" },
-  { number: 6, name: "Release prep", start: "Jan 4", end: "Jan 17" },
-  { number: 7, name: "Migration", start: "Jan 18", end: "Feb 7" },
+  { number: 5, name: "GitHub", start: "Dec 21", end: "Jan 10" },
+  { number: 6, name: "Release prep", start: "Jan 11", end: "Jan 24" },
+  { number: 7, name: "Migration", start: "Jan 25", end: "Feb 14" },
 ];
 
 type Issue = {
@@ -74,8 +75,8 @@ async function rows(): Promise<Row[]> {
 }
 
 const themes = {
-  light: { text: "#1d1516", muted: "#5f5c63", track: "#e4dfe4", fill: "#ff4517", full: "#c48448" },
-  dark: { text: "#ece8ec", muted: "#bdb8bd", track: "#3c3a40", fill: "#ff4517", full: "#e8b070" },
+  light: { text: "#1d1516", muted: "#5f5c63", track: "#e4dfe4", fill: "#e3b008", full: "#2da44e" },
+  dark: { text: "#ece8ec", muted: "#bdb8bd", track: "#3c3a40", fill: "#f5c518", full: "#3fb950" },
 };
 
 function xml(text: string): string {
