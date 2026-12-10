@@ -37,6 +37,10 @@ const BoardSchema = CoreBoardSchema.extend({
   defaultModelTier: CoreBoardSchema.shape.defaultModelTier.clone().openapi({
     description: "The model tier of issues whose whole parent chain sets none",
   }),
+  allowPrivateDestinations: CoreBoardSchema.shape.allowPrivateDestinations.clone().openapi({
+    description:
+      "Whether notification channels may send to private, loopback and link-local addresses",
+  }),
   archivedAt: CoreBoardSchema.shape.archivedAt.clone().openapi({
     description: "When it was archived; null unless it is archived",
   }),
@@ -69,6 +73,10 @@ const UpdateBoardSchema = CoreUpdateBoardSchema.extend({
   }),
   defaultModelTier: CoreUpdateBoardSchema.shape.defaultModelTier.clone().openapi({
     description: "The model tier of issues whose whole parent chain sets none",
+  }),
+  allowPrivateDestinations: CoreUpdateBoardSchema.shape.allowPrivateDestinations.clone().openapi({
+    description:
+      "true lets notification channels send to private, loopback and link-local addresses",
   }),
 }).openapi("UpdateBoard");
 

@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "82376bed-8811-43fa-90a0-9d6a719ee838",
+  "id": "40e83baf-2578-4973-a83d-61dee04fa63a",
   "prevIds": ["8d5dcef9-9d84-4dbe-9646-2b0b67f94355"],
   "ddl": [
     {
@@ -58,6 +58,10 @@
     },
     {
       "name": "meta",
+      "entityType": "tables"
+    },
+    {
+      "name": "notification_channels",
       "entityType": "tables"
     },
     {
@@ -127,6 +131,16 @@
     {
       "table": "activity",
       "name": "note_id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "activity",
+      "name": "channel_id",
       "type": "integer",
       "notNull": false,
       "autoincrement": false,
@@ -401,6 +415,16 @@
       "notNull": true,
       "autoincrement": false,
       "default": "'standard'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "boards",
+      "name": "allow_private_destinations",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
       "generated": null,
       "entityType": "columns"
     },
@@ -926,16 +950,6 @@
     },
     {
       "table": "issues",
-      "name": "done_handed_back_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "issues",
       "name": "version",
       "type": "integer",
       "notNull": true,
@@ -1057,6 +1071,106 @@
     {
       "table": "meta",
       "name": "value",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "notification_channels",
+      "name": "id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": true,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "notification_channels",
+      "name": "board_id",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "notification_channels",
+      "name": "kind",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "notification_channels",
+      "name": "name",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "notification_channels",
+      "name": "events",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "notification_channels",
+      "name": "secret_box",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "notification_channels",
+      "name": "secret_env",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "notification_channels",
+      "name": "chat_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "notification_channels",
+      "name": "created_at",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "notification_channels",
+      "name": "updated_at",
       "type": "text",
       "notNull": true,
       "autoincrement": false,
@@ -1401,6 +1515,24 @@
       "entityType": "indexes"
     },
     {
+      "table": "notification_channels",
+      "name": "notification_channels_board_id",
+      "columns": [
+        {
+          "value": "board_id",
+          "isExpression": false
+        },
+        {
+          "value": "id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
       "table": "runs",
       "name": "runs_agent_id",
       "columns": [
@@ -1650,6 +1782,17 @@
       "entityType": "fks"
     },
     {
+      "table": "notification_channels",
+      "name": "fk_notification_channels_board_id_boards_id_fk",
+      "columns": ["board_id"],
+      "tableTo": "boards",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "runs",
       "name": "fk_runs_agent_id_agents_id_fk",
       "columns": ["agent_id"],
@@ -1755,6 +1898,13 @@
       "table": "meta",
       "name": "meta_pk",
       "columns": ["key"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "notification_channels",
+      "name": "notification_channels_pk",
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
