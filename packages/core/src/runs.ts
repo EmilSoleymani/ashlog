@@ -56,7 +56,7 @@ function toRun(row: RunRow, agent: string): Run {
   };
 }
 
-function requireAgent(actor: Actor, what: string): Actor {
+export function requireAgent(actor: Actor, what: string): Actor {
   if (checkActor(actor).kind !== "agent") {
     throw new AshlogError(
       "agent_only",

@@ -45,6 +45,7 @@ describe("AshlogError", () => {
       "parent_cycle",
       "person_only",
       "rate_limited",
+      "run_holds_claim",
       "run_required",
       "secret_env_invalid",
       "secret_env_missing",

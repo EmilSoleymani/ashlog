@@ -92,6 +92,18 @@ export function listComments(db: Database, ref: string | number, cursor?: string
   };
 }
 
+/** Every comment on an issue made after `since` (all of them when null), oldest first. */
+export function commentsSince(db: Database, issue: Issue, since: string | null): Comment[] {
+  const onIssue = eq(comments.issueId, issue.id);
+  const rows = db
+    .select()
+    .from(comments)
+    .where(since === null ? onIssue : and(onIssue, gt(comments.createdAt, since)))
+    .orderBy(asc(comments.id))
+    .all();
+  return toComments(db, issue, rows);
+}
+
 /** Adds a comment to an issue. It records activity but leaves the issue itself unchanged. */
 export function addComment(
   db: Database,
