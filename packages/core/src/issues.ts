@@ -27,6 +27,7 @@ import {
 import { checkWrite } from "./held-issue.ts";
 import { labelNamesByIssue } from "./labels.ts";
 import { checkParent } from "./parent-rules.ts";
+import { QuestionSchema, questionsByIssue } from "./question-rows.ts";
 import { rankBetween } from "./rank.ts";
 
 export { MODEL_TIERS, READINESS, TICKET_TYPES };
@@ -85,6 +86,8 @@ export const IssueSchema = z.object({
   claim: ClaimSchema.nullable(),
   /** The pull request links its done hand-backs listed, oldest first. */
   pullRequests: z.array(z.string()),
+  /** Its questions, oldest first, open or not. While any is open, readiness is Needs info. */
+  questions: z.array(QuestionSchema),
   version: z.number().int(),
   /** When it was archived; null unless it is archived. */
   archivedAt: z.string().nullable(),
@@ -178,7 +181,7 @@ export const issueFields = {
 
 type IssueRow = Omit<
   Issue,
-  "key" | "labels" | "parentKey" | "blocked" | "claim" | "pullRequests"
+  "key" | "labels" | "parentKey" | "blocked" | "claim" | "pullRequests" | "questions"
 > & {
   parentNumber: number | null;
   blocked: number | boolean;
@@ -208,6 +211,7 @@ export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
   const ids = rows.map((r) => r.id);
   const names = labelNamesByIssue(db, ids);
   const pulls = pullRequestsByIssue(db, ids);
+  const asked = questionsByIssue(db, ids);
   return rows.map(
     ({
       parentNumber,
@@ -235,6 +239,7 @@ export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
       parentKey: parentNumber === null ? null : `${row.boardKey}-${parentNumber}`,
       labels: names.get(row.id) ?? [],
       pullRequests: pulls.get(row.id) ?? [],
+      questions: asked.get(row.id) ?? [],
     }),
   );
 }
@@ -433,6 +438,14 @@ export function updateIssue(
       throw issueClosed(
         `Issue ${issue.key} is closed (${issue.status}), so its readiness cannot change.`,
         "Move it to an open column first if it needs more work.",
+      );
+    }
+    const open = issue.questions.filter((q) => q.state === "open").length;
+    if (next.readiness !== issue.readiness && next.readiness !== "needs_info" && open > 0) {
+      throw new AshlogError(
+        "questions_open",
+        `Issue ${issue.key} has ${open} open question${open === 1 ? "" : "s"}, so its readiness stays Needs info.`,
+        `Answer or withdraw its questions first; GET /issues/${issue.key} lists them.`,
       );
     }
     const fields = ["type", "title", "description", "readiness", "modelTier"] as const;

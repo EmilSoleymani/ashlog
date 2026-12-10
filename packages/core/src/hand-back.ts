@@ -9,12 +9,15 @@ import type { Database } from "./db/index.ts";
 import { issuePullRequests, issues } from "./db/schema.ts";
 import { AshlogError, validationFailed } from "./errors.ts";
 import { getIssue, type Issue, IssueSchema, parse } from "./issues.ts";
+import { AskQuestionSchema } from "./question-rows.ts";
+import { insertQuestions, QUESTION_HINT } from "./questions.ts";
 import { requireAgent, requireRun } from "./runs.ts";
 
 // Hand back (CONTEXT.md: Hand back, Send-back; ADR 0003, ADR 0007). How a run
 // ends its claim, always with a summary posted as the run's comment: done moves
 // the issue to In review with the pull requests it opened, needs a person sets
-// Ready for human, gave up is a send-back. Until GitHub connections arrive
+// Needs info when it asks questions (ADR 0004) and Ready for human when the
+// work itself needs a person, gave up is a send-back. Until GitHub connections arrive
 // (phase 5) the pull requests are stored as plain links on the issue.
 
 export const HAND_BACK_OUTCOMES = ["done", "needs_person", "gave_up"] as const;
@@ -25,7 +28,7 @@ export const PULL_REQUEST_URL =
   /^https:\/\/github\.com\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}\/pull\/[1-9][0-9]{0,9}$/;
 
 export const HandBackSchema = z.strictObject({
-  /** done (to In review), needs_person (Ready for human) or gave_up (a send-back). */
+  /** done (to In review), needs_person (Needs info with questions, else Ready for human) or gave_up (a send-back). */
   outcome: z.enum(HAND_BACK_OUTCOMES),
   /** What the run did and why it ends here, in Markdown; posted as the run's comment. */
   summary: commentBody,
@@ -35,6 +38,8 @@ export const HandBackSchema = z.strictObject({
     .min(1)
     .max(PULL_REQUESTS_MAX)
     .optional(),
+  /** needs_person only: questions for a person, any number; the issue waits in Needs info. */
+  questions: z.array(AskQuestionSchema).min(1).optional(),
 });
 export type HandBackInput = z.input<typeof HandBackSchema>;
 
@@ -51,7 +56,8 @@ export type HandBackResult = z.infer<typeof HandBackResultSchema>;
 
 const HINT =
   "outcome: done, needs_person or gave_up; summary: Markdown, 1-65536 characters; " +
-  `pullRequests: for done only, 1-${PULL_REQUESTS_MAX} URLs like https://github.com/owner/repo/pull/12.`;
+  `pullRequests: for done only, 1-${PULL_REQUESTS_MAX} URLs like https://github.com/owner/repo/pull/12; ` +
+  `questions: for needs_person only, one or more, each ${QUESTION_HINT}`;
 
 /** The issue the run holds, or issue_not_claimed. */
 function heldIssue(db: Database, runId: number): Issue {
@@ -95,6 +101,13 @@ export function handBack(
       "Leave pullRequests out, or hand back done once every pull request is open.",
     );
   }
+  if (parsed.outcome !== "needs_person" && parsed.questions) {
+    throw validationFailed(
+      "Only a needs_person hand-back asks questions.",
+      "Hand back with outcome needs_person to ask, or leave questions out.",
+    );
+  }
+  const asked = parsed.questions ?? [];
   return db.transaction(() => {
     const run = requireRun(db, actor, actor.runId, now);
     const runId = run.runId as number;
@@ -117,7 +130,9 @@ export function handBack(
         ...unclaimed,
         ...(done
           ? { ...placeIn(db, issue, "in_review"), sendBacks: 0, doneHandedBackAt: at }
-          : { readiness: "ready_for_human" as const }),
+          : {
+              readiness: asked.length > 0 ? ("needs_info" as const) : ("ready_for_human" as const),
+            }),
         version: issue.version + 1,
         updatedAt: at,
       })
@@ -129,6 +144,7 @@ export function handBack(
         .onConflictDoNothing()
         .run();
     }
+    insertQuestions(db, run, issue, asked, at);
     const after = getIssue(db, issue.id);
     recordActivity(db, run, {
       boardId: getBoardRow(db, issue.boardKey).id,
@@ -147,7 +163,9 @@ export function handBack(
       comment,
       message: done
         ? `Handed back ${issue.key} done: now in ${after.status}.`
-        : `Handed back ${issue.key}: it needs a person (Ready for human).`,
+        : asked.length > 0
+          ? `Handed back ${issue.key} with ${asked.length} question${asked.length === 1 ? "" : "s"}: it waits in Needs info.`
+          : `Handed back ${issue.key}: it needs a person (Ready for human).`,
     };
   });
 }

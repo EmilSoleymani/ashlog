@@ -99,7 +99,9 @@ const handBackRoute = createRoute({
   description:
     "Always with a summary, posted as the run's comment. done moves the issue to the first " +
     "In review column and lists every pull request the run opened for it (only once all of " +
-    "them are open); needs_person sets readiness to Ready for human and is not a send-back; " +
+    "them are open); needs_person is not a send-back: with questions (any number, each two " +
+    "to four options and a recommended one with a reason) readiness becomes Needs info, " +
+    "without them Ready for human; " +
     "gave_up is a send-back: back to Todo, and the second in a row drops readiness to Needs " +
     "triage. A done hand-back starts the send-back count again. The run stays live.",
   request: {
@@ -107,7 +109,7 @@ const handBackRoute = createRoute({
   },
   responses: {
     200: json(HandBackResultSchema, "The issue as the hand-back left it, and the summary comment"),
-    400: error("Bad outcome, summary or pull request URLs (validation_failed)"),
+    400: error("Bad outcome, summary, pull request URLs or questions (validation_failed)"),
     403: error("Not an agent token (agent_only), or no live run of this agent (run_required)"),
     409: error("The run holds no claim (issue_not_claimed)"),
   },

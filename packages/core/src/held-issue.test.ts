@@ -252,6 +252,20 @@ describe("every core write is guarded", () => {
     // Person-only: refused to every agent before the limit matters.
     claimIssue: { code: "person_only", call: (db, a) => core.claimIssue(db, a, "ASH-3") },
     releaseIssue: { code: "person_only", call: (db, a) => core.releaseIssue(db, a, "ASH-2") },
+    // Agents ask only in a needs_person hand-back, on the issue their run holds.
+    askQuestion: {
+      code: "person_only",
+      call: (db, a) =>
+        core.askQuestion(db, a, "ASH-2", {
+          question: "Which?",
+          options: [
+            { label: "A", consequence: "a" },
+            { label: "B", consequence: "b" },
+          ],
+          recommended: "A",
+          reason: "r",
+        }),
+    },
     listChannels: { code: "person_only", call: (db, a) => core.listChannels(db, a, "ASH") },
     addChannel: {
       code: "person_only",

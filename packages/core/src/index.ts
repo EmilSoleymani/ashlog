@@ -212,6 +212,17 @@ export {
 } from "./links.ts";
 export { checkListenAddress, checkOrigin, isLoopbackHost, type ListenSafety } from "./network.ts";
 export {
+  AskQuestionFieldsSchema,
+  type AskQuestionInput,
+  AskQuestionSchema,
+  QUESTION_STATES,
+  type Question,
+  type QuestionOption,
+  QuestionSchema,
+  type QuestionState,
+} from "./question-rows.ts";
+export { type AskQuestionResult, AskQuestionResultSchema, askQuestion } from "./questions.ts";
+export {
   endRun,
   heartbeat,
   parseRunId,

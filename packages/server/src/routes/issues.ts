@@ -1,7 +1,10 @@
 import {
   addBlocker,
   archiveIssue,
+  askQuestion,
   AddBlockerSchema as CoreAddBlockerSchema,
+  AskQuestionFieldsSchema as CoreAskQuestionFieldsSchema,
+  AskQuestionResultSchema as CoreAskQuestionResultSchema,
   ClaimSchema as CoreClaimSchema,
   type ConciseIssueSchema as CoreConciseIssueSchema,
   CreateIssueSchema as CoreCreateIssueSchema,
@@ -9,6 +12,7 @@ import {
   IssueSchema as CoreIssueSchema,
   MoveIssueSchema as CoreMoveIssueSchema,
   MoveToBoardSchema as CoreMoveToBoardSchema,
+  QuestionSchema as CoreQuestionSchema,
   SetParentSchema as CoreSetParentSchema,
   UpdateIssueSchema as CoreUpdateIssueSchema,
   claimIssue,
@@ -42,6 +46,19 @@ const ClaimSchema = CoreClaimSchema.extend({
   since: CoreClaimSchema.shape.since.clone().openapi({ description: "When the claim began" }),
 }).openapi("Claim");
 
+const QuestionSchema = CoreQuestionSchema.extend({
+  recommended: CoreQuestionSchema.shape.recommended
+    .clone()
+    .openapi({ description: "The label of the recommended option" }),
+  context: CoreQuestionSchema.shape.context.clone().openapi({ description: "Markdown" }),
+  state: CoreQuestionSchema.shape.state
+    .clone()
+    .openapi({ description: "open until a person answers or withdraws it" }),
+  sessionLink: CoreQuestionSchema.shape.sessionLink
+    .clone()
+    .openapi({ description: "The session link of the agent run that asked; null for a person" }),
+}).openapi("Question");
+
 export const IssueSchema = CoreIssueSchema.extend({
   key: CoreIssueSchema.shape.key.clone().openapi({ description: "Issue key", example: "ASH-42" }),
   type: CoreIssueSchema.shape.type.clone().openapi({ description: "Ticket type" }),
@@ -70,6 +87,9 @@ export const IssueSchema = CoreIssueSchema.extend({
   claim: ClaimSchema.nullable().openapi({
     description: "Who holds the issue and since when; null when nobody does",
   }),
+  questions: z.array(QuestionSchema).openapi({
+    description: "Its questions, oldest first; while any is open, readiness is Needs info",
+  }),
   version: CoreIssueSchema.shape.version
     .clone()
     .openapi({ description: "Goes up by one on every change; send it back as if_version" }),
@@ -77,6 +97,20 @@ export const IssueSchema = CoreIssueSchema.extend({
     description: "When it was archived; null unless it is archived",
   }),
 }).openapi("Issue");
+
+// The core checks labels and the recommended option across fields.
+const AskQuestionSchema = CoreAskQuestionFieldsSchema.extend({
+  recommended: CoreAskQuestionFieldsSchema.shape.recommended
+    .clone()
+    .openapi({ description: "The label of the option you recommend" }),
+  context: CoreAskQuestionFieldsSchema.shape.context
+    .clone()
+    .openapi({ description: "Markdown background for the person deciding" }),
+}).openapi("AskQuestion");
+const AskQuestionResultSchema = CoreAskQuestionResultSchema.extend({
+  question: QuestionSchema,
+  issue: IssueSchema.openapi({ description: "The issue after the question, now Needs info" }),
+}).openapi("AskQuestionResult");
 
 const CreateIssueSchema = CoreCreateIssueSchema.extend({
   description: CoreCreateIssueSchema.shape.description.clone().openapi({ description: "Markdown" }),
@@ -338,7 +372,7 @@ const updateIssueRoute = createRoute({
     404: error("No issue has this key or id"),
     409: json(
       z.union([IssueConflictSchema, ErrorSchema]),
-      "if_version does not match (conflict; `current` is the issue), or a readiness change on a closed issue (issue_closed)",
+      "if_version does not match (conflict; `current` is the issue), a readiness change on a closed issue (issue_closed), or leaving Needs info while a question is open (questions_open)",
     ),
     403: error("An agent token outside its held issue (outside_held_issue)"),
   },
@@ -417,6 +451,24 @@ const releaseIssueRoute = createRoute({
   },
 });
 
+const askQuestionRoute = createRoute({
+  method: "post",
+  path: "/issues/{ref}/questions",
+  summary: "Ask a person's decision on an issue; its readiness becomes Needs info",
+  description:
+    "Two to four options, each a label and what happens if picked, the label of the " +
+    "recommended one with a reason, and Markdown context. People ask on any open issue; " +
+    "an agent asks only by handing back the issue its run holds with outcome needs_person.",
+  request: { params: IssueRefParam, body: body(AskQuestionSchema) },
+  responses: {
+    201: json(AskQuestionResultSchema, "The question, and the issue now in Needs info"),
+    400: error("Bad question, options, recommended option or reason (validation_failed)"),
+    403: error("An agent token (person_only): agents ask in a needs_person hand-back"),
+    404: error("No issue has this key or id"),
+    409: error("The issue is closed (issue_closed)"),
+  },
+});
+
 const BlockerParams = IssueRefParam.extend({
   blocker: z.string().openapi({
     param: { name: "blocker", in: "path" },
@@ -483,6 +535,9 @@ export function issueRoutes(db: Database) {
     )
     .openapi(releaseIssueRoute, (c) =>
       c.json(releaseIssue(db, c.get("actor"), c.req.valid("param").ref), 200),
+    )
+    .openapi(askQuestionRoute, (c) =>
+      c.json(askQuestion(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 201),
     )
     .openapi(moveIssueRoute, (c) =>
       c.json(moveIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),

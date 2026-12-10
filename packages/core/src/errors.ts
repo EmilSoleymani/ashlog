@@ -19,6 +19,7 @@ export const ERROR_CODES = {
   issue_claimed: { status: 409 },
   issue_not_claimed: { status: 409 },
   run_holds_claim: { status: 409 },
+  questions_open: { status: 409 },
   comment_not_author: { status: 403 },
   not_an_epic: { status: 409 },
   update_too_long: { status: 400 },

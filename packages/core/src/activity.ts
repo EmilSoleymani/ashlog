@@ -31,6 +31,8 @@ export const ActivitySchema = z.object({
   noteId: z.number().int().nullable(),
   /** The notification channel, when one was added, updated or removed. */
   channelId: z.number().int().nullable(),
+  /** The question, when one was asked. */
+  questionId: z.number().int().nullable(),
   changes: z.record(z.string(), ChangeSchema),
   actor: ActorSchema,
   createdAt: z.string(),
@@ -67,6 +69,7 @@ interface ActivityEntry {
   commentId?: number;
   noteId?: number;
   channelId?: number;
+  questionId?: number;
   action: ActivityAction;
   changes: Changes;
   at: string;
@@ -83,6 +86,7 @@ export function recordActivity(db: Database, actor: Actor, entry: ActivityEntry)
       commentId: entry.commentId ?? null,
       noteId: entry.noteId ?? null,
       channelId: entry.channelId ?? null,
+      questionId: entry.questionId ?? null,
       action: entry.action,
       changes: JSON.stringify(entry.changes),
       actorKind: actor.kind,
@@ -129,6 +133,7 @@ function page(db: Database, where: SQL | undefined, cursor: string | undefined):
       commentId: activity.commentId,
       noteId: activity.noteId,
       channelId: activity.channelId,
+      questionId: activity.questionId,
       changes: activity.changes,
       actorKind: activity.actorKind,
       actorId: activity.actorId,
@@ -152,6 +157,7 @@ function page(db: Database, where: SQL | undefined, cursor: string | undefined):
     commentId: r.commentId,
     noteId: r.noteId,
     channelId: r.channelId,
+    questionId: r.questionId,
     changes: JSON.parse(r.changes) as Changes,
     actor: toActor(r),
     createdAt: r.createdAt,
