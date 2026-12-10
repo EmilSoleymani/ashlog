@@ -31,6 +31,7 @@ export const ERROR_CODES = {
   token_read_only: { status: 403 },
   person_only: { status: 403 },
   agent_only: { status: 403 },
+  outside_held_issue: { status: 403 },
   run_required: { status: 403 },
   origin_not_allowed: { status: 403 },
   rate_limited: { status: 429 },

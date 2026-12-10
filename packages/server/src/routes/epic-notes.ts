@@ -96,6 +96,7 @@ const addRoute = createRoute({
     400: error("Invalid fields (validation_failed), or an Update over 250 words (update_too_long)"),
     404: error("No such epic, or no such related issue"),
     409: error("The issue is not an epic (not_an_epic)"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -109,6 +110,7 @@ const editRoute = createRoute({
     400: error("Invalid fields (validation_failed), or an Update over 250 words (update_too_long)"),
     404: error("No such epic, note on it, or related issue"),
     409: error("The issue is not an epic (not_an_epic)"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 

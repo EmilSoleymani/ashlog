@@ -108,6 +108,7 @@ const createBoardRoute = createRoute({
     201: json(BoardSchema, "The new board"),
     400: error("Invalid name or board key (validation_failed, board_key_invalid)"),
     409: error("The board key is taken (board_key_taken)"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -143,6 +144,7 @@ const archiveBoardRoute = createRoute({
   responses: {
     200: json(BoardSchema, "The archived board; archiving it again changes nothing"),
     404: error("No board has this key"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -154,6 +156,7 @@ const restoreBoardRoute = createRoute({
   responses: {
     200: json(BoardSchema, "The restored board; restoring it again changes nothing"),
     404: error("No board has this key"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -180,6 +183,7 @@ const updateBoardRoute = createRoute({
     200: json(BoardSchema, "The updated board"),
     400: error("Invalid name or model tier, or an attempt to change the key (board_key_immutable)"),
     404: error("No board has this key"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -206,6 +210,7 @@ const addColumnRoute = createRoute({
     201: json(ColumnSchema, "The new column"),
     400: error("Invalid name, category or position (validation_failed)"),
     404: error("No board has this key"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -221,6 +226,7 @@ const updateColumnRoute = createRoute({
     200: json(ColumnSchema, "The updated column"),
     400: error("Invalid name or position (validation_failed)"),
     404: error("No such board, or no such column on it"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -235,6 +241,7 @@ const removeColumnRoute = createRoute({
     409: error(
       "It is the board's last Todo or Done column (column_category_required), or it holds issues (column_not_empty)",
     ),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 

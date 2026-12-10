@@ -1,11 +1,12 @@
 import { and, asc, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import { parseCursor, recordActivity, toActor } from "./activity.ts";
-import { type Actor, ActorSchema, checkActor } from "./actors.ts";
+import { type Actor, ActorSchema } from "./actors.ts";
 import { getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
 import { comments } from "./db/schema.ts";
 import { AshlogError, notFound } from "./errors.ts";
+import { checkWrite } from "./held-issue.ts";
 import { getIssue, type Issue, parse } from "./issues.ts";
 import { sessionLinks } from "./runs.ts";
 
@@ -112,7 +113,7 @@ export function addComment(
   input: AddCommentInput,
   now = new Date(),
 ): Comment {
-  checkActor(actor);
+  checkWrite(db, actor, { kind: "comment" });
   const parsed = parse(AddCommentSchema, input, HINT);
   const at = now.toISOString();
   return db.transaction(() => insertComment(db, actor, getIssue(db, ref), parsed.body, at));
@@ -158,7 +159,7 @@ export function editComment(
   input: EditCommentInput,
   now = new Date(),
 ): Comment {
-  checkActor(actor);
+  checkWrite(db, actor, { kind: "comment" });
   const parsed = parse(EditCommentSchema, input, HINT);
   return db.transaction(() => {
     const issue = getIssue(db, ref);

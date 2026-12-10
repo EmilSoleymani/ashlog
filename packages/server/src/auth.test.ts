@@ -80,7 +80,12 @@ describe("auth on every route", () => {
     const start = { harness: "Claude Code", host: "cloud", sessionLink: "https://x/1" };
     const run = ((await (await send(agent, "POST", "/runs", start)).json()) as { id: number }).id;
     const board = { key: "ASH", name: "Ashlog" };
-    expect((await send(agent, "POST", "/boards", board, run)).status).toBe(201);
+    const person = make({ kind: "person", name: "me" });
+    expect((await send(agent, "POST", "/boards", board, run)).status).toBe(403);
+    expect((await send(person, "POST", "/boards", board)).status).toBe(201);
+    await send(person, "POST", "/boards/ASH/issues", { type: "task", title: "x" });
+    const comment = { body: "Seen while working elsewhere." };
+    expect((await send(agent, "POST", "/issues/ASH-1/comments", comment, run)).status).toBe(201);
     const page = (await (
       await send(agent, "GET", "/boards/ASH/activity", undefined, run)
     ).json()) as {

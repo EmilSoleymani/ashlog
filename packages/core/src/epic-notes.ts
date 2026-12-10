@@ -6,6 +6,7 @@ import { getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
 import { boards, EPIC_NOTE_KINDS, epicNoteIssues, epicNotes, issues } from "./db/schema.ts";
 import { AshlogError, notFound } from "./errors.ts";
+import { checkWrite } from "./held-issue.ts";
 import { getIssue, type Issue, parse } from "./issues.ts";
 
 export { EPIC_NOTE_KINDS };
@@ -247,6 +248,7 @@ export function addEpicNote(
   const at = now.toISOString();
   return db.transaction(() => {
     const epic = getEpic(db, ref);
+    checkWrite(db, actor, { kind: "epic_note", epic });
     const relatedIds = resolveRelated(db, refs);
     const row = db
       .insert(epicNotes)
@@ -292,6 +294,7 @@ export function editEpicNote(
   const { relatedIssues: refs, ...given } = parse(EditEpicNoteSchema, input, HINT);
   return db.transaction(() => {
     const epic = getEpic(db, ref);
+    checkWrite(db, actor, { kind: "epic_note", epic });
     const row = db
       .select()
       .from(epicNotes)

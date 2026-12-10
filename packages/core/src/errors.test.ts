@@ -42,6 +42,7 @@ describe("AshlogError", () => {
       "not_an_epic",
       "not_found",
       "origin_not_allowed",
+      "outside_held_issue",
       "parent_cycle",
       "person_only",
       "rate_limited",

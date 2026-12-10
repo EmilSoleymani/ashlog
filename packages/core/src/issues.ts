@@ -24,7 +24,9 @@ import {
   notFound,
   validationFailed,
 } from "./errors.ts";
+import { checkWrite } from "./held-issue.ts";
 import { labelNamesByIssue } from "./labels.ts";
+import { checkParent } from "./parent-rules.ts";
 import { rankBetween } from "./rank.ts";
 
 export { MODEL_TIERS, READINESS, TICKET_TYPES };
@@ -95,6 +97,8 @@ export const CreateIssueSchema = z.object({
   type,
   title,
   description: description.optional(),
+  /** The parent to create it under (key or id). An agent must name its held issue or a sub-issue of its own under it. */
+  parent: z.union([z.string().min(1), z.number().int()]).optional(),
 });
 export type CreateIssueInput = z.input<typeof CreateIssueSchema>;
 
@@ -312,6 +316,8 @@ export function createIssue(
   const fields = parse(CreateIssueSchema, input);
   const at = now.toISOString();
   const id = db.transaction(() => {
+    const parent = fields.parent === undefined ? null : getIssue(db, fields.parent);
+    checkWrite(db, actor, { kind: "new_issue", parent });
     // Taking the number with one UPDATE ... RETURNING claims SQLite's write lock
     // first, so concurrent creates on any connection never share a number.
     const taken = db
@@ -340,6 +346,7 @@ export function createIssue(
         description: fields.description ?? "",
         readiness: "needs_triage",
         rank: edgeRank(db, todo.id, "bottom"),
+        createdRunId: actor.kind === "agent" ? (actor.runId ?? null) : null,
         createdAt: at,
         updatedAt: at,
       })
@@ -352,6 +359,23 @@ export function createIssue(
       changes: created(issue, ["type", "title", "description", "readiness", "columnId", "rank"]),
       at,
     });
+    if (parent) {
+      checkParent(db, getIssue(db, issue.id), parent);
+      db.update(issues).set({ parentId: parent.id }).where(eq(issues.id, issue.id)).run();
+      const parentAt = { boardId: board.id, at };
+      recordActivity(db, actor, {
+        ...parentAt,
+        issueId: issue.id,
+        action: "issue.parent_changed",
+        changes: { parent: { from: null, to: parent.key } },
+      });
+      recordActivity(db, actor, {
+        ...parentAt,
+        issueId: parent.id,
+        action: "issue.child_added",
+        changes: { child: { from: null, to: `${board.key}-${issue.number}` } },
+      });
+    }
     return issue.id;
   });
   return getIssue(db, id);
@@ -398,6 +422,12 @@ export function updateIssue(
       readiness: changes.readiness ?? issue.readiness,
       modelTier: changes.modelTier === undefined ? before.modelTier : changes.modelTier,
     };
+    checkWrite(db, actor, {
+      kind: "issue",
+      issue,
+      setsReadinessOrTier:
+        next.readiness !== issue.readiness || next.modelTier !== before.modelTier,
+    });
     if (next.type !== issue.type) checkTypeChange(db, issue, next.type);
     if (next.readiness !== issue.readiness && isClosed(issue)) {
       throw issueClosed(
@@ -507,6 +537,7 @@ export function moveIssue(
   const { columnId, position, if_version: ifVersion } = parse(MoveIssueSchema, input, hint);
   return db.transaction(() => {
     const issue = getIssue(db, ref);
+    checkWrite(db, actor, { kind: "issue", issue });
     if (ifVersion !== undefined && ifVersion !== issue.version) {
       throw conflict(
         `Issue ${issue.key} is at version ${issue.version}, not ${ifVersion}.`,

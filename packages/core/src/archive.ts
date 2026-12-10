@@ -5,6 +5,7 @@ import { getBoardRow } from "./board-rows.ts";
 import { type Board, getBoard } from "./boards.ts";
 import type { Database } from "./db/index.ts";
 import { boards, issues } from "./db/schema.ts";
+import { checkWrite } from "./held-issue.ts";
 import { getIssue, type Issue } from "./issues.ts";
 
 // Archived (CONTEXT.md): hidden from normal views but kept, restorable and still
@@ -23,6 +24,7 @@ function setIssueArchived(
   checkActor(actor);
   return db.transaction(() => {
     const issue = getIssue(db, ref);
+    checkWrite(db, actor, { kind: "issue", issue });
     if ((issue.archivedAt !== null) === archive) return issue;
     const at = now.toISOString();
     const archivedAt = archive ? at : null;
@@ -59,7 +61,7 @@ function setBoardArchived(
   archive: boolean,
   now: Date,
 ): Board {
-  checkActor(actor);
+  checkWrite(db, actor, { kind: "other", what: archive ? "archive a board" : "restore a board" });
   return db.transaction(() => {
     const board = getBoard(db, key);
     if ((board.archivedAt !== null) === archive) return board;
