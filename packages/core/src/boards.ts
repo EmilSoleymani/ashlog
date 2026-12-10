@@ -34,7 +34,7 @@ export const UpdateBoardSchema = createInsertSchema(boards, {
   key: z.string(),
   name: boardName,
 })
-  .pick({ key: true, name: true, defaultModelTier: true })
+  .pick({ key: true, name: true, defaultModelTier: true, allowPrivateDestinations: true })
   .partial();
 export type UpdateBoardInput = z.infer<typeof UpdateBoardSchema>;
 
@@ -124,7 +124,8 @@ export function getBoard(db: Database, key: string): Board {
 }
 
 /**
- * Renames a board or sets its default model tier. Its key cannot change in v1,
+ * Renames a board, sets its default model tier, or lets its notification
+ * channels reach private addresses. Its key cannot change in v1,
  * because issue keys carry it.
  */
 export function updateBoard(
@@ -147,8 +148,13 @@ export function updateBoard(
   const next = {
     name: changes.name ?? board.name,
     defaultModelTier: changes.defaultModelTier ?? board.defaultModelTier,
+    allowPrivateDestinations: changes.allowPrivateDestinations ?? board.allowPrivateDestinations,
   };
-  const changed = diff(board, { ...board, ...next }, ["name", "defaultModelTier"]);
+  const changed = diff(board, { ...board, ...next }, [
+    "name",
+    "defaultModelTier",
+    "allowPrivateDestinations",
+  ]);
   if (Object.keys(changed).length === 0) return board;
   const updatedAt = now.toISOString();
   const updated = { ...board, ...next, updatedAt };

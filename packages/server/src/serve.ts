@@ -1,6 +1,14 @@
 import { readFileSync } from "node:fs";
 import { createServer as createHttpsServer } from "node:https";
-import { checkListenAddress, issueSetupCode, openDatabase } from "@ashlog/core";
+import {
+  checkListenAddress,
+  ephemeralSecretBox,
+  issueSetupCode,
+  loadSecretKey,
+  openDatabase,
+  type SecretBox,
+  secretBox,
+} from "@ashlog/core";
 import { type ServerType, serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 
@@ -15,6 +23,13 @@ export interface StartOptions {
   trustProxy?: boolean | undefined;
   /** Browser origins allowed on /mcp besides loopback pages. */
   allowedOrigins?: readonly string[] | undefined;
+  /** Where ASHLOG_SECRET_KEY and channel secrets' env: references are read. */
+  env?: Record<string, string | undefined>;
+}
+
+/** The key file for channel secrets: next to the database, so it is backed up with it. */
+export function secretKeyPath(dbPath: string): string {
+  return `${dbPath}.key`;
 }
 
 export interface StartedServer {
@@ -33,7 +48,22 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
     serverOptions: { cert: readFileSync(tls.cert), key: readFileSync(tls.key) },
   };
   const database = openDatabase(options.dbPath);
-  const app = createApp({ db: database.db, allowedOrigins: options.allowedOrigins ?? [] });
+  const env = options.env ?? process.env;
+  let box: SecretBox;
+  try {
+    box =
+      options.dbPath === ":memory:"
+        ? ephemeralSecretBox()
+        : secretBox(loadSecretKey(secretKeyPath(options.dbPath), env));
+  } catch (err) {
+    database.close();
+    return Promise.reject(err);
+  }
+  const app = createApp({
+    db: database.db,
+    channels: { box, env },
+    allowedOrigins: options.allowedOrigins ?? [],
+  });
   const setupCode = issueSetupCode(database.db);
   return new Promise((resolve, reject) => {
     let server: ServerType | undefined;

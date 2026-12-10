@@ -28,6 +28,23 @@ export {
   UpdateBoardSchema,
   updateBoard,
 } from "./boards.ts";
+export {
+  type AddChannelInput,
+  AddChannelSchema,
+  addChannel,
+  CHANNEL_EVENTS,
+  CHANNEL_KINDS,
+  type Channel,
+  type ChannelContext,
+  type ChannelKind,
+  ChannelSchema,
+  listChannels,
+  removeChannel,
+  SECRET_MASK,
+  type UpdateChannelInput,
+  UpdateChannelSchema,
+  updateChannel,
+} from "./channels.ts";
 export { claimIssue, releaseIssue } from "./claims.ts";
 export {
   type AddColumnInput,
@@ -65,6 +82,12 @@ export {
   openDatabase,
   schemaVersion,
 } from "./db/index.ts";
+export {
+  checkDestination,
+  isPrivateAddress,
+  type Resolver,
+  resolveHost,
+} from "./destinations.ts";
 export {
   type AddEpicNoteInput,
   AddEpicNoteSchema,
@@ -188,6 +211,7 @@ export {
   SearchIssuesSchema,
   searchIssues,
 } from "./search.ts";
+export { ephemeralSecretBox, loadSecretKey, type SecretBox, secretBox } from "./secrets.ts";
 export {
   AGENT_NAME_PATTERN,
   authenticate,

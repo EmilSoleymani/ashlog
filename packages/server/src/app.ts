@@ -4,9 +4,11 @@ import {
   agentProtocol,
   authorize,
   BadTokenLimiter,
+  type ChannelContext,
   checkOrigin,
   createTestDatabase,
   type Database,
+  ephemeralSecretBox,
   notFound,
   requireRun,
   VERSION,
@@ -19,6 +21,7 @@ import { ErrorSchema, errorResponse, handleError, newRouter } from "./errors.ts"
 import { type McpCaller, mcpHandler } from "./mcp.ts";
 import { activityRoutes } from "./routes/activity.ts";
 import { boardRoutes } from "./routes/boards.ts";
+import { channelRoutes } from "./routes/channels.ts";
 import { commentRoutes } from "./routes/comments.ts";
 import { epicNoteRoutes } from "./routes/epic-notes.ts";
 import { healthRoutes } from "./routes/health.ts";
@@ -34,6 +37,12 @@ export interface AppOptions {
   limiter?: BadTokenLimiter;
   /** Browser origins allowed on /mcp besides loopback pages (ASHLOG_ALLOWED_ORIGINS). */
   allowedOrigins?: readonly string[];
+  /**
+   * Seals channel secrets and checks their destinations. The server passes the
+   * key from ASHLOG_SECRET_KEY or the key file; left out, a random key that
+   * lives as long as the app (tests).
+   */
+  channels?: ChannelContext;
 }
 
 /**
@@ -64,6 +73,7 @@ export function createApp({
   db,
   limiter = new BadTokenLimiter(),
   allowedOrigins = [],
+  channels = { box: ephemeralSecretBox() },
 }: AppOptions) {
   const app = newRouter();
   const mcp = mcpHandler(db);
@@ -126,6 +136,7 @@ export function createApp({
   app.openapi(agentProtocolRoute, (c) =>
     c.text(agentProtocol(), 200, { "content-type": "text/markdown; charset=utf-8" }),
   );
+  app.route("/", channelRoutes(db, channels));
   app.doc31("/openapi.json", OPENAPI_CONFIG);
   return app;
 }

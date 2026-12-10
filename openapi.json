@@ -89,6 +89,10 @@
             ],
             "description": "The model tier of issues whose whole parent chain sets none"
           },
+          "allowPrivateDestinations": {
+            "type": "boolean",
+            "description": "Whether notification channels may send to private, loopback and link-local addresses"
+          },
           "archivedAt": {
             "type": [
               "string",
@@ -116,6 +120,7 @@
           "name",
           "ownerId",
           "defaultModelTier",
+          "allowPrivateDestinations",
           "archivedAt",
           "createdAt",
           "updatedAt",
@@ -206,6 +211,10 @@
               "light"
             ],
             "description": "The model tier of issues whose whole parent chain sets none"
+          },
+          "allowPrivateDestinations": {
+            "type": "boolean",
+            "description": "true lets notification channels send to private, loopback and link-local addresses"
           }
         }
       },
@@ -1850,7 +1859,10 @@
               "comment.added",
               "comment.edited",
               "epic_note.added",
-              "epic_note.edited"
+              "epic_note.edited",
+              "channel.added",
+              "channel.updated",
+              "channel.removed"
             ],
             "example": "issue.updated"
           },
@@ -1889,6 +1901,13 @@
             ],
             "description": "The epic note added or edited, if any"
           },
+          "channelId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The notification channel added, updated or removed, if any"
+          },
           "changes": {
             "type": "object",
             "additionalProperties": {
@@ -1921,6 +1940,7 @@
           "labelId",
           "commentId",
           "noteId",
+          "channelId",
           "changes",
           "actor",
           "createdAt"
@@ -2224,6 +2244,142 @@
           "sessionLink"
         ],
         "additionalProperties": false
+      },
+      "NotificationChannel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "webhook",
+              "discord",
+              "telegram"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "question_asked",
+                "run_stale",
+                "run_dead"
+              ]
+            }
+          },
+          "secret": {
+            "type": "string",
+            "description": "******** for a stored secret, or the env: reference as saved",
+            "example": "********"
+          },
+          "chatId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Telegram chat; null for the other kinds"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "events",
+          "secret",
+          "chatId",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "AddNotificationChannel": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "webhook",
+              "discord",
+              "telegram"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "question_asked",
+                "run_stale",
+                "run_dead"
+              ]
+            },
+            "minItems": 1
+          },
+          "secret": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The webhook URL (webhook, discord) or bot token (telegram), or env:ASHLOG_SECRET_<NAME> to read it from that server variable. Never shown again after saving.",
+            "example": "https://discord.com/api/webhooks/1/abc"
+          },
+          "chatId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Telegram only, and required there: a numeric chat id or @channelname"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "events",
+          "secret"
+        ]
+      },
+      "UpdateNotificationChannel": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "question_asked",
+                "run_stale",
+                "run_dead"
+              ]
+            },
+            "minItems": 1
+          },
+          "secret": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Replaces the secret. The webhook URL (webhook, discord) or bot token (telegram), or env:ASHLOG_SECRET_<NAME> to read it from that server variable. Never shown again after saving."
+          },
+          "chatId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       }
     },
     "parameters": {}
@@ -5149,6 +5305,262 @@
               "text/markdown": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/channels": {
+      "get": {
+        "summary": "List a board's notification channels, secrets masked (people only)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "channels": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/NotificationChannel"
+                      }
+                    }
+                  },
+                  "required": [
+                    "channels"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot see channels (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a notification channel (people only)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddNotificationChannel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new channel, its secret masked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, secret or chat id (validation_failed), an env: name not starting with ASHLOG_SECRET_ (secret_env_invalid) or not set (secret_env_missing), or a destination that is not https (destination_not_https), does not resolve (destination_unresolvable) or is private and the board does not allow it (destination_private)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot set up channels (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/channels/{id}": {
+      "patch": {
+        "summary": "Rename a channel, change its events or chat, or replace its secret (people only)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 1
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNotificationChannel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated channel, its secret masked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, secret or chat id (validation_failed), an env: name not starting with ASHLOG_SECRET_ (secret_env_invalid) or not set (secret_env_missing), or a destination that is not https (destination_not_https), does not resolve (destination_unresolvable) or is private and the board does not allow it (destination_private)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot set up channels (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board, or no such channel on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a notification channel and its secret (people only)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 1
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The channel is removed"
+          },
+          "403": {
+            "description": "Agent tokens cannot set up channels (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board, or no such channel on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
