@@ -34,6 +34,8 @@ describe("boards", () => {
       ownerId: DEFAULT_OWNER_ID,
       defaultModelTier: "standard",
       allowPrivateDestinations: false,
+      staleAfterMinutes: 60,
+      deadAfterMinutes: 720,
       archivedAt: null,
       createdAt: t0.toISOString(),
       updatedAt: t0.toISOString(),

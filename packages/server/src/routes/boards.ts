@@ -41,6 +41,14 @@ export const BoardSchema = CoreBoardSchema.extend({
     description:
       "Whether notification channels may send to private, loopback and link-local addresses",
   }),
+  staleAfterMinutes: CoreBoardSchema.shape.staleAfterMinutes.clone().openapi({
+    description: "Minutes without a heartbeat before a run holding one of its issues is stale",
+    example: 60,
+  }),
+  deadAfterMinutes: CoreBoardSchema.shape.deadAfterMinutes.clone().openapi({
+    description: "Minutes without a heartbeat before that run is dead and its claim is sent back",
+    example: 720,
+  }),
   archivedAt: CoreBoardSchema.shape.archivedAt.clone().openapi({
     description: "When it was archived; null unless it is archived",
   }),
@@ -77,6 +85,12 @@ const UpdateBoardSchema = CoreUpdateBoardSchema.extend({
   allowPrivateDestinations: CoreUpdateBoardSchema.shape.allowPrivateDestinations.clone().openapi({
     description:
       "true lets notification channels send to private, loopback and link-local addresses",
+  }),
+  staleAfterMinutes: CoreUpdateBoardSchema.shape.staleAfterMinutes.clone().openapi({
+    description: "Person only. Whole minutes, 1-43200; must stay below deadAfterMinutes",
+  }),
+  deadAfterMinutes: CoreUpdateBoardSchema.shape.deadAfterMinutes.clone().openapi({
+    description: "Person only. Whole minutes, 1-43200; must stay above staleAfterMinutes",
   }),
 }).openapi("UpdateBoard");
 
@@ -174,14 +188,17 @@ const getBoardRoute = createRoute({
 const updateBoardRoute = createRoute({
   method: "patch",
   path: "/boards/{key}",
-  summary: "Rename a board or set its default model tier",
+  summary: "Rename a board, or set its default model tier or its stale and dead times",
   request: {
     params: KeyParam,
     body: { required: true, content: { "application/json": { schema: UpdateBoardSchema } } },
   },
   responses: {
     200: json(BoardSchema, "The updated board"),
-    400: error("Invalid name or model tier, or an attempt to change the key (board_key_immutable)"),
+    400: error(
+      "Invalid name, model tier or times, dead not longer than stale (validation_failed), or an attempt to change the key (board_key_immutable)",
+    ),
+    403: error("Agent tokens cannot set stale and dead times (person_only)"),
     404: error("No board has this key"),
     403: error("An agent token outside its held issue (outside_held_issue)"),
   },
