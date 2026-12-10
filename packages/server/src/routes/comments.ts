@@ -12,7 +12,7 @@ import { ErrorSchema, newRouter } from "../errors.ts";
 import { ActorSchema } from "./activity.ts";
 
 // Shapes come from the core; cloning picks up `.openapi()` (see routes/boards.ts).
-const CommentSchema = CoreCommentSchema.extend({
+export const CommentSchema = CoreCommentSchema.extend({
   issueKey: CoreCommentSchema.shape.issueKey.clone().openapi({ example: "ASH-42" }),
   body: CoreCommentSchema.shape.body.clone().openapi({ description: "Markdown" }),
   actor: ActorSchema,
@@ -25,7 +25,9 @@ const bodyField = CoreAddCommentSchema.shape.body.clone().openapi({
   description: "Markdown, 1-65536 characters, not only whitespace",
   example: "Repro steps are in the description.",
 });
-const AddCommentSchema = CoreAddCommentSchema.extend({ body: bodyField }).openapi("AddComment");
+export const AddCommentSchema = CoreAddCommentSchema.extend({ body: bodyField }).openapi(
+  "AddComment",
+);
 const EditCommentSchema = CoreEditCommentSchema.extend({ body: bodyField }).openapi("EditComment");
 
 const CommentPageSchema = z

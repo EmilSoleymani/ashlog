@@ -225,6 +225,10 @@ describe("every core write is guarded", () => {
       code: OUTSIDE,
       call: (db, a) => core.updateIssue(db, a, "ASH-3", { title: "x" }),
     },
+    editIssue: {
+      code: OUTSIDE,
+      call: (db, a) => core.editIssue(db, a, "ASH-3", { title: "x", addLabels: ["ui"] }),
+    },
     moveIssue: { code: OUTSIDE, call: (db, a) => core.moveIssue(db, a, "ASH-3", {}) },
     moveToBoard: {
       code: OUTSIDE,

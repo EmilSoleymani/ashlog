@@ -1,13 +1,21 @@
 import {
   type Actor,
   AshlogError,
+  addBlocker,
+  addComment,
+  addEpicNote,
   agentProtocol,
+  archiveIssue,
+  createBoard,
   createIssues,
   type Database,
+  editIssue,
   getBoard,
   getIssueDetail,
   listBoards,
+  removeBlocker,
   requireRun,
+  restoreIssue,
   SearchIssuesSchema,
   searchIssues,
   VERSION,
@@ -19,11 +27,16 @@ import {
   type ToolAnnotations,
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { BoardSchema } from "./routes/boards.ts";
+import { BoardSchema, CreateBoardSchema } from "./routes/boards.ts";
+import { AddCommentSchema, CommentSchema } from "./routes/comments.ts";
+import { AddEpicNoteSchema, EpicNoteSchema } from "./routes/epic-notes.ts";
 import {
+  AddBlockerSchema,
   CreateIssuesResultSchema,
   CreateIssuesSchema,
+  EditIssueSchema,
   IssueDetailSchema,
+  IssueSchema,
 } from "./routes/issues.ts";
 import { SearchPageSchema } from "./routes/search.ts";
 
@@ -78,6 +91,12 @@ const ADD: ToolAnnotations = {
   idempotentHint: false,
   openWorldHint: false,
 };
+/** Writes that set a state: sending the same call again changes nothing more. */
+const SET: ToolAnnotations = { ...ADD, idempotentHint: true };
+/** Writes that take something away (an archive keeps it, but it leaves every list). */
+const REMOVE: ToolAnnotations = { ...SET, destructiveHint: true };
+
+const Ref = z.string().describe("The issue key, such as ASH-42, or its id");
 
 /** The workflow tools in the order they are listed (a fixed order helps prompt caching). */
 export const WORKFLOW_TOOLS: readonly AnyTool[] = [
@@ -145,6 +164,111 @@ export const WORKFLOW_TOOLS: readonly AnyTool[] = [
     kinds: WRITERS,
     annotations: ADD,
     run: (db, actor, { board, ...input }) => createIssues(db, actor, board, input),
+  }),
+  tool({
+    name: "update_issue",
+    title: "Update an issue",
+    description:
+      "Change an issue's type, title, description, readiness, model tier, column and place, " +
+      "parent and labels in one all-or-nothing call; only the fields you send change. Pass " +
+      "if_version from get_issue to fail with a conflict (and the current issue) if someone " +
+      "changed it meanwhile. An agent changes only its held issue and sub-issues its run " +
+      "created, and sets readiness and tier only on those sub-issues.",
+    input: EditIssueSchema.extend({ ref: Ref }),
+    output: IssueSchema,
+    kinds: WRITERS,
+    annotations: SET,
+    run: (db, actor, { ref, ...input }) => editIssue(db, actor, ref, input),
+  }),
+  tool({
+    name: "add_blocker",
+    title: "Add a blocker",
+    description:
+      "Record that an issue is blocked by another, on any board. An existing link changes " +
+      "nothing. An agent adds only links that involve its held issue.",
+    input: AddBlockerSchema.extend({ ref: z.string().describe("The blocked issue's key or id") }),
+    output: IssueSchema,
+    kinds: WRITERS,
+    annotations: SET,
+    run: (db, actor, { ref, ...input }) => addBlocker(db, actor, ref, input),
+  }),
+  tool({
+    name: "remove_blocker",
+    title: "Remove a blocker",
+    description:
+      "Remove a blocked-by link. An agent removes only links that involve its held issue.",
+    input: z.object({
+      ref: z.string().describe("The blocked issue's key or id"),
+      blocker: z.string().describe("The blocking issue's key or id"),
+    }),
+    output: IssueSchema,
+    kinds: WRITERS,
+    annotations: REMOVE,
+    run: (db, actor, { ref, blocker }) => removeBlocker(db, actor, ref, blocker),
+  }),
+  tool({
+    name: "comment",
+    title: "Comment on an issue",
+    description:
+      "Add a Markdown comment to any issue. An agent that finds a problem in an issue it " +
+      "does not hold leaves a comment there instead of editing it.",
+    input: AddCommentSchema.extend({ ref: Ref }),
+    output: CommentSchema,
+    kinds: WRITERS,
+    annotations: ADD,
+    run: (db, actor, { ref, ...input }) => addComment(db, actor, ref, input),
+  }),
+  tool({
+    name: "add_epic_note",
+    title: "Add an epic note",
+    description:
+      "Add a note to an epic: a decision (title, what, why, state), a risk (title, what, " +
+      "likelihood, impact, mitigation, state), a learning (title, body) or an update (body " +
+      "of at most 250 words, health). relatedIssues lists issue keys. An agent adds notes " +
+      "only to the epic of its held issue.",
+    input: z.object({
+      epic: z.string().describe("The epic's key, such as ASH-1, or its id"),
+      note: AddEpicNoteSchema,
+    }),
+    output: EpicNoteSchema,
+    kinds: WRITERS,
+    annotations: ADD,
+    run: (db, actor, { epic, note }) => addEpicNote(db, actor, epic, note),
+  }),
+  tool({
+    name: "archive_issue",
+    title: "Archive an issue",
+    description:
+      "Archive an issue: it leaves lists but keeps its key, parent, children and links, and " +
+      "restore_issue brings it back. An agent archives only its held issue or its own " +
+      "sub-issues.",
+    input: z.object({ ref: Ref }),
+    output: IssueSchema,
+    kinds: WRITERS,
+    annotations: REMOVE,
+    run: (db, actor, { ref }) => archiveIssue(db, actor, ref),
+  }),
+  tool({
+    name: "restore_issue",
+    title: "Restore an issue",
+    description: "Restore an archived issue.",
+    input: z.object({ ref: Ref }),
+    output: IssueSchema,
+    kinds: WRITERS,
+    annotations: SET,
+    run: (db, actor, { ref }) => restoreIssue(db, actor, ref),
+  }),
+  tool({
+    name: "create_board",
+    title: "Create a board",
+    description:
+      "Create a board with a key (2-10 capitals and digits, starting with a letter) and a " +
+      "name, with the default columns.",
+    input: CreateBoardSchema,
+    output: BoardSchema,
+    kinds: ["person"],
+    annotations: ADD,
+    run: (db, actor, input) => createBoard(db, actor, input),
   }),
 ];
 

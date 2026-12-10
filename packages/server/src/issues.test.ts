@@ -114,6 +114,35 @@ describe("listing and moving issues over HTTP", () => {
     expect(stale.status).toBe(409);
   });
 
+  it("PATCH changes fields, column, parent and labels in one call, or none of them", async () => {
+    const send = await setup();
+    await send("POST", "/boards/ASH/issues", { type: "epic", title: "Epic" });
+    await send("POST", "/boards/ASH/issues", { type: "task", title: "Task" });
+    await send("POST", "/boards/ASH/labels", { name: "ui" });
+    const board = (await (await send("GET", "/boards/ASH")).json()) as {
+      columns: { id: number; category: string }[];
+    };
+    const doing = board.columns.find((c) => c.category === "in_progress")?.id;
+    const ok = await send("PATCH", "/issues/ASH-2", {
+      title: "Task, renamed",
+      columnId: doing,
+      parent: "ASH-1",
+      addLabels: ["ui"],
+    });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({
+      title: "Task, renamed",
+      statusCategory: "in_progress",
+      parentKey: "ASH-1",
+      labels: ["ui"],
+    });
+    const bad = await send("PATCH", "/issues/ASH-2", { title: "Lost", removeLabels: ["nope"] });
+    expect(bad.status).toBe(404);
+    expect(await (await send("GET", "/issues/ASH-2")).json()).toMatchObject({
+      title: "Task, renamed",
+    });
+  });
+
   it("PATCH sets readiness, the list filters by it, and a closed issue gets 409 issue_closed", async () => {
     const send = await setup();
     await send("POST", "/boards/ASH/issues", { type: "task", title: "a" });

@@ -1375,7 +1375,7 @@
           "board"
         ]
       },
-      "UpdateIssue": {
+      "EditIssue": {
         "type": "object",
         "properties": {
           "type": {
@@ -1424,6 +1424,114 @@
             "type": "integer",
             "minimum": 1,
             "description": "Apply only if the issue is still at this version; otherwise 409 conflict"
+          },
+          "columnId": {
+            "type": "integer",
+            "description": "The column to move to (its status); with only position, its own column"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "top",
+                  "bottom"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "before": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "before"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "after": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "after"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "Where in the column: \"top\", \"bottom\", { \"before\": key } or { \"after\": key }. Top when a columnId comes without one",
+            "example": "top"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The new parent's key or id, or null to clear it",
+            "example": "ASH-7"
+          },
+          "addLabels": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "maxItems": 50,
+            "description": "Labels of the issue's board to attach, by name or id",
+            "example": [
+              "ui"
+            ]
+          },
+          "removeLabels": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "maxItems": 50,
+            "description": "Labels of the issue's board to detach, by name or id"
           }
         }
       },
@@ -5501,7 +5609,7 @@
         }
       },
       "patch": {
-        "summary": "Change an issue's type, title, description or readiness",
+        "summary": "Change an issue's fields, column, parent and labels in one all-or-nothing call; only the fields sent change",
         "parameters": [
           {
             "schema": {
@@ -5520,7 +5628,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateIssue"
+                "$ref": "#/components/schemas/EditIssue"
               }
             }
           }
@@ -5537,7 +5645,7 @@
             }
           },
           "400": {
-            "description": "Invalid title, description or ticket type (validation_failed)",
+            "description": "Invalid field, or a position next to an issue outside the target column (validation_failed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5557,7 +5665,7 @@
             }
           },
           "404": {
-            "description": "No issue has this key or id",
+            "description": "No such issue, parent, column on the issue's board, or label",
             "content": {
               "application/json": {
                 "schema": {
@@ -5567,7 +5675,7 @@
             }
           },
           "409": {
-            "description": "if_version does not match (conflict; `current` is the issue), a readiness change on a closed issue (issue_closed), or leaving Needs info while a question is open (questions_open)",
+            "description": "if_version does not match (conflict; `current` is the issue), a readiness change on a closed issue (issue_closed), leaving Needs info while a question is open (questions_open), hierarchy_invalid, parent_cycle, label_archived or label_other_board",
             "content": {
               "application/json": {
                 "schema": {

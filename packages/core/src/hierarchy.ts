@@ -3,7 +3,7 @@ import { z } from "zod";
 import { type ActivityAction, type Changes, recordActivity } from "./activity.ts";
 import { type Actor, checkActor } from "./actors.ts";
 import { getBoardRow } from "./board-rows.ts";
-import type { Database } from "./db/index.ts";
+import { type Database, transact } from "./db/index.ts";
 import { boards, columns, issues, STATUS_CATEGORIES } from "./db/schema.ts";
 import { conflict } from "./errors.ts";
 import { checkWrite } from "./held-issue.ts";
@@ -94,7 +94,7 @@ export function setParent(
   checkActor(actor);
   const hint = "Send { parent: key or id } to set the parent, or { parent: null } to clear it.";
   const { parent: parentRef, if_version: ifVersion } = parse(SetParentSchema, input, hint);
-  return db.transaction(() => {
+  return transact(db, () => {
     const issue = getIssue(db, ref);
     if (ifVersion !== undefined && ifVersion !== issue.version) {
       throw conflict(

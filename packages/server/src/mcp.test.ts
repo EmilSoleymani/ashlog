@@ -1,11 +1,14 @@
 import {
   agentProtocol,
+  claimNext,
   createBoard,
   createIssue,
+  createLabel,
   createTestDatabase,
   createToken,
   DEFAULT_PERSON,
   startRun,
+  updateIssue,
 } from "@ashlog/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vitest";
@@ -49,16 +52,106 @@ function setup() {
 }
 
 describe("/mcp", () => {
-  it("lists the tools and serves the agent protocol as instructions", async () => {
-    const { person, readOnly, connect } = setup();
-    const client = await connect(person);
-    const { tools } = await client.listTools();
+  it("lists the tools each token may use and serves the agent protocol", async () => {
+    const { person, readOnly, agent, connect } = setup();
+    const names = async (secret: string) =>
+      (await (await connect(secret)).listTools()).tools.map((t) => t.name);
     const reads = ["list_boards", "get_board", "search_issues", "get_issue"];
-    expect(tools.map((t) => t.name)).toEqual([...reads, "create_issues"]);
+    const writes = [
+      "update_issue",
+      "add_blocker",
+      "remove_blocker",
+      "comment",
+      "add_epic_note",
+      "archive_issue",
+      "restore_issue",
+    ];
+    expect(await names(person)).toEqual([...reads, "create_issues", ...writes, "create_board"]);
+    expect(await names(agent)).toEqual([...reads, "create_issues", ...writes]);
+    expect(await names(readOnly)).toEqual(reads);
+    const client = await connect(person);
     expect(client.getInstructions()).toBe(agentProtocol());
-    const readOnlyTools = (await (await connect(readOnly)).listTools()).tools;
-    expect(readOnlyTools.map((t) => t.name)).toEqual(reads);
-    expect(readOnlyTools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+    const { tools } = await client.listTools();
+    const destructive = tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name);
+    expect(destructive).toEqual(["remove_blocker", "archive_issue"]);
+  });
+
+  it("edits through the write tools, the same as the HTTP routes", async () => {
+    const { db, person, connect, app } = setup();
+    createIssue(db, DEFAULT_PERSON, "ASH", { type: "epic", title: "Epic" });
+    createLabel(db, DEFAULT_PERSON, "ASH", { name: "ui" });
+    const client = await connect(person);
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const res = await client.callTool({ name, arguments: args });
+      expect(res.isError, `${name}: ${JSON.stringify(res.content)}`).toBeFalsy();
+      return res.structuredContent as Record<string, unknown>;
+    };
+    const http = async (path: string) =>
+      (await (
+        await app.request(path, { headers: { authorization: `Bearer ${person}` } })
+      ).json()) as Record<string, unknown>;
+
+    const edited = await call("update_issue", {
+      ref: "ASH-1",
+      title: "Serve MCP well",
+      parent: "ASH-2",
+      addLabels: ["ui"],
+      if_version: 1,
+    });
+    expect(edited).toMatchObject({ title: "Serve MCP well", parentKey: "ASH-2", labels: ["ui"] });
+    expect(await http("/issues/ASH-1")).toMatchObject(edited);
+    const stale = await client.callTool({
+      name: "update_issue",
+      arguments: { ref: "ASH-1", title: "x", if_version: 1 },
+    });
+    expect(stale.structuredContent).toMatchObject({ code: "conflict", current: { key: "ASH-1" } });
+
+    createIssue(db, DEFAULT_PERSON, "ASH", { type: "task", title: "Blocker" });
+    expect(await call("add_blocker", { ref: "ASH-1", blocker: "ASH-3" })).toMatchObject({
+      blocked: true,
+    });
+    expect(await call("remove_blocker", { ref: "ASH-1", blocker: "ASH-3" })).toMatchObject({
+      blocked: false,
+    });
+    const comment = await call("comment", { ref: "ASH-3", body: "Looks off." });
+    expect((await http("/issues/ASH-3/comments")).comments).toEqual([comment]);
+    const note = await call("add_epic_note", {
+      epic: "ASH-2",
+      note: { kind: "learning", title: "Tool lists", body: "MCP clients cache tool lists." },
+    });
+    expect((await http("/issues/ASH-2/notes")).notes).toEqual([note]);
+    expect((await call("archive_issue", { ref: "ASH-3" })).archivedAt).not.toBeNull();
+    expect((await call("restore_issue", { ref: "ASH-3" })).archivedAt).toBeNull();
+    const board = await call("create_board", { key: "GAME", name: "Game" });
+    expect(board).toEqual(await http("/boards/GAME"));
+  });
+
+  it("holds an agent's write tools to its held issue", async () => {
+    const { db, agent, connect } = setup();
+    createIssue(db, DEFAULT_PERSON, "ASH", { type: "task", title: "Held" });
+    updateIssue(db, DEFAULT_PERSON, "ASH-2", { readiness: "ready_for_agent" });
+    const actor = { kind: "agent" as const, id: "night-loop" };
+    const run = startRun(db, actor, { harness: "cc", host: "cloud", sessionLink: "https://x" });
+    claimNext(db, { ...actor, runId: run.id }, { boards: ["ASH"] });
+    const client = await connect(agent, { "ashlog-run": String(run.id) });
+    const held = await client.callTool({
+      name: "update_issue",
+      arguments: { ref: "ASH-2", title: "Held, renamed" },
+    });
+    expect(held.structuredContent).toMatchObject({ title: "Held, renamed" });
+    const other = await client.callTool({
+      name: "update_issue",
+      arguments: { ref: "ASH-1", title: "Not mine" },
+    });
+    expect(other.structuredContent).toMatchObject({ code: "outside_held_issue" });
+    const comment = await client.callTool({
+      name: "comment",
+      arguments: { ref: "ASH-1", body: "Found a problem here." },
+    });
+    expect(comment.structuredContent).toMatchObject({ actor: { kind: "agent", runId: run.id } });
+    await expect(
+      client.callTool({ name: "create_board", arguments: { key: "X1", name: "x" } }),
+    ).rejects.toThrow(/create_board not found/);
   });
 
   it("creates issues with create_issues, the same as the HTTP route", async () => {
