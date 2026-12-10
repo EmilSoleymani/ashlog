@@ -234,6 +234,17 @@ export {
 } from "./question-rows.ts";
 export { type AskQuestionResult, AskQuestionResultSchema, askQuestion } from "./questions.ts";
 export {
+  getRoster,
+  ROSTER_STATES,
+  type Roster,
+  type RosterEntry,
+  RosterEntrySchema,
+  type RosterIssue,
+  RosterIssueSchema,
+  RosterSchema,
+  type RosterState,
+} from "./roster.ts";
+export {
   endRun,
   heartbeat,
   parseRunId,

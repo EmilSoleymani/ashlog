@@ -1333,6 +1333,154 @@
           "waiting"
         ]
       },
+      "Roster": {
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RosterEntry"
+            },
+            "description": "Every agent, by name"
+          }
+        },
+        "required": [
+          "agents"
+        ]
+      },
+      "RosterEntry": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "working",
+              "idle",
+              "stale",
+              "dead",
+              null
+            ],
+            "description": "working: a live run holding an issue; idle: a live run holding nothing; stale and dead: quiet past the stale or dead time of the held issue's board (the defaults when it holds none), or ended by the sweep as dead. Null when the agent has no live run: it never started one, or its last run ended itself"
+          },
+          "run": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "agent": {
+                "type": "string"
+              },
+              "harness": {
+                "type": "string"
+              },
+              "host": {
+                "type": "string"
+              },
+              "sessionLink": {
+                "type": "string"
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "startedAt": {
+                "type": "string"
+              },
+              "lastHeartbeatAt": {
+                "type": "string"
+              },
+              "endedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "staleAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "endReason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "end_run",
+                  "dead",
+                  null
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "agent",
+              "harness",
+              "host",
+              "sessionLink",
+              "model",
+              "startedAt",
+              "lastHeartbeatAt",
+              "endedAt",
+              "staleAt",
+              "endReason"
+            ]
+          },
+          "heldIssue": {
+            "$ref": "#/components/schemas/RosterIssue"
+          }
+        },
+        "required": [
+          "agent",
+          "state",
+          "run",
+          "heldIssue"
+        ]
+      },
+      "RosterIssue": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "modelTier": {
+            "type": "string",
+            "enum": [
+              "frontier",
+              "standard",
+              "light"
+            ]
+          },
+          "claimedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "modelTier",
+          "claimedAt"
+        ]
+      },
       "CommentPage": {
         "type": "object",
         "properties": {
@@ -5979,6 +6127,24 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/roster": {
+      "get": {
+        "summary": "The roster: every agent with its latest run, its state and the issue it holds",
+        "description": "Each agent's latest run shows its harness, host, reported model and last heartbeat; the held issue shows its effective model tier beside it. States are worked out when read, so they never wait for the next sweep.",
+        "responses": {
+          "200": {
+            "description": "Every agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roster"
                 }
               }
             }
