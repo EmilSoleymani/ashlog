@@ -266,6 +266,14 @@ describe("every core write is guarded", () => {
           reason: "r",
         }),
     },
+    answerQuestion: {
+      code: "person_only",
+      call: (db, a) => core.answerQuestion(db, a, 1, { text: "x" }),
+    },
+    withdrawQuestion: {
+      code: "person_only",
+      call: (db, a) => core.withdrawQuestion(db, a, 1, { reason: "x" }),
+    },
     listChannels: { code: "person_only", call: (db, a) => core.listChannels(db, a, "ASH") },
     addChannel: {
       code: "person_only",

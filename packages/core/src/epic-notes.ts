@@ -249,36 +249,51 @@ export function addEpicNote(
   return db.transaction(() => {
     const epic = getEpic(db, ref);
     checkWrite(db, actor, { kind: "epic_note", epic });
-    const relatedIds = resolveRelated(db, refs);
-    const row = db
-      .insert(epicNotes)
-      .values({
-        issueId: epic.id,
-        kind,
-        fields: JSON.stringify(fields),
-        actorKind: actor.kind,
-        actorId: actor.id,
-        createdAt: at,
-      })
-      .returning()
-      .get();
-    setRelated(db, row.id, relatedIds);
-    const note = toNote(epic, row, relatedKeys(db, [row.id]).get(row.id) ?? []);
-    const changes: Changes = { kind: { from: null, to: kind } };
-    for (const [field, value] of Object.entries(fields)) changes[field] = { from: null, to: value };
-    if (note.relatedIssues.length > 0) {
-      changes.relatedIssues = { from: null, to: note.relatedIssues };
-    }
-    recordActivity(db, actor, {
-      boardId: getBoardRow(db, epic.boardKey).id,
-      issueId: epic.id,
-      noteId: row.id,
-      action: "epic_note.added",
-      changes,
-      at,
-    });
-    return note;
+    return insertEpicNote(db, actor, epic, kind, fields, resolveRelated(db, refs), at);
   });
+}
+
+/**
+ * Writes a checked epic note and its activity on an epic; call it inside the
+ * write's transaction. Answers recorded as Decisions come through here too.
+ */
+export function insertEpicNote(
+  db: Database,
+  actor: Actor,
+  epic: Issue,
+  kind: EpicNoteKind,
+  fields: Fields,
+  relatedIds: number[],
+  at: string,
+): EpicNote {
+  const row = db
+    .insert(epicNotes)
+    .values({
+      issueId: epic.id,
+      kind,
+      fields: JSON.stringify(fields),
+      actorKind: actor.kind,
+      actorId: actor.id,
+      createdAt: at,
+    })
+    .returning()
+    .get();
+  setRelated(db, row.id, relatedIds);
+  const note = toNote(epic, row, relatedKeys(db, [row.id]).get(row.id) ?? []);
+  const changes: Changes = { kind: { from: null, to: kind } };
+  for (const [field, value] of Object.entries(fields)) changes[field] = { from: null, to: value };
+  if (note.relatedIssues.length > 0) {
+    changes.relatedIssues = { from: null, to: note.relatedIssues };
+  }
+  recordActivity(db, actor, {
+    boardId: getBoardRow(db, epic.boardKey).id,
+    issueId: epic.id,
+    noteId: row.id,
+    action: "epic_note.added",
+    changes,
+    at,
+  });
+  return note;
 }
 
 /** Changes some of an epic note's fields or related issues. Its kind never changes. */
