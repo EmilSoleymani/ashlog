@@ -232,7 +232,20 @@ export {
   QuestionSchema,
   type QuestionState,
 } from "./question-rows.ts";
-export { type AskQuestionResult, AskQuestionResultSchema, askQuestion } from "./questions.ts";
+export {
+  ANSWER_MAX,
+  type AnswerQuestionInput,
+  AnswerQuestionSchema,
+  type AskQuestionResult,
+  AskQuestionResultSchema,
+  answerQuestion,
+  askQuestion,
+  type QuestionResult,
+  QuestionResultSchema,
+  type WithdrawQuestionInput,
+  WithdrawQuestionSchema,
+  withdrawQuestion,
+} from "./questions.ts";
 export {
   endRun,
   heartbeat,

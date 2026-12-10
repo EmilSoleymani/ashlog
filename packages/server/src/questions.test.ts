@@ -96,3 +96,51 @@ describe("questions over HTTP", () => {
     expect(actions.slice(0, 2)).toEqual(["issue.handed_back", "question.asked"]);
   });
 });
+
+describe("answers and withdrawals over HTTP", () => {
+  const askedId = async (person: Awaited<ReturnType<typeof setup>>["person"]) => {
+    const res = await person("POST", "/issues/ASH-1/questions", Q);
+    return ((await res.json()) as { question: { id: number } }).question.id;
+  };
+
+  it("POST /questions/{id}/answer answers as the person and returns the issue", async () => {
+    const { person } = await setup();
+    const id = await askedId(person);
+    const res = await person("POST", `/questions/${id}/answer`, { option: "sqlite", text: "Go." });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      question: { id, state: "answered", answer: { option: "SQLite", text: "Go." } },
+      issue: { key: "ASH-1", readiness: "ready_for_agent" },
+    });
+    const again = await person("POST", `/questions/${id}/answer`, { text: "x" });
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({ code: "question_closed" });
+    expect((await person("POST", "/questions/99/answer", { text: "x" })).status).toBe(404);
+    expect((await person("POST", `/questions/${id}/answer`, {})).status).toBe(400);
+  });
+
+  it("POST /questions/{id}/withdraw needs a reason and sets Needs triage", async () => {
+    const { person } = await setup();
+    const id = await askedId(person);
+    expect((await person("POST", `/questions/${id}/withdraw`, {})).status).toBe(400);
+    const res = await person("POST", `/questions/${id}/withdraw`, { reason: "Moot." });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      question: { state: "withdrawn", withdrawal: { reason: "Moot." } },
+      issue: { readiness: "needs_triage" },
+    });
+  });
+
+  it("agents can neither answer nor withdraw", async () => {
+    const { person, call, claimedRun } = await setup();
+    await person("POST", "/boards/ASH/issues", { type: "task", title: "Other" });
+    await person("PATCH", "/issues/ASH-2", { readiness: "ready_for_agent" });
+    const run = await claimedRun();
+    const res = await person("POST", "/issues/ASH-2/questions", Q);
+    const id = ((await res.json()) as { question: { id: number } }).question.id;
+    const answer = await call(run, `/questions/${id}/answer`, { text: "x" });
+    const withdraw = await call(run, `/questions/${id}/withdraw`, { reason: "x" });
+    expect([answer.status, withdraw.status]).toEqual([403, 403]);
+    expect(await answer.json()).toMatchObject({ code: "person_only" });
+  });
+});

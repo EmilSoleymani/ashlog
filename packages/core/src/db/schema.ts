@@ -283,6 +283,8 @@ export const ACTIVITY_ACTIONS = [
   "channel.updated",
   "channel.removed",
   "question.asked",
+  "question.answered",
+  "question.withdrawn",
 ] as const;
 
 // One change to a board or issue (CONTEXT.md: Activity). Append-only: the core
@@ -491,6 +493,15 @@ export const questions = sqliteTable(
     actorId: text("actor_id").notNull(),
     runId: integer("run_id").references(() => runs.id),
     createdAt: text("created_at").notNull(),
+    // Set when a person answers or withdraws it (CONTEXT.md: Answer, Withdrawn).
+    closedBy: text("closed_by"),
+    closedAt: text("closed_at"),
+    /** The label of the option picked, or null for a free-text answer. */
+    answerOption: text("answer_option"),
+    answerText: text("answer_text"),
+    answerCommentId: integer("answer_comment_id"),
+    decisionNoteId: integer("decision_note_id"),
+    withdrawReason: text("withdraw_reason"),
   },
   (t) => [index("questions_issue_id").on(t.issueId, t.id)],
 );
