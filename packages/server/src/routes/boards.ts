@@ -68,7 +68,7 @@ const UpdateColumnSchema = CoreUpdateColumnSchema.extend({
 }).openapi("UpdateColumn");
 
 // Key rules are checked in the core so they answer with board_key_* codes.
-const CreateBoardSchema = CoreCreateBoardSchema.extend({
+export const CreateBoardSchema = CoreCreateBoardSchema.extend({
   key: CoreCreateBoardSchema.shape.key.clone().openapi({
     description: "2-10 uppercase letters or digits, starting with a letter",
     example: "ASH",

@@ -8,6 +8,14 @@ export type Database = NodeSQLiteDatabase & { $client: DatabaseSync };
 
 export const MEMORY = ":memory:";
 
+/**
+ * Runs `fn` in a transaction, or inside the caller's when one is already open (SQLite has no
+ * nested BEGIN), so a write can be one step of a larger all-or-nothing write.
+ */
+export function transact<T>(db: Database, fn: () => T): T {
+  return db.$client.isTransaction ? fn() : (db.transaction(fn as never) as T);
+}
+
 export function openSqlite(path: string): Database {
   // Another connection's write lock is waited on for up to 5 s, not failed at once.
   const client = new DatabaseSync(path, { timeout: 5000 });

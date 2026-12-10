@@ -3,7 +3,7 @@ import { z } from "zod";
 import { created, diff, recordActivity } from "./activity.ts";
 import { type Actor, checkActor } from "./actors.ts";
 import { findBoardRow, getBoardRow } from "./board-rows.ts";
-import type { Database } from "./db/index.ts";
+import { type Database, transact } from "./db/index.ts";
 import {
   ACTOR_KINDS,
   boards,
@@ -405,7 +405,7 @@ export function updateIssue(
 ): Issue {
   checkActor(actor);
   const { if_version: ifVersion, ...changes } = parse(UpdateIssueSchema, input);
-  return db.transaction(() => {
+  return transact(db, () => {
     const issue = getIssue(db, ref);
     if (ifVersion !== undefined && ifVersion !== issue.version) {
       throw conflict(
@@ -548,7 +548,7 @@ export function moveIssue(
   const hint =
     'Send a columnId on the issue\'s board and a position: "top", "bottom", { "before": key } or { "after": key }.';
   const { columnId, position, if_version: ifVersion } = parse(MoveIssueSchema, input, hint);
-  return db.transaction(() => {
+  return transact(db, () => {
     const issue = getIssue(db, ref);
     checkWrite(db, actor, { kind: "issue", issue });
     if (ifVersion !== undefined && ifVersion !== issue.version) {

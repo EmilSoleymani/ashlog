@@ -11,7 +11,7 @@ import {
   openSqlite,
 } from "./sqlite.ts";
 
-export type { Database } from "./sqlite.ts";
+export { type Database, transact } from "./sqlite.ts";
 
 const MIGRATIONS_FOLDER = fileURLToPath(new URL("../../migrations", import.meta.url));
 

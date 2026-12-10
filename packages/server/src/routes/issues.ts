@@ -8,16 +8,17 @@ import {
   ClaimSchema as CoreClaimSchema,
   type ConciseIssueSchema as CoreConciseIssueSchema,
   CreateIssueSchema as CoreCreateIssueSchema,
+  EditIssueSchema as CoreEditIssueSchema,
   EpicProgressSchema as CoreEpicProgressSchema,
   IssueSchema as CoreIssueSchema,
   MoveIssueSchema as CoreMoveIssueSchema,
   MoveToBoardSchema as CoreMoveToBoardSchema,
   QuestionSchema as CoreQuestionSchema,
   SetParentSchema as CoreSetParentSchema,
-  UpdateIssueSchema as CoreUpdateIssueSchema,
   claimIssue,
   createIssue,
   type Database,
+  editIssue,
   getIssueDetail,
   ListIssuesSchema,
   listIssues,
@@ -27,7 +28,6 @@ import {
   removeBlocker,
   restoreIssue,
   setParent,
-  updateIssue,
 } from "@ashlog/core";
 import { createRoute, z } from "@hono/zod-openapi";
 import { ErrorSchema, newRouter } from "../errors.ts";
@@ -116,17 +116,38 @@ const CreateIssueSchema = CoreCreateIssueSchema.extend({
   description: CoreCreateIssueSchema.shape.description.clone().openapi({ description: "Markdown" }),
 }).openapi("CreateIssue");
 
-const UpdateIssueSchema = CoreUpdateIssueSchema.extend({
-  readiness: CoreUpdateIssueSchema.shape.readiness.clone().openapi({
+const E = CoreEditIssueSchema.shape;
+/** Every change PATCH /issues/{ref} and the update_issue tool make in one call. */
+export const EditIssueSchema = CoreEditIssueSchema.extend({
+  readiness: E.readiness.clone().openapi({
     description: "Whether and by whom the issue can be picked up; a closed issue's cannot change",
   }),
-  modelTier: CoreUpdateIssueSchema.shape.modelTier.clone().openapi({
+  modelTier: E.modelTier.clone().openapi({
     description: "The issue's own model tier; null clears it so it inherits again",
   }),
-  if_version: CoreUpdateIssueSchema.shape.if_version.clone().openapi({
+  columnId: E.columnId.clone().openapi({
+    description: "The column to move to (its status); with only position, its own column",
+  }),
+  position: E.position.clone().openapi({
+    description:
+      'Where in the column: "top", "bottom", { "before": key } or { "after": key }. Top when a columnId comes without one',
+    example: "top",
+  }),
+  parent: E.parent.clone().openapi({
+    description: "The new parent's key or id, or null to clear it",
+    example: "ASH-7",
+  }),
+  addLabels: E.addLabels.clone().openapi({
+    description: "Labels of the issue's board to attach, by name or id",
+    example: ["ui"],
+  }),
+  removeLabels: E.removeLabels.clone().openapi({
+    description: "Labels of the issue's board to detach, by name or id",
+  }),
+  if_version: E.if_version.clone().openapi({
     description: "Apply only if the issue is still at this version; otherwise 409 conflict",
   }),
-}).openapi("UpdateIssue");
+}).openapi("EditIssue");
 
 export const ConciseIssueSchema = IssueSchema.pick({
   key: true,
@@ -150,7 +171,7 @@ const LinkedIssueSchema = ConciseIssueSchema.extend({
   open: z.boolean().openapi({ description: "False once it is closed (Done or Canceled)" }),
 }).openapi("LinkedIssue");
 
-const AddBlockerSchema = CoreAddBlockerSchema.extend({
+export const AddBlockerSchema = CoreAddBlockerSchema.extend({
   blocker: CoreAddBlockerSchema.shape.blocker.clone().openapi({
     description: "The blocking issue's key or id, on any board",
     example: "GAME-3",
@@ -364,15 +385,18 @@ const getIssueRoute = createRoute({
 const updateIssueRoute = createRoute({
   method: "patch",
   path: "/issues/{ref}",
-  summary: "Change an issue's type, title, description or readiness",
-  request: { params: IssueRefParam, body: body(UpdateIssueSchema) },
+  summary:
+    "Change an issue's fields, column, parent and labels in one all-or-nothing call; only the fields sent change",
+  request: { params: IssueRefParam, body: body(EditIssueSchema) },
   responses: {
     200: json(IssueSchema, "The updated issue"),
-    400: error("Invalid title, description or ticket type (validation_failed)"),
-    404: error("No issue has this key or id"),
+    400: error(
+      "Invalid field, or a position next to an issue outside the target column (validation_failed)",
+    ),
+    404: error("No such issue, parent, column on the issue's board, or label"),
     409: json(
       z.union([IssueConflictSchema, ErrorSchema]),
-      "if_version does not match (conflict; `current` is the issue), a readiness change on a closed issue (issue_closed), or leaving Needs info while a question is open (questions_open)",
+      "if_version does not match (conflict; `current` is the issue), a readiness change on a closed issue (issue_closed), leaving Needs info while a question is open (questions_open), hierarchy_invalid, parent_cycle, label_archived or label_other_board",
     ),
     403: error("An agent token outside its held issue (outside_held_issue)"),
   },
@@ -546,6 +570,6 @@ export function issueRoutes(db: Database) {
       c.json(moveToBoard(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
     )
     .openapi(updateIssueRoute, (c) =>
-      c.json(updateIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
+      c.json(editIssue(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")), 200),
     );
 }

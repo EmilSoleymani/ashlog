@@ -13,11 +13,11 @@ import { ErrorSchema, newRouter } from "../errors.ts";
 
 // Shapes come from the core; cloning picks up `.openapi()` (see routes/boards.ts).
 // A note is a union on `kind`: decision, risk, learning or update.
-const EpicNoteSchema = CoreEpicNoteSchema.clone().openapi("EpicNote", {
+export const EpicNoteSchema = CoreEpicNoteSchema.clone().openapi("EpicNote", {
   description:
     "A Decision, Risk, Learning or Update on an epic, with its author, time and related issue keys",
 });
-const AddEpicNoteSchema = CoreAddEpicNoteSchema.clone().openapi("AddEpicNote", {
+export const AddEpicNoteSchema = CoreAddEpicNoteSchema.clone().openapi("AddEpicNote", {
   description: "An Update holds at most 250 words; relatedIssues are issue keys or ids",
 });
 const EditEpicNoteSchema = CoreEditEpicNoteSchema.clone().openapi("EditEpicNote", {

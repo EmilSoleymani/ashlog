@@ -3,7 +3,7 @@ import { z } from "zod";
 import { created, diff, recordActivity } from "./activity.ts";
 import { type Actor, checkActor } from "./actors.ts";
 import { type BoardRow, getBoardRow } from "./board-rows.ts";
-import type { Database } from "./db/index.ts";
+import { type Database, transact } from "./db/index.ts";
 import { issueLabels, issues, labels } from "./db/schema.ts";
 import { AshlogError, notFound } from "./errors.ts";
 import { checkWrite } from "./held-issue.ts";
@@ -249,7 +249,7 @@ function changeLabels(
   now: Date,
 ): Issue {
   checkActor(actor);
-  return db.transaction(() => {
+  return transact(db, () => {
     const issue = getIssue(db, ref);
     checkWrite(db, actor, { kind: "issue", issue });
     const label = resolveLabel(db, issue, labelRef);

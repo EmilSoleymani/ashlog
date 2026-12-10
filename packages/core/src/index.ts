@@ -96,6 +96,7 @@ export {
   type Resolver,
   resolveHost,
 } from "./destinations.ts";
+export { type EditIssueInput, EditIssueSchema, editIssue } from "./edit-issue.ts";
 export {
   type AddEpicNoteInput,
   AddEpicNoteSchema,
