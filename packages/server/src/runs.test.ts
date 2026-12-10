@@ -1,4 +1,4 @@
-import { createTestDatabase, createToken, DEFAULT_PERSON } from "@ashlog/core";
+import { createTestDatabase, createToken, DEFAULT_PERSON, sweepRuns } from "@ashlog/core";
 import { describe, expect, it } from "vitest";
 import { testApp } from "./test-app.ts";
 
@@ -26,7 +26,7 @@ function setup() {
       id: number;
       lastHeartbeatAt: string;
     };
-  return { app, send, startRun };
+  return { db, app, send, startRun };
 }
 
 describe("runs over HTTP", () => {
@@ -80,6 +80,19 @@ describe("runs over HTTP", () => {
     const end = await send("POST", "/runs/end", { run: run.id });
     expect(end.status).toBe(200);
     expect(await end.json()).toMatchObject({ id: run.id, endedAt: expect.any(String) });
+    const after = await send("POST", "/runs/heartbeat", { run: run.id });
+    expect(after.status).toBe(403);
+    expect(await after.json()).toMatchObject({ code: "run_required" });
+  });
+
+  it("a stale run shows staleAt until its next call; a dead run is ended", async () => {
+    const { db, send, startRun } = setup();
+    const run = await startRun();
+    const later = (minutes: number) => new Date(Date.parse(run.lastHeartbeatAt) + minutes * 60_000);
+    expect(sweepRuns(db, later(60)).stale).toEqual([run.id]);
+    const beat = await send("POST", "/runs/heartbeat", { run: run.id });
+    expect(await beat.json()).toMatchObject({ staleAt: null, endReason: null });
+    expect(sweepRuns(db, later(24 * 60)).dead).toEqual([run.id]);
     const after = await send("POST", "/runs/heartbeat", { run: run.id });
     expect(after.status).toBe(403);
     expect(await after.json()).toMatchObject({ code: "run_required" });

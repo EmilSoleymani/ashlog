@@ -1,4 +1,4 @@
-import { DEFAULT_OWNER_ID } from "@ashlog/core";
+import { createTestDatabase, createToken, DEFAULT_OWNER_ID, DEFAULT_PERSON } from "@ashlog/core";
 import { describe, expect, it } from "vitest";
 import { testApp } from "./test-app.ts";
 
@@ -83,6 +83,45 @@ describe("PATCH /boards/{key}", () => {
     expect(rekey.status).toBe(400);
     expect(await rekey.json()).toMatchObject({ code: "board_key_immutable" });
     expect(await (await send("GET", "/boards/ASHX")).json()).toMatchObject({ code: "not_found" });
+  });
+
+  it("sets stale and dead times, refusing dead not longer than stale and agent tokens", async () => {
+    const db = createTestDatabase();
+    const app = testApp(db);
+    const agent = createToken(db, DEFAULT_PERSON, { kind: "agent", name: "a", agent: "loop" });
+    const patch = (body: unknown, token?: string) =>
+      app.request("/boards/ASH", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+    await app.request("/boards", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ key: "ASH", name: "Ashlog" }),
+    });
+    const res = await patch({ staleAfterMinutes: 30, deadAfterMinutes: 120 });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ staleAfterMinutes: 30, deadAfterMinutes: 120 });
+    const bad = await patch({ deadAfterMinutes: 30 });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ code: "validation_failed" });
+    const run = await app.request("/runs", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${agent.secret}` },
+      body: JSON.stringify({ harness: "Claude Code", host: "cloud", sessionLink: "https://s/1" }),
+    });
+    const { id } = (await run.json()) as { id: number };
+    const byAgent = await app.request(`/boards/ASH?run_id=${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", authorization: `Bearer ${agent.secret}` },
+      body: JSON.stringify({ staleAfterMinutes: 5 }),
+    });
+    expect(byAgent.status).toBe(403);
+    expect(await byAgent.json()).toMatchObject({ code: "person_only" });
   });
 });
 

@@ -41,6 +41,11 @@ export const boards = sqliteTable(
     allowPrivateDestinations: integer("allow_private_destinations", { mode: "boolean" })
       .notNull()
       .default(false),
+    // How long a run holding one of the board's issues may go without a
+    // heartbeat before it is stale, and before it is dead and loses its claim
+    // (CONTEXT.md: Heartbeat, ADR 0003). Dead is always the longer one.
+    staleAfterMinutes: integer("stale_after_minutes").notNull().default(60),
+    deadAfterMinutes: integer("dead_after_minutes").notNull().default(720),
     // Set while the board is archived (CONTEXT.md: Archived). Its issues are then
     // hidden from lists but still found by key.
     archivedAt: text("archived_at"),
@@ -402,8 +407,11 @@ export const apiTokens = sqliteTable(
   (t) => [uniqueIndex("api_tokens_secret_hash").on(t.secretHash)],
 );
 
+export const RUN_END_REASONS = ["end_run", "dead"] as const;
+
 // One execution of an agent (CONTEXT.md: Run, ADR 0003). The server makes the id;
-// any call carrying it moves `last_heartbeat_at`. `ended_at` is set by end_run.
+// any call carrying it moves `last_heartbeat_at`. `ended_at` is set by end_run,
+// or by the sweep when the run is dead.
 export const runs = sqliteTable(
   "runs",
   {
@@ -418,6 +426,10 @@ export const runs = sqliteTable(
     startedAt: text("started_at").notNull(),
     lastHeartbeatAt: text("last_heartbeat_at").notNull(),
     endedAt: text("ended_at"),
+    // When the sweep marked it stale; a heartbeat clears it.
+    staleAt: text("stale_at"),
+    // Why it ended: end_run, or the sweep found it dead.
+    endReason: text("end_reason", { enum: RUN_END_REASONS }),
   },
   (t) => [index("runs_agent_id").on(t.agentId, t.id)],
 );

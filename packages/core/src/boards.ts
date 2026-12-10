@@ -16,6 +16,10 @@ export const BOARD_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,9}$/;
 
 const NAME_MAX = 100;
 
+/** Stale and dead times run from 1 minute to 30 days. */
+export const EXPIRY_MAX_MINUTES = 30 * 24 * 60;
+const minutes = z.number().int().min(1).max(EXPIRY_MAX_MINUTES);
+
 /** A board with its columns, left to right. */
 export const BoardSchema = createSelectSchema(boards)
   .omit({ nextIssueNumber: true })
@@ -33,8 +37,17 @@ export type CreateBoardInput = z.infer<typeof CreateBoardSchema>;
 export const UpdateBoardSchema = createInsertSchema(boards, {
   key: z.string(),
   name: boardName,
+  staleAfterMinutes: minutes,
+  deadAfterMinutes: minutes,
 })
-  .pick({ key: true, name: true, defaultModelTier: true, allowPrivateDestinations: true })
+  .pick({
+    key: true,
+    name: true,
+    defaultModelTier: true,
+    allowPrivateDestinations: true,
+    staleAfterMinutes: true,
+    deadAfterMinutes: true,
+  })
   .partial();
 export type UpdateBoardInput = z.infer<typeof UpdateBoardSchema>;
 
@@ -45,7 +58,8 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const where = issue?.path.length ? ` at ${issue.path.join(".")}` : "";
   throw validationFailed(
     `Invalid board${where}: ${issue?.message ?? "validation failed"}.`,
-    `Board names are 1-${NAME_MAX} characters; default model tiers are ${MODEL_TIERS.join(", ")}.`,
+    `Board names are 1-${NAME_MAX} characters; default model tiers are ${MODEL_TIERS.join(", ")}; ` +
+      `stale and dead times are whole minutes from 1 to ${EXPIRY_MAX_MINUTES}.`,
   );
 }
 
@@ -55,6 +69,28 @@ function checkKey(key: string): void {
       "board_key_invalid",
       `"${key}" is not a valid board key.`,
       "Use 2-10 uppercase letters or digits, starting with a letter, such as ASH.",
+    );
+  }
+}
+
+/** Only a person sets stale and dead times, and dead stays the longer one. */
+function checkExpiry(
+  actor: Actor,
+  changes: UpdateBoardInput,
+  next: { staleAfterMinutes: number; deadAfterMinutes: number },
+): void {
+  if (changes.staleAfterMinutes === undefined && changes.deadAfterMinutes === undefined) return;
+  if (actor.kind !== "person") {
+    throw new AshlogError(
+      "person_only",
+      "Only a person can set a board's stale and dead times.",
+      "Use a person token.",
+    );
+  }
+  if (next.deadAfterMinutes <= next.staleAfterMinutes) {
+    throw validationFailed(
+      `Dead after ${next.deadAfterMinutes} minutes must be longer than stale after ${next.staleAfterMinutes}.`,
+      "Set deadAfterMinutes above staleAfterMinutes; send both to change them together.",
     );
   }
 }
@@ -124,9 +160,10 @@ export function getBoard(db: Database, key: string): Board {
 }
 
 /**
- * Renames a board, sets its default model tier, or lets its notification
- * channels reach private addresses. Its key cannot change in v1,
- * because issue keys carry it.
+ * Renames a board, sets its default model tier, lets its notification
+ * channels reach private addresses, or sets how long its runs may stay quiet
+ * before they are stale or dead (only a person, and dead longer than stale).
+ * Its key cannot change in v1, because issue keys carry it.
  */
 export function updateBoard(
   db: Database,
@@ -149,11 +186,16 @@ export function updateBoard(
     name: changes.name ?? board.name,
     defaultModelTier: changes.defaultModelTier ?? board.defaultModelTier,
     allowPrivateDestinations: changes.allowPrivateDestinations ?? board.allowPrivateDestinations,
+    staleAfterMinutes: changes.staleAfterMinutes ?? board.staleAfterMinutes,
+    deadAfterMinutes: changes.deadAfterMinutes ?? board.deadAfterMinutes,
   };
+  checkExpiry(actor, changes, next);
   const changed = diff(board, { ...board, ...next }, [
     "name",
     "defaultModelTier",
     "allowPrivateDestinations",
+    "staleAfterMinutes",
+    "deadAfterMinutes",
   ]);
   if (Object.keys(changed).length === 0) return board;
   const updatedAt = now.toISOString();
