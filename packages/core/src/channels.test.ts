@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -258,8 +259,18 @@ describe("secret key", () => {
     const path = join(dir, "ashlog.db.key");
     const made = loadSecretKey(path, {});
     expect(made).toHaveLength(32);
-    // Windows has no POSIX permission bits: Node reports 0o666 whatever mode was asked for.
-    if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
+    if (process.platform === "win32") {
+      // Windows has no POSIX permission bits (Node reports 0o666): check the ACL instead.
+      const user = execFileSync("whoami", { encoding: "utf8" }).trim().toLowerCase();
+      const entries = execFileSync("icacls", [path], { encoding: "utf8" })
+        .replace(path, "")
+        .split(/\r?\n/)
+        .map((line) => line.trim().toLowerCase())
+        .filter((line) => line.includes(":("));
+      expect(entries).toEqual([`${user}:(f)`]); // one entry, the user's, none inherited
+    } else {
+      expect(statSync(path).mode & 0o777).toBe(0o600);
+    }
     expect(loadSecretKey(path, {})).toEqual(made);
     const sealed = secretBox(made).seal("hi");
     expect(secretBox(loadSecretKey(path, {})).open(sealed)).toBe("hi");
@@ -267,5 +278,41 @@ describe("secret key", () => {
     expect(loadSecretKey(path, { ASHLOG_SECRET_KEY: hex })).toEqual(Buffer.from(hex, "hex"));
     expect(() => loadSecretKey(path, { ASHLOG_SECRET_KEY: "short" })).toThrow(/32-byte/);
     expect(readFileSync(path, "utf8").trim()).toBe(made.toString("base64"));
+  });
+
+  it("locks a new key file down on Windows before writing the key", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ashlog-key-"));
+    const path = join(dir, "ashlog.db.key");
+    const seen: string[] = [];
+    const key = loadSecretKey(
+      path,
+      {},
+      {
+        platform: "win32",
+        lockOnWindows: (p) => seen.push(`${p}:${readFileSync(p, "utf8")}`),
+      },
+    );
+    expect(seen).toEqual([`${path}:`]); // locked while still empty
+    expect(readFileSync(path, "utf8").trim()).toBe(key.toString("base64"));
+  });
+
+  it("refuses to start on Windows when the key file cannot be locked down", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ashlog-key-"));
+    const path = join(dir, "ashlog.db.key");
+    const options = {
+      platform: "win32" as const,
+      lockOnWindows: () => {
+        throw new Error("icacls: Access is denied.");
+      },
+    };
+    expect(() => loadSecretKey(path, {}, options)).toThrow(
+      `Could not make the secret key file ${path} readable by the current user only`,
+    );
+    expect(existsSync(path)).toBe(false); // the next start tries again
+    const hex = "cd".repeat(32);
+    expect(loadSecretKey(path, { ASHLOG_SECRET_KEY: hex }, options)).toEqual(
+      Buffer.from(hex, "hex"),
+    );
+    expect(existsSync(path)).toBe(false);
   });
 });

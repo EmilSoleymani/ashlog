@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 
 // Channel secrets are sealed with AES-256-GCM under a key that is never stored in
 // the database (ADR 0005): ASHLOG_SECRET_KEY if set, otherwise a key file made on
@@ -63,11 +64,37 @@ function decodeKey(text: string, where: string): Buffer {
   return key;
 }
 
+/** Restricts a key file to the user running Ashlog; throws when it cannot. */
+export type KeyFileLock = (path: string) => void;
+
+/**
+ * Windows ignores POSIX modes, so a new file inherits its folder's ACL. Drop the
+ * inherited entries and grant full control to the current user alone.
+ */
+export const lockKeyFileOnWindows: KeyFileLock = (path) => {
+  const user = execFileSync("whoami", { encoding: "utf8", windowsHide: true }).trim();
+  execFileSync("icacls", [path, "/inheritance:r", "/grant:r", `${user}:F`], {
+    stdio: "pipe",
+    windowsHide: true,
+  });
+};
+
+export interface KeyFileOptions {
+  /** Defaults to process.platform. */
+  platform?: NodeJS.Platform;
+  /** How the file is locked down on Windows; defaults to lockKeyFileOnWindows. */
+  lockOnWindows?: KeyFileLock;
+}
+
 /**
  * The key for channel secrets: ASHLOG_SECRET_KEY when set, otherwise the key
  * file, which is made (readable by its owner only) when missing.
  */
-export function loadSecretKey(keyPath: string, env: Record<string, string | undefined>): Buffer {
+export function loadSecretKey(
+  keyPath: string,
+  env: Record<string, string | undefined>,
+  options: KeyFileOptions = {},
+): Buffer {
   const fromEnv = env.ASHLOG_SECRET_KEY;
   if (fromEnv) return decodeKey(fromEnv, "ASHLOG_SECRET_KEY");
   try {
@@ -76,6 +103,24 @@ export function loadSecretKey(keyPath: string, env: Record<string, string | unde
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
   }
   const key = randomBytes(KEY_BYTES);
-  writeFileSync(keyPath, `${key.toString("base64")}\n`, { mode: 0o600, flag: "wx" });
+  const text = `${key.toString("base64")}\n`;
+  if ((options.platform ?? process.platform) !== "win32") {
+    writeFileSync(keyPath, text, { mode: 0o600, flag: "wx" });
+    return key;
+  }
+  // Lock the empty file down first, so the key is never written where others can read it.
+  writeFileSync(keyPath, "", { flag: "wx" });
+  try {
+    (options.lockOnWindows ?? lockKeyFileOnWindows)(keyPath);
+  } catch (err) {
+    rmSync(keyPath, { force: true });
+    const reason = err instanceof Error ? err.message.trim() : String(err);
+    throw new Error(
+      `Could not make the secret key file ${keyPath} readable by the current user only, ` +
+        `so Ashlog will not start with it (${reason}). Fix the folder's permissions, ` +
+        "or set ASHLOG_SECRET_KEY (make one with: openssl rand -base64 32).",
+    );
+  }
+  writeFileSync(keyPath, text, { flag: "r+" });
   return key;
 }
