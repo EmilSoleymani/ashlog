@@ -228,7 +228,15 @@ export {
   SearchIssuesSchema,
   searchIssues,
 } from "./search.ts";
-export { ephemeralSecretBox, loadSecretKey, type SecretBox, secretBox } from "./secrets.ts";
+export {
+  ephemeralSecretBox,
+  type KeyFileLock,
+  type KeyFileOptions,
+  loadSecretKey,
+  lockKeyFileOnWindows,
+  type SecretBox,
+  secretBox,
+} from "./secrets.ts";
 export {
   AGENT_NAME_PATTERN,
   authenticate,
