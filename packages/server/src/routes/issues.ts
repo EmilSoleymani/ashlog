@@ -294,12 +294,15 @@ const body = <T extends z.ZodType>(schema: T) => ({
 const createIssueRoute = createRoute({
   method: "post",
   path: "/boards/{key}/issues",
-  summary: "Create an issue (Needs triage, in the board's first Todo column)",
+  summary:
+    "Create an issue (Needs triage, in the board's first Todo column), optionally under a parent",
   request: { params: BoardKeyParam, body: body(CreateIssueSchema) },
   responses: {
     201: json(IssueSchema, "The new issue"),
     400: error("Invalid title, description or ticket type (validation_failed)"),
-    404: error("No board has this key"),
+    404: error("No board has this key, or no such parent issue"),
+    409: error("The parent breaks the three-level hierarchy (hierarchy_invalid)"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -325,6 +328,7 @@ const moveIssueRoute = createRoute({
     400: error("Invalid position, or the anchor issue is not in the target column"),
     404: error("No such issue, anchor issue or column on the issue's board"),
     409: json(IssueConflictSchema, "if_version does not match (conflict); `current` is the issue"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -342,6 +346,7 @@ const moveToBoardRoute = createRoute({
       z.union([IssueConflictSchema, ErrorSchema]),
       "hierarchy_invalid (it has a parent: move the parent instead), column_category_required (the board has no column in a moved issue's status category), or an if_version conflict (`current` is the issue)",
     ),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -369,6 +374,7 @@ const updateIssueRoute = createRoute({
       z.union([IssueConflictSchema, ErrorSchema]),
       "if_version does not match (conflict; `current` is the issue), a readiness change on a closed issue (issue_closed), or leaving Needs info while a question is open (questions_open)",
     ),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -387,6 +393,7 @@ const setParentRoute = createRoute({
       }).openapi("SetParentConflict"),
       "hierarchy_invalid (an epic, another board, or below a sub-issue), parent_cycle (the path is in the message), or an if_version conflict (`current` is the issue)",
     ),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -398,6 +405,7 @@ const archiveIssueRoute = createRoute({
   responses: {
     200: json(IssueSchema, "The archived issue; archiving it again changes nothing"),
     404: error("No issue has this key or id"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -409,6 +417,7 @@ const restoreIssueRoute = createRoute({
   responses: {
     200: json(IssueSchema, "The restored issue; restoring it again changes nothing"),
     404: error("No issue has this key or id"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -480,6 +489,7 @@ const addBlockerRoute = createRoute({
     409: error(
       "link_cycle (the path is in the message) or link_invalid (one sits under the other)",
     ),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -491,6 +501,7 @@ const removeBlockerRoute = createRoute({
   responses: {
     200: json(IssueSchema, "The issue, with Blocked recomputed"),
     404: error("No such issue, or it is not blocked by that issue"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 

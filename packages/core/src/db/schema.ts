@@ -131,6 +131,9 @@ export const issues = sqliteTable(
     // When a run last handed the issue back done (CONTEXT.md: Hand back). Claim
     // next marks the comments made after it as new; null until the first one.
     doneHandedBackAt: text("done_handed_back_at"),
+    // The agent run that created the issue, null for a person's. An agent may
+    // edit the sub-issues its own run created under its held issue.
+    createdRunId: integer("created_run_id").references((): AnySQLiteColumn => runs.id),
     version: integer("version").notNull().default(1),
     // Set while the issue is archived: hidden from lists, still found by key and linked.
     archivedAt: text("archived_at"),

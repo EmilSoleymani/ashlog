@@ -1,0 +1,1 @@
+ALTER TABLE `issues` ADD `created_run_id` integer REFERENCES runs(id);

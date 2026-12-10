@@ -589,6 +589,17 @@
             "type": "string",
             "maxLength": 65536,
             "description": "Markdown"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "integer"
+              }
+            ]
           }
         },
         "required": [
@@ -3480,6 +3491,16 @@
               }
             }
           },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The board key is taken (board_key_taken)",
             "content": {
@@ -3570,6 +3591,16 @@
               }
             }
           },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No board has this key",
             "content": {
@@ -3604,6 +3635,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -3694,6 +3735,16 @@
           },
           "400": {
             "description": "Invalid name or model tier, or an attempt to change the key (board_key_immutable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3807,6 +3858,16 @@
               }
             }
           },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No board has this key",
             "content": {
@@ -3877,6 +3938,16 @@
               }
             }
           },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such board, or no such column on it",
             "content": {
@@ -3918,6 +3989,16 @@
           "204": {
             "description": "The column is gone"
           },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such board, or no such column on it",
             "content": {
@@ -3943,7 +4024,7 @@
     },
     "/boards/{key}/issues": {
       "post": {
-        "summary": "Create an issue (Needs triage, in the board's first Todo column)",
+        "summary": "Create an issue (Needs triage, in the board's first Todo column), optionally under a parent",
         "parameters": [
           {
             "schema": {
@@ -3986,8 +4067,28 @@
               }
             }
           },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "No board has this key",
+            "description": "No board has this key, or no such parent issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The parent breaks the three-level hierarchy (hierarchy_invalid)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4325,6 +4426,16 @@
               }
             }
           },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No issue has this key or id",
             "content": {
@@ -4394,6 +4505,16 @@
           },
           "400": {
             "description": "Invalid body (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4472,6 +4593,16 @@
               }
             }
           },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such issue or blocker",
             "content": {
@@ -4533,6 +4664,16 @@
               }
             }
           },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such issue, or it is not blocked by that issue",
             "content": {
@@ -4573,6 +4714,16 @@
               }
             }
           },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No issue has this key or id",
             "content": {
@@ -4609,6 +4760,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -4874,6 +5035,16 @@
               }
             }
           },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such issue, anchor issue or column on the issue's board",
             "content": {
@@ -4936,6 +5107,16 @@
           },
           "400": {
             "description": "Invalid body (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5094,6 +5275,16 @@
               }
             }
           },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No board has this key",
             "content": {
@@ -5174,6 +5365,16 @@
               }
             }
           },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such board, or no such label on it",
             "content": {
@@ -5236,6 +5437,16 @@
           },
           "400": {
             "description": "The label belongs to another board (label_other_board)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5307,6 +5518,16 @@
           },
           "400": {
             "description": "The label belongs to another board (label_other_board)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5925,6 +6146,16 @@
               }
             }
           },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such epic, or no such related issue",
             "content": {
@@ -5999,6 +6230,16 @@
           },
           "400": {
             "description": "Invalid fields (validation_failed), or an Update over 250 words (update_too_long)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
             "content": {
               "application/json": {
                 "schema": {

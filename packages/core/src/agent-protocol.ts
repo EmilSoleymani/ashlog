@@ -27,6 +27,8 @@ const MEANINGS: Record<ErrorCode, string> = {
   token_read_only: "The token is read-only; use one that may write.",
   person_only: "Only a person token may do this.",
   agent_only: "Only an agent token may do this.",
+  outside_held_issue:
+    "An agent changes only its held issue, its own sub-issues under it, links involving it and its epic's notes; comment instead.",
   run_holds_claim: "Your run already holds an issue; hand it back before claiming another.",
   questions_open: "The issue has open questions, so its readiness stays Needs info.",
   run_required: "Carry a live run of your agent; call start_run for one.",
@@ -54,7 +56,7 @@ Start each execution with \`start_run\` (harness, host, session link, model); it
 An agent gets work only through \`claim_next\` with the boards it works on: the server claims the highest-ranked pickable issue in one step. Pickable means Ready for agent, not blocked by an open issue and not held. One claim per run. People may claim, take over or release any issue; their claims never expire.
 
 ## What an agent may change
-Only the issue its run holds, sub-issues it creates under it, blocked-by links that involve it, and epic notes on its epic. It may comment on any issue. Leave a comment instead of editing anything else.
+Only the issue its run holds, sub-issues it creates under it, blocked-by links that involve it, and epic notes on its epic. It may comment on any issue. Create a sub-issue by sending \`parent\` with your held issue's key; you may mark your own sub-issues Ready for agent and set their tier, but not your held issue's. Anything else fails with \`outside_held_issue\`: leave a comment instead.
 
 ## Hand back
 End every claim with \`hand_back\`: **done** (every pull request for the issue is open), **needs a person** (with questions), or **gave up** (with what you tried). Gave up, expiry and a run ending while holding a claim are send-backs: the issue returns to Todo, and after two in a row it drops to Needs triage.

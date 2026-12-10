@@ -6,6 +6,7 @@ import { type BoardRow, getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
 import { boards, columns, issueKeyAliases, issueLabels, issues, labels } from "./db/schema.ts";
 import { AshlogError, conflict, hierarchyInvalid } from "./errors.ts";
+import { checkWrite } from "./held-issue.ts";
 import { edgeRank, getIssue, type Issue, parse } from "./issues.ts";
 import { findLabel } from "./labels.ts";
 
@@ -114,6 +115,7 @@ export function moveToBoard(
         root,
       );
     }
+    checkWrite(db, actor, { kind: "issue", issue: root });
     if (root.parentKey !== null) {
       throw hierarchyInvalid(
         `${root.key} sits under ${root.parentKey}, and a parent and its children stay on one board.`,

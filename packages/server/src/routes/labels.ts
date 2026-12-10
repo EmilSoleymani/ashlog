@@ -119,6 +119,7 @@ const createLabelRoute = createRoute({
     400: error("Invalid name or colour (validation_failed)"),
     404: error("No board has this key"),
     409: error("The board already has a label with this name (label_name_taken)"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -132,6 +133,7 @@ const updateLabelRoute = createRoute({
     400: error("Invalid name or colour (validation_failed)"),
     404: error("No such board, or no such label on it"),
     409: error("The board already has a label with this name (label_name_taken)"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -145,6 +147,7 @@ const labelIssueRoute = createRoute({
     400: error("The label belongs to another board (label_other_board)"),
     404: error("No such issue, or no such label on its board"),
     409: error("The label is archived (label_archived)"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 
@@ -157,6 +160,7 @@ const unlabelIssueRoute = createRoute({
     200: json(IssueSchema, "The issue with its labels"),
     400: error("The label belongs to another board (label_other_board)"),
     404: error("No such issue, or no such label on its board"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
   },
 });
 

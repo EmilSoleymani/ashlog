@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "9a02f1a9-5b87-4c97-b869-053435a6f656",
+  "id": "18806607-deb3-4ba9-aaed-7c81c642d494",
   "prevIds": ["8b842152-e6a9-48f6-ae79-47da05301b37"],
   "ddl": [
     {
@@ -66,10 +66,6 @@
     },
     {
       "name": "notification_channels",
-      "entityType": "tables"
-    },
-    {
-      "name": "questions",
       "entityType": "tables"
     },
     {
@@ -149,16 +145,6 @@
     {
       "table": "activity",
       "name": "channel_id",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "activity",
-      "name": "question_id",
       "type": "integer",
       "notNull": false,
       "autoincrement": false,
@@ -1018,6 +1004,16 @@
     },
     {
       "table": "issues",
+      "name": "created_run_id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "issues",
       "name": "version",
       "type": "integer",
       "notNull": true,
@@ -1239,126 +1235,6 @@
     {
       "table": "notification_channels",
       "name": "updated_at",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "questions",
-      "name": "id",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": true,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "questions",
-      "name": "issue_id",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "questions",
-      "name": "question",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "questions",
-      "name": "options",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "questions",
-      "name": "recommended",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "questions",
-      "name": "reason",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "questions",
-      "name": "context",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "''",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "questions",
-      "name": "state",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "'open'",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "questions",
-      "name": "actor_kind",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "questions",
-      "name": "actor_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "questions",
-      "name": "run_id",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "questions",
-      "name": "created_at",
       "type": "text",
       "notNull": true,
       "autoincrement": false,
@@ -1721,24 +1597,6 @@
       "entityType": "indexes"
     },
     {
-      "table": "questions",
-      "name": "questions_issue_id",
-      "columns": [
-        {
-          "value": "issue_id",
-          "isExpression": false
-        },
-        {
-          "value": "id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
       "table": "runs",
       "name": "runs_agent_id",
       "columns": [
@@ -1999,6 +1857,17 @@
       "entityType": "fks"
     },
     {
+      "table": "issues",
+      "name": "fk_issues_created_run_id_runs_id_fk",
+      "columns": ["created_run_id"],
+      "tableTo": "runs",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "labels",
       "name": "fk_labels_board_id_boards_id_fk",
       "columns": ["board_id"],
@@ -2014,28 +1883,6 @@
       "name": "fk_notification_channels_board_id_boards_id_fk",
       "columns": ["board_id"],
       "tableTo": "boards",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "NO ACTION",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "questions",
-      "name": "fk_questions_issue_id_issues_id_fk",
-      "columns": ["issue_id"],
-      "tableTo": "issues",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "NO ACTION",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "questions",
-      "name": "fk_questions_run_id_runs_id_fk",
-      "columns": ["run_id"],
-      "tableTo": "runs",
       "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
@@ -2161,13 +2008,6 @@
     {
       "table": "notification_channels",
       "name": "notification_channels_pk",
-      "columns": ["id"],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "questions",
-      "name": "questions_pk",
       "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
