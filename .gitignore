@@ -8,5 +8,6 @@ coverage/
 .env.*
 test-results/
 playwright-report/
+proof-results/
 .DS_Store
 *.bak
