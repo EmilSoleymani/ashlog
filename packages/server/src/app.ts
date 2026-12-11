@@ -89,7 +89,7 @@ export function createApp({
   notifier = createNotifier(db, channels, { publicUrl: DEFAULT_PUBLIC_URL }),
 }: AppOptions) {
   const app = newRouter();
-  const mcp = mcpHandler(db);
+  const mcp = mcpHandler(db, notifier);
   app.openAPIRegistry.register("Error", ErrorSchema);
   app.openAPIRegistry.registerComponent("securitySchemes", "bearer", {
     type: "http",
