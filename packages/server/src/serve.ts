@@ -13,6 +13,7 @@ import {
 } from "@ashlog/core";
 import { type ServerType, serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
+import { DEFAULT_WEB_ROOT } from "./web.ts";
 
 export interface StartOptions {
   port: number;
@@ -29,6 +30,8 @@ export interface StartOptions {
   env?: Record<string, string | undefined>;
   /** Where links in notifications point (ASHLOG_PUBLIC_URL); defaults to the listen address. */
   publicUrl?: string | undefined;
+  /** The built SPA to serve at `/`; defaults to `packages/web/dist`. */
+  webRoot?: string | undefined;
 }
 
 /** The key file for channel secrets: next to the database, so it is backed up with it. */
@@ -73,6 +76,7 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
     channels,
     notifier,
     allowedOrigins: options.allowedOrigins ?? [],
+    webRoot: options.webRoot ?? DEFAULT_WEB_ROOT,
   });
   const setupCode = issueSetupCode(database.db);
   // Stale and dead runs are found by a timer in this process (ADR 0011).

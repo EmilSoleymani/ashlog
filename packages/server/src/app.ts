@@ -34,6 +34,7 @@ import { rosterRoutes } from "./routes/roster.ts";
 import { runRoutes } from "./routes/runs.ts";
 import { searchRoutes } from "./routes/search.ts";
 import { tokenRoutes } from "./routes/tokens.ts";
+import { webHandler } from "./web.ts";
 
 export interface AppOptions {
   db: Database;
@@ -52,6 +53,11 @@ export interface AppOptions {
    * its public URL; left out, one built on `channels` that links to the default address.
    */
   notifier?: Notifier;
+  /**
+   * The built SPA (`packages/web/dist`), served ahead of auth on the routes in
+   * WEB_PUBLIC_ROUTES. Left out, or not built, the app serves the API only.
+   */
+  webRoot?: string;
 }
 
 /** Where message links point when no public URL is given. */
@@ -87,6 +93,7 @@ export function createApp({
   allowedOrigins = [],
   channels = { box: ephemeralSecretBox() },
   notifier = createNotifier(db, channels, { publicUrl: DEFAULT_PUBLIC_URL }),
+  webRoot,
 }: AppOptions) {
   const app = newRouter();
   const mcp = mcpHandler(db, notifier);
@@ -100,6 +107,7 @@ export function createApp({
       "query argument), except POST /runs, which starts one.",
   });
   app.onError(handleError);
+  if (webRoot) app.use(webHandler(webRoot));
   app.use(async (c, next) => {
     const route = `${c.req.method} ${c.req.path}`;
     const client = clientAddress(c);
@@ -135,26 +143,32 @@ export function createApp({
   app.notFound((c) =>
     errorResponse(c, notFound(`No route for ${c.req.method} ${c.req.path}.`, "See openapi.json.")),
   );
-  app.route("/", healthRoutes(db));
-  app.route("/", boardRoutes(db));
-  app.route("/", issueRoutes(db));
-  app.route("/", labelRoutes(db));
-  app.route("/", searchRoutes(db));
-  app.route("/", questionRoutes(db));
-  app.route("/", rosterRoutes(db));
-  app.route("/", commentRoutes(db));
-  app.route("/", epicNoteRoutes(db));
-  app.route("/", activityRoutes(db));
-  app.route("/", tokenRoutes(db));
-  app.route("/", runRoutes(db, notifier));
+  // Chained, so the returned app's type carries every route for the web's typed client.
+  const api = app
+    .route("/", healthRoutes(db))
+    .route("/", boardRoutes(db))
+    .route("/", issueRoutes(db))
+    .route("/", labelRoutes(db))
+    .route("/", searchRoutes(db))
+    .route("/", questionRoutes(db))
+    .route("/", rosterRoutes(db))
+    .route("/", commentRoutes(db))
+    .route("/", epicNoteRoutes(db))
+    .route("/", activityRoutes(db))
+    .route("/", tokenRoutes(db))
+    .route("/", runRoutes(db, notifier));
   app.openAPIRegistry.registerPath(MCP_ROUTE_DOC);
-  app.openapi(agentProtocolRoute, (c) =>
-    c.text(agentProtocol(), 200, { "content-type": "text/markdown; charset=utf-8" }),
-  );
-  app.route("/", channelRoutes(db, channels, notifier));
+  const routes = api
+    .openapi(agentProtocolRoute, (c) =>
+      c.text(agentProtocol(), 200, { "content-type": "text/markdown; charset=utf-8" }),
+    )
+    .route("/", channelRoutes(db, channels, notifier));
   app.doc31("/openapi.json", OPENAPI_CONFIG);
-  return app;
+  return routes;
 }
+
+/** The API's routes and types, for Hono's typed client (`hc<AppType>`). */
+export type AppType = ReturnType<typeof createApp>;
 
 function mcpAuth(header: string | undefined, caller: McpCaller): AuthInfo {
   const token = header?.replace(/^Bearer\s+/i, "").trim() ?? "";
