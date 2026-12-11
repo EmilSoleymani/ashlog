@@ -1,7 +1,34 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { startServer } from "@ashlog/server";
+import { checkServer, resolveShimOptions, runShim, ShimError } from "./mcp.ts";
 import { resolveOptions } from "./options.ts";
+
+if (process.argv[2] === "mcp") {
+  await mcpCommand(process.argv.slice(3));
+  process.exit(0);
+}
+
+/** `ashlog mcp`: MCP over stdio, forwarded to a running server's /mcp. */
+async function mcpCommand(args: string[]): Promise<void> {
+  try {
+    const { values } = parseArgs({
+      args,
+      options: {
+        url: { type: "string" },
+        token: { type: "string" },
+        run: { type: "string" },
+      },
+    });
+    const options = resolveShimOptions(values, process.env);
+    await checkServer(options);
+    await runShim(options);
+  } catch (err) {
+    const message = err instanceof ShimError ? err.message : `failed: ${(err as Error).message}`;
+    process.stderr.write(`ashlog mcp: ${message}\n`);
+    process.exit(1);
+  }
+}
 
 const { values } = parseArgs({
   options: {
