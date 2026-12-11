@@ -7,7 +7,7 @@
     "node": ">=24.15"
   },
   "scripts": {
-    "dev": "pnpm --filter ashlog start",
+    "dev": "pnpm --parallel --filter ashlog --filter @ashlog/web dev",
     "start": "pnpm --filter ashlog start",
     "start:test": "pnpm --filter ashlog start --db /tmp/ashlog-test.db",
     "cleanup": "rm -f /tmp/ashlog-test.db*",

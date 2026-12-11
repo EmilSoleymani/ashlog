@@ -1,0 +1,19 @@
+import { useQuery } from "@tanstack/react-query";
+import { healthQuery } from "@/lib/queries.ts";
+
+/** A placeholder until the app shell lands: shows that the API answers. */
+export function Home() {
+  const health = useQuery(healthQuery);
+  return (
+    <main className="mx-auto flex min-h-svh max-w-xl flex-col justify-center gap-2 p-8">
+      <h1 className="text-2xl font-semibold">Ashlog</h1>
+      <p className="text-muted-foreground">The web UI is being built.</p>
+      <p className="text-sm text-muted-foreground" data-testid="server-status">
+        {health.isPending && "Checking the server…"}
+        {health.isError && `Server unreachable: ${health.error.message}`}
+        {health.data &&
+          `Server ${health.data.status}, version ${health.data.version}, schema ${health.data.schemaVersion}`}
+      </p>
+    </main>
+  );
+}
