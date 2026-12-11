@@ -25,7 +25,9 @@ if (server.backupPath) console.log(`Saved a copy of the database to ${server.bac
 console.log(`Ashlog is running at ${server.url}`);
 if (server.setupCode) {
   console.log(
-    `No person token yet. Trade this one-time setup code for one:\n` +
+    `No person token yet. Sign in at ${server.url}/sign-in with this one-time setup code:\n` +
+      `  ${server.setupCode}\n` +
+      `or trade it for a person token:\n` +
       `  curl -s -X POST ${server.url}/setup/token -H 'content-type: application/json' ` +
       `-d '{"code":"${server.setupCode}"}'`,
   );

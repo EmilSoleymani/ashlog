@@ -21,7 +21,7 @@ describe("serving the SPA", () => {
   const app = createApp({ db: createTestDatabase(), webRoot: root });
 
   it("the web routes are the only public ones besides PUBLIC_ROUTES", () => {
-    expect(PUBLIC_ROUTES).toEqual(["GET /health", "POST /setup/token"]);
+    expect(PUBLIC_ROUTES).toEqual(["GET /health", "POST /setup/token", "POST /session"]);
     expect(WEB_PUBLIC_ROUTES).toEqual([
       "GET /assets/*",
       "GET /favicon.ico",

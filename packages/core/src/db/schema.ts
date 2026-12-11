@@ -415,6 +415,27 @@ export const apiTokens = sqliteTable(
   (t) => [uniqueIndex("api_tokens_secret_hash").on(t.secretHash)],
 );
 
+// A browser session (CONTEXT.md: Browser session, ADR 0019): what the web UI's
+// HttpOnly cookie stands for. Only the SHA-256 hash of the cookie's secret is
+// stored. It acts through the person token it was made from, so revoking or
+// expiring that token ends it; signing out deletes the row.
+export const browserSessions = sqliteTable(
+  "browser_sessions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    tokenId: integer("token_id")
+      .notNull()
+      .references(() => apiTokens.id, { onDelete: "cascade" }),
+    secretHash: text("secret_hash").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("browser_sessions_secret_hash").on(t.secretHash),
+    index("browser_sessions_token").on(t.tokenId),
+  ],
+);
+
 export const RUN_END_REASONS = ["end_run", "dead"] as const;
 
 // One execution of an agent (CONTEXT.md: Run, ADR 0003). The server makes the id;

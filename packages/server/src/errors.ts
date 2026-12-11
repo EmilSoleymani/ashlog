@@ -17,7 +17,13 @@ export function errorResponse(c: Context, err: AshlogError) {
 }
 
 /** Every request carries its actor: whoever the change is made as. */
-export type AppEnv = { Variables: { actor: Actor } };
+export type AppEnv = {
+  Variables: {
+    actor: Actor;
+    /** The browser session cookie's secret, when the request was authorized by it. */
+    session?: string;
+  };
+};
 
 export function newRouter() {
   return new OpenAPIHono<AppEnv>({ defaultHook: validationHook });

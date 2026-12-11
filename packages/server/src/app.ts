@@ -2,10 +2,11 @@ import {
   type Actor,
   AshlogError,
   agentProtocol,
-  authorize,
+  authorizeRequest,
   BadTokenLimiter,
   type ChannelContext,
   checkOrigin,
+  checkSessionOrigin,
   createNotifier,
   createTestDatabase,
   type Database,
@@ -33,7 +34,14 @@ import { questionRoutes } from "./routes/questions.ts";
 import { rosterRoutes } from "./routes/roster.ts";
 import { runRoutes } from "./routes/runs.ts";
 import { searchRoutes } from "./routes/search.ts";
+import { sessionRoutes } from "./routes/sessions.ts";
 import { tokenRoutes } from "./routes/tokens.ts";
+import {
+  clearSessionCookie,
+  isSecureRequest,
+  readSessionCookie,
+  requestHost,
+} from "./session-cookie.ts";
 import { webHandler } from "./web.ts";
 
 export interface AppOptions {
@@ -58,6 +66,11 @@ export interface AppOptions {
    * WEB_PUBLIC_ROUTES. Left out, or not built, the app serves the API only.
    */
   webRoot?: string;
+  /**
+   * A proxy in front terminates TLS: trust its X-Forwarded-Proto and
+   * X-Forwarded-Host when setting and checking the browser session cookie.
+   */
+  trustProxy?: boolean;
 }
 
 /** Where message links point when no public URL is given. */
@@ -67,8 +80,10 @@ export const DEFAULT_PUBLIC_URL = "http://127.0.0.1:3000";
  * The only routes that answer without a token. Auth is deny-by-default: every
  * other route, including any added later, needs one (a test walks openapi.json).
  */
-export const PUBLIC_ROUTES = ["GET /health", "POST /setup/token"] as const;
-const SETUP_ROUTE = "POST /setup/token";
+export const PUBLIC_ROUTES = ["GET /health", "POST /setup/token", "POST /session"] as const;
+/** Public routes that take a secret: bad attempts count toward the rate limit. */
+const SECRET_ROUTES = ["POST /setup/token", "POST /session"];
+const SIGN_IN_ROUTE = "POST /session";
 /** The one route an agent token calls without a run: the one that starts it. */
 const START_RUN_ROUTE = "POST /runs";
 /** Where a call carries its run: this header, or the `run_id` query argument. */
@@ -94,6 +109,7 @@ export function createApp({
   channels = { box: ephemeralSecretBox() },
   notifier = createNotifier(db, channels, { publicUrl: DEFAULT_PUBLIC_URL }),
   webRoot,
+  trustProxy = false,
 }: AppOptions) {
   const app = newRouter();
   const mcp = mcpHandler(db, notifier);
@@ -102,7 +118,8 @@ export function createApp({
     type: "http",
     scheme: "bearer",
     description:
-      "An API token. Every route needs one except GET /health and POST /setup/token. " +
+      "An API token. Every route needs one, or the web UI's browser session cookie, except " +
+      "GET /health, POST /setup/token and POST /session. " +
       "An agent token's calls must also carry a live run (`Ashlog-Run` header or `run_id` " +
       "query argument), except POST /runs, which starts one.",
   });
@@ -111,27 +128,46 @@ export function createApp({
   app.use(async (c, next) => {
     const route = `${c.req.method} ${c.req.path}`;
     const client = clientAddress(c);
-    if (route === SETUP_ROUTE) {
+    if (SECRET_ROUTES.includes(route)) {
+      if (route === SIGN_IN_ROUTE) {
+        checkSessionOrigin(c.req.header("origin"), requestHost(c, trustProxy), allowedOrigins, {
+          required: false,
+        });
+      }
       limiter.check(client);
       await next();
-      if (c.res.status === 401) limiter.fail(client);
+      if (c.res.status === 401 || c.res.status === 403) limiter.fail(client);
       return;
     }
     if ((PUBLIC_ROUTES as readonly string[]).includes(route)) return next();
     const isMcp = c.req.path === MCP_PATH;
     if (isMcp) checkOrigin(c.req.header("origin"), allowedOrigins);
     const header = c.req.header("authorization");
+    const secure = isSecureRequest(c, trustProxy);
+    // MCP clients are not browsers: /mcp takes API tokens only.
+    const session = isMcp ? undefined : readSessionCookie(c, secure);
     let actor: Actor;
     let readOnly: boolean;
+    let via: "token" | "browser_session";
     try {
-      ({ actor, readOnly } = authorize(db, header, isMcp ? "GET" : c.req.method));
+      ({ actor, readOnly, via } = authorizeRequest(db, {
+        authorization: header,
+        session,
+        method: isMcp ? "GET" : c.req.method,
+        origin: c.req.header("origin"),
+        host: requestHost(c, trustProxy),
+        allowedOrigins,
+      }));
     } catch (err) {
-      if (header && err instanceof AshlogError && err.code === "unauthorized") {
+      if ((header || session) && err instanceof AshlogError && err.code === "unauthorized") {
+        // A dead session's cookie is cleared, so the browser stops sending it.
+        if (session && !header) clearSessionCookie(c, secure);
         limiter.check(client);
         limiter.fail(client);
       }
       throw err;
     }
+    if (via === "browser_session") c.set("session", session);
     const run = c.req.header(RUN_HEADER) ?? c.req.query("run_id");
     if (isMcp) {
       return mcp.fetch(c.req.raw, { authInfo: mcpAuth(header, { actor, readOnly, run }) });
@@ -156,6 +192,7 @@ export function createApp({
     .route("/", epicNoteRoutes(db))
     .route("/", activityRoutes(db))
     .route("/", tokenRoutes(db))
+    .route("/", sessionRoutes(db, { trustProxy }))
     .route("/", runRoutes(db, notifier));
   app.openAPIRegistry.registerPath(MCP_ROUTE_DOC);
   const routes = api
