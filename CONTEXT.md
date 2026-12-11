@@ -268,6 +268,10 @@ _Avoid_: User token, admin token
 An API token that belongs to exactly one agent. Every call made with it must carry a run of that agent.
 _Avoid_: Bot token, service token
 
+**Browser session**:
+What signs a person in to the web UI: an HttpOnly cookie made from the one-time setup code or a person token, acting through that token. It is read-only when the token is, and ends on sign-out, after 30 days, or when its token is revoked or expires (ADR 0019).
+_Avoid_: Login, session (alone: that reads as a run)
+
 **Workflow tool**:
 One of the MCP tools Ashlog offers, each shaped around a step of work (such as claim next, hand back or create issues) rather than one per endpoint. Each is backed by the HTTP API, and a caller is shown only the tools its token may use.
 _Avoid_: Endpoint, command, function

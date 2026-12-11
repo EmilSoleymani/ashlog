@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, asc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { type Actor, checkActor, DEFAULT_PERSON } from "./actors.ts";
-import type { Database } from "./db/index.ts";
+import { type Database, transact } from "./db/index.ts";
 import { agents, apiTokens, meta, TOKEN_KINDS } from "./db/schema.ts";
 import { AshlogError, notFound } from "./errors.ts";
 import { parse } from "./issues.ts";
@@ -78,7 +78,8 @@ export interface TokenPrincipal {
   readOnly: boolean;
 }
 
-function hash(secret: string): string {
+/** Only this hash of a secret is stored, for tokens and browser sessions alike. */
+export function hashSecret(secret: string): string {
   return createHash("sha256").update(secret).digest("hex");
 }
 
@@ -107,8 +108,8 @@ function toToken(row: TokenRow, agent: string | null, now: Date): Token {
   };
 }
 
-const notRevoked = isNull(apiTokens.revokedAt);
-const notExpired = (now: Date) =>
+export const notRevoked = isNull(apiTokens.revokedAt);
+export const notExpired = (now: Date) =>
   or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, now.toISOString()));
 
 function insertToken(
@@ -143,7 +144,7 @@ function insertToken(
       personId: actor.id,
       agentId,
       readOnly: input.kind === "person" && input.readOnly === true,
-      secretHash: hash(secret),
+      secretHash: hashSecret(secret),
       expiresAt: days === null ? null : new Date(now.getTime() + days * DAY_MS).toISOString(),
       createdAt: at,
     })
@@ -213,7 +214,7 @@ export function authenticate(db: Database, secret: string, now = new Date()): To
     .select({ token: apiTokens, agent: agents.name })
     .from(apiTokens)
     .leftJoin(agents, eq(agents.id, apiTokens.agentId))
-    .where(and(eq(apiTokens.secretHash, hash(secret)), notRevoked, notExpired(now)))
+    .where(and(eq(apiTokens.secretHash, hashSecret(secret)), notRevoked, notExpired(now)))
     .get();
   if (!found) throw unauthorized("The API token is unknown, expired or revoked.");
   const { token, agent } = found;
@@ -250,7 +251,7 @@ export function issueSetupCode(db: Database, now = new Date()): string | undefin
     if (hasPersonToken(db, now)) return undefined;
     const code = randomBytes(15).toString("base64url");
     db.insert(meta)
-      .values({ key: SETUP_CODE_KEY, value: hash(code) })
+      .values({ key: SETUP_CODE_KEY, value: hashSecret(code) })
       .run();
     return code;
   });
@@ -263,9 +264,9 @@ export function exchangeSetupCode(
   now = new Date(),
 ): CreatedToken {
   const parsed = parse(SetupTokenSchema, input, "Send the code the server printed on start.");
-  return db.transaction(() => {
+  return transact(db, () => {
     const stored = db.select().from(meta).where(eq(meta.key, SETUP_CODE_KEY)).get();
-    const given = Buffer.from(hash(parsed.code));
+    const given = Buffer.from(hashSecret(parsed.code));
     if (!stored || hasPersonToken(db, now) || !timingSafeEqual(Buffer.from(stored.value), given)) {
       throw unauthorized(
         "The setup code is wrong or already used.",

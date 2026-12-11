@@ -12,7 +12,14 @@ export {
 export { type Actor, ActorSchema, DEFAULT_PERSON } from "./actors.ts";
 export { agentProtocol } from "./agent-protocol.ts";
 export { archiveBoard, archiveIssue, restoreBoard, restoreIssue } from "./archive.ts";
-export { authorize, BadTokenLimiter, isWriteMethod } from "./auth.ts";
+export {
+  authorize,
+  authorizeRequest,
+  BadTokenLimiter,
+  isWriteMethod,
+  type RequestCredentials,
+  type RequestPrincipal,
+} from "./auth.ts";
 export { type MoveToBoardInput, MoveToBoardSchema, moveToBoard } from "./board-move.ts";
 export {
   BOARD_KEY_PATTERN,
@@ -313,6 +320,20 @@ export {
   type SecretBox,
   secretBox,
 } from "./secrets.ts";
+export {
+  authenticateSession,
+  BROWSER_SESSION_DAYS,
+  type BrowserSession,
+  BrowserSessionSchema,
+  checkSessionOrigin,
+  describeSession,
+  type SignedIn,
+  type SignInInput,
+  SignInSchema,
+  signIn,
+  signOut,
+  WEB_SIGN_IN_TOKEN_NAME,
+} from "./sessions.ts";
 export {
   DEFAULT_DEAD_AFTER_MINUTES,
   DEFAULT_STALE_AFTER_MINUTES,

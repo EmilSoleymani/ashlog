@@ -77,6 +77,7 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
     notifier,
     allowedOrigins: options.allowedOrigins ?? [],
     webRoot: options.webRoot ?? DEFAULT_WEB_ROOT,
+    trustProxy: options.trustProxy === true,
   });
   const setupCode = issueSetupCode(database.db);
   // Stale and dead runs are found by a timer in this process (ADR 0011).
