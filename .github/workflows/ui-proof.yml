@@ -1,0 +1,195 @@
+name: UI proof
+
+# ADR 0012 and 0013. Every rule lives in scripts/ui-proof.ts; this file only
+# wires it to pull request events.
+#
+# - "UI proof required" runs on every PR change, labels included: a PR that
+#   changes packages/web/ must add or edit a proof spec, unless it has no-ui-proof.
+# - "UI proof" runs the proof specs the PR touched once the PR has ui-proof, and
+#   again on each push while it keeps the label. Running PR code gets a read-only
+#   token; "Publish UI proof", which installs and runs nothing from the PR's
+#   dependencies, commits the shots and GIFs to the orphan pr-media branch and
+#   keeps one comment on the PR up to date.
+# - "Clean up UI proof" removes the PR's images from pr-media when it closes.
+#
+# Only branches of this repository get the proof job: a fork's token cannot
+# write to pr-media or comment.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled, closed]
+
+permissions:
+  contents: read
+
+jobs:
+  required:
+    name: UI proof required
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: A web change needs a proof spec
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ui-proof.ts check
+
+  run:
+    name: UI proof
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (
+        (github.event.action == 'labeled' && github.event.label.name == 'ui-proof') ||
+        (contains(fromJSON('["opened","synchronize","reopened"]'), github.event.action) &&
+          contains(github.event.pull_request.labels.*.name, 'ui-proof'))
+      )
+    concurrency:
+      group: ui-proof-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      outcome: ${{ steps.proof.outcome }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: Find the proof specs this PR touched
+        id: specs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/ui-proof.ts specs > "$RUNNER_TEMP/specs.txt"
+          cat "$RUNNER_TEMP/specs.txt"
+          if [ -s "$RUNNER_TEMP/specs.txt" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.specs.outputs.any == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.specs.outputs.any == 'true'
+        name: Install Chromium and ffmpeg
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          command -v ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
+      - if: steps.specs.outputs.any == 'true'
+        name: Run the proof specs
+        id: proof
+        continue-on-error: true
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/proof-report.json
+        run: xargs pnpm proof --retries=0 --reporter=list,json,html < "$RUNNER_TEMP/specs.txt"
+      - name: Collect the shots and make the GIFs
+        run: node scripts/ui-proof.ts media "$RUNNER_TEMP/proof-report.json" "$RUNNER_TEMP/proof-media"
+      - name: Upload the shots and GIFs for publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: proof-media
+          path: ${{ runner.temp }}/proof-media/
+          retention-days: 1
+      - name: Upload the video, report and trace
+        if: steps.specs.outputs.any == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: proof-video-report-trace
+          path: |
+            proof-results/
+            playwright-report/
+          retention-days: 14
+
+  publish:
+    name: Publish UI proof
+    needs: run
+    if: always() && needs.run.result == 'success'
+    concurrency:
+      group: ui-proof-publish-${{ github.event.pull_request.number }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v4
+        with:
+          name: proof-media
+          path: ${{ runner.temp }}/proof-media
+      - name: Commit the images to pr-media
+        run: |
+          media="$RUNNER_TEMP/pr-media"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            rm -rf "$media"
+            git worktree prune
+            if git ls-remote --exit-code --heads origin pr-media > /dev/null; then
+              git fetch -q --depth 1 origin pr-media
+              git worktree add -q -B pr-media "$media" FETCH_HEAD
+            else
+              git worktree add -q --orphan -b pr-media "$media"
+            fi
+            node scripts/ui-proof.ts publish "$RUNNER_TEMP/proof-media" "$media"
+            git -C "$media" add -A
+            if git -C "$media" diff --cached --quiet; then echo "Nothing to commit"; break; fi
+            git -C "$media" commit -q -m "UI proof for #${{ github.event.pull_request.number }} at ${{ github.event.pull_request.head.sha }}"
+            if git -C "$media" push -q origin pr-media; then break; fi
+            if [ "$attempt" = 5 ]; then echo "Could not push to pr-media"; exit 1; fi
+            sleep $((attempt * 3))
+          done
+      - name: Update the proof comment
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROOF_OUTCOME: ${{ needs.run.outputs.outcome }}
+        run: node scripts/ui-proof.ts comment "$RUNNER_TEMP/proof-media"
+      - name: Fail when the proof specs failed
+        if: needs.run.outputs.outcome == 'failure'
+        run: |
+          echo "The proof specs failed; see the UI proof job's log and the proof-video-report-trace artifact."
+          exit 1
+
+  cleanup:
+    name: Clean up UI proof
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    concurrency:
+      group: ui-proof-publish-${{ github.event.pull_request.number }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Remove this PR's images from pr-media
+        run: |
+          if ! git ls-remote --exit-code --heads origin pr-media > /dev/null; then exit 0; fi
+          media="$RUNNER_TEMP/pr-media"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            rm -rf "$media"
+            git worktree prune
+            git fetch -q --depth 1 origin pr-media
+            git worktree add -q -B pr-media "$media" FETCH_HEAD
+            node scripts/ui-proof.ts cleanup "$media"
+            git -C "$media" add -A
+            if git -C "$media" diff --cached --quiet; then echo "Nothing to remove"; break; fi
+            git -C "$media" commit -q -m "Remove UI proof for closed #${{ github.event.pull_request.number }}"
+            if git -C "$media" push -q origin pr-media; then break; fi
+            if [ "$attempt" = 5 ]; then echo "Could not push to pr-media"; exit 1; fi
+            sleep $((attempt * 3))
+          done
