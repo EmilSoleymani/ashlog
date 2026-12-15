@@ -116,19 +116,25 @@ function page<P extends string>(
 }
 
 /**
- * The issue list. `issue` names the issue to open in the issue view, which a
- * later update adds; the Roster links held issues here already.
+ * The issue list. `issue` names the issue open in the issue view: in the side
+ * panel, or in the modal when `modal` is set. Both make the view linkable.
  */
 const listRoute = createRoute({
   getParentRoute: () => boardRoute,
   path: "list",
   staticData: { crumb: "List" },
-  validateSearch: (search: Record<string, unknown>): { issue?: string } =>
-    typeof search.issue === "string" ? { issue: search.issue } : {},
+  validateSearch: (search: Record<string, unknown>): { issue?: string; modal?: boolean } =>
+    typeof search.issue === "string"
+      ? {
+          issue: search.issue.toUpperCase(),
+          ...(search.modal === true || search.modal === "true" ? { modal: true } : {}),
+        }
+      : {},
   component: function ListPage() {
     const { key } = listRoute.useParams();
+    const { issue, modal } = listRoute.useSearch();
     // Keyed by board so switching boards starts with an empty search.
-    return <IssueList key={key} boardKey={key} />;
+    return <IssueList key={key} boardKey={key} issue={issue} modal={modal ?? false} />;
   },
 });
 
