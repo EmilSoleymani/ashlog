@@ -67,9 +67,7 @@ test("makes an agent token and warns on never", async ({ page }) => {
   // The browser refuses an agent name the server would refuse.
   await form.getByLabel("Agent name").fill("Bad Name");
   await form.getByRole("button", { name: "Create token" }).click();
-  expect(
-    await form.getByLabel("Agent name").evaluate((el: HTMLInputElement) => el.validity.valid),
-  ).toBe(false);
+  expect(await form.getByLabel("Agent name").evaluate((el) => el.matches(":invalid"))).toBe(true);
   await form.getByLabel("Agent name").fill("night-builder");
   await form.getByLabel("Expires").selectOption("never");
   await expect(form.getByRole("alert")).toContainText("works until you revoke it");
