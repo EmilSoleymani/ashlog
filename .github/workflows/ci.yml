@@ -40,6 +40,17 @@ jobs:
         run: pnpm build
       - name: Start ashlog and check /health
         run: node scripts/smoke-health.ts
+      - name: Install Chromium for Playwright
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Playwright e2e
+        run: pnpm e2e
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
 
   matrix:
     name: Main (${{ matrix.os }}, Node ${{ matrix.node }})

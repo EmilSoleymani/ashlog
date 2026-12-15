@@ -17,10 +17,13 @@
     "test": "vitest run",
     "build": "pnpm -r build",
     "openapi": "pnpm --filter @ashlog/server openapi",
-    "check": "pnpm lint && pnpm typecheck && pnpm test"
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "e2e": "pnpm --filter @ashlog/web build && playwright test --project=e2e",
+    "proof": "pnpm --filter @ashlog/web build && playwright test --project=proof"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@playwright/test": "1.63.0",
     "@types/node": "^26.6.11",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"

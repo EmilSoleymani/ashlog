@@ -72,7 +72,26 @@ A `ready-for-agent` ticket must hold: what to build, checkable done criteria, it
 - Changed the API? Run `pnpm openapi` and commit `openapi.json`.
 - About **400 changed lines** at most (lockfiles and generated files excluded). If the ticket will clearly exceed that, ask (section 7) with a proposed split instead of building it.
 - Before finishing, `pnpm check` must pass (the Stop hook runs Biome, typecheck and Vitest and blocks you until they pass). `pnpm build` must pass too.
-- UI tickets (phase 4 onward): add or update a proof spec under `proof/` and one Playwright e2e test for the main flow.
+- UI tickets (phase 4 onward): add or update a proof spec under `proof/` and one Playwright e2e test for the main flow (see "UI tickets: proof spec and e2e test" below).
+
+### UI tickets: proof spec and e2e test
+
+Playwright (Chromium only) runs two projects from `playwright.config.ts`. Both build the web package first, because the server serves the built SPA.
+
+- `pnpm e2e` runs `e2e/**/*.spec.ts`. CI runs it in the Linux check job on every PR, so it must pass before you open the PR.
+- `pnpm proof` runs `proof/**/*.spec.ts` with screenshots and video on, into the git-ignored `proof-results/` (one folder per test with its named shots and `video.webm`). The proof job in CI (ADR 0012) posts these on the PR.
+
+Import `test` and `expect` from `e2e/fixtures.ts`, never from `@playwright/test`. The fixtures give you:
+
+- `page`: signed in as a person, on a real server that runs on a temporary database for the worker (removed when the worker ends). `page.goto("/")` and `page.request` use that server.
+- `board`: a fresh board for this test, seeded through the API with one epic, two issues under it and one loose issue (`board.key`, `board.epic`, `board.issues`).
+- `ashlog`: the server's `url`, the person `token`, and `ashlog.api(method, path, body)` to build more state through the API before you drive the UI. Never write to the database directly.
+
+The **e2e test** checks the ticket's main flow end to end with `expect`s: one file per feature under `e2e/`, named after it (`e2e/issue-list.spec.ts`). Prefer roles and labels (`getByRole`, `getByLabel`) over CSS; add a `data-testid` only where no role fits.
+
+The **proof spec** walks the same flow the way a reviewer would look at it: one file per feature under `proof/`, copying `proof/home.spec.ts`. Call `shot(page, testInfo, "01-name")` from `proof/proof.ts` at every state the reviewer should see, numbered in walk order, with an `expect` before each shot so a broken page fails the run. Cover light and dark (`useDarkTheme(page)` until the app shell's theme toggle exists) and any empty or error state the ticket names.
+
+Before your first local run, install the browser once: `pnpm exec playwright install chromium` (cloud sessions already have it).
 
 ## 6. Open the pull request
 
