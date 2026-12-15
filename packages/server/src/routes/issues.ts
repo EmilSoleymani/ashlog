@@ -14,10 +14,12 @@ import {
   CreateIssuesResultSchema as CoreCreateIssuesResultSchema,
   EditIssueSchema as CoreEditIssueSchema,
   EpicProgressSchema as CoreEpicProgressSchema,
+  IssueRowSchema as CoreIssueRowSchema,
   IssueSchema as CoreIssueSchema,
   MoveIssueSchema as CoreMoveIssueSchema,
   MoveToBoardSchema as CoreMoveToBoardSchema,
   QuestionSchema as CoreQuestionSchema,
+  RowEpicSchema as CoreRowEpicSchema,
   SetParentSchema as CoreSetParentSchema,
   WithdrawQuestionSchema as CoreWithdrawQuestionSchema,
   claimIssue,
@@ -26,7 +28,9 @@ import {
   type Database,
   editIssue,
   getIssueDetail,
+  ListIssueRowsSchema,
   ListIssuesSchema,
+  listIssueRows,
   listIssues,
   moveIssue,
   moveToBoard,
@@ -419,6 +423,71 @@ const listIssuesRoute = createRoute({
   },
 });
 
+const RowEpicSchema = CoreRowEpicSchema.extend({}).openapi("RowEpic");
+const IssueRowSchema = IssueSchema.pick({
+  key: true,
+  type: true,
+  title: true,
+  status: true,
+  statusCategory: true,
+  rank: true,
+  parentKey: true,
+  blocked: true,
+  claim: true,
+})
+  .extend({
+    blockedBy: CoreIssueRowSchema.shape.blockedBy.clone().openapi({
+      description: "Keys of the open issues it is blocked by; empty unless it is Blocked",
+    }),
+    epic: RowEpicSchema.nullable().openapi({
+      description: "The epic it sits under (itself for an epic); null in the No epic group",
+    }),
+    claimHarness: CoreIssueRowSchema.shape.claimHarness.clone().openapi({
+      description: "The harness of the agent run that holds it; null unless an agent does",
+      example: "claude-code",
+    }),
+  })
+  .openapi("IssueRow");
+
+const IssueRowPageSchema = z
+  .object({
+    rows: z.array(IssueRowSchema).openapi({
+      description:
+        "Grouped by epic (epics by rank, each epic first in its group, No epic last), then highest rank first",
+    }),
+    nextCursor: z
+      .string()
+      .nullable()
+      .openapi({ description: "Pass as `cursor` for the next page; null on the last page" }),
+  })
+  .openapi("IssueRowPage");
+
+const ListIssueRowsQuery = z.object({
+  q: ListIssueRowsSchema.shape.q
+    .clone()
+    .openapi(query("q", "An issue key (an old one too) or text in titles, case-insensitive")),
+  limit: ListIssueRowsSchema.shape.limit.clone().openapi(query("limit", "Rows per page, 1-100")),
+  cursor: ListIssueRowsSchema.shape.cursor
+    .clone()
+    .openapi(query("cursor", "nextCursor of the last page, with the same q")),
+});
+
+const listIssueRowsRoute = createRoute({
+  method: "get",
+  path: "/boards/{key}/issue-rows",
+  summary:
+    "The board's List view: issues grouped by epic, with blocked, blockers and claim, 25 a page",
+  description:
+    "One call fills a page of the List view: each row carries its parent, whether it is " +
+    "Blocked and by which open issues, its claim and its epic. Archived issues stay hidden.",
+  request: { params: BoardKeyParam, query: ListIssueRowsQuery },
+  responses: {
+    200: json(IssueRowPageSchema, "A page of rows"),
+    400: error("Invalid q, limit or cursor (validation_failed)"),
+    404: error("No board has this key"),
+  },
+});
+
 const moveIssueRoute = createRoute({
   method: "post",
   path: "/issues/{ref}/move",
@@ -663,6 +732,9 @@ export function issueRoutes(db: Database) {
     )
     .openapi(listIssuesRoute, (c) =>
       c.json(listIssues(db, c.req.valid("param").key, c.req.valid("query")), 200),
+    )
+    .openapi(listIssueRowsRoute, (c) =>
+      c.json(listIssueRows(db, c.req.valid("param").key, c.req.valid("query")), 200),
     )
     .openapi(getIssueRoute, (c) => c.json(getIssueDetail(db, c.req.valid("param").ref), 200))
     .openapi(setParentRoute, (c) =>

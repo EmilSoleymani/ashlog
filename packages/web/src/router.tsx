@@ -11,6 +11,7 @@ import { AppShell } from "./components/app-shell.tsx";
 import { isSignedOut } from "./lib/api.ts";
 import { boardsQuery } from "./lib/queries.ts";
 import { safeRedirect, sessionQuery } from "./lib/session.ts";
+import { IssueList } from "./routes/issue-list.tsx";
 import { NotFound } from "./routes/not-found.tsx";
 import { BoardNotFound, NoBoards, Placeholder } from "./routes/placeholder.tsx";
 import { SignIn } from "./routes/sign-in.tsx";
@@ -113,13 +114,24 @@ function page<P extends string>(
   });
 }
 
+const listRoute = createRoute({
+  getParentRoute: () => boardRoute,
+  path: "list",
+  staticData: { crumb: "List" },
+  component: function ListPage() {
+    const { key } = listRoute.useParams();
+    // Keyed by board so switching boards starts with an empty search.
+    return <IssueList key={key} boardKey={key} />;
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   signInRoute,
   shellRoute.addChildren([
     homeRoute,
     boardRoute.addChildren([
       boardIndexRoute,
-      page(() => boardRoute, "list", "List"),
+      listRoute,
       page(() => boardRoute, "board", "Board"),
       page(() => boardRoute, "epics", "Epics"),
       page(() => boardRoute, "epics/$epic", "Epics"),
