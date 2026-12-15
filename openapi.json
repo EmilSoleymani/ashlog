@@ -937,6 +937,138 @@
           "rank"
         ]
       },
+      "IssueRowPage": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueRow"
+            },
+            "description": "Grouped by epic (epics by rank, each epic first in its group, No epic last), then highest rank first"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; null on the last page"
+          }
+        },
+        "required": [
+          "rows",
+          "nextCursor"
+        ]
+      },
+      "IssueRow": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Issue key",
+            "example": "ASH-42"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "epic",
+              "story",
+              "task",
+              "bug",
+              "spike"
+            ],
+            "description": "Ticket type"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "The column's name"
+          },
+          "statusCategory": {
+            "type": "string",
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "in_review",
+              "done",
+              "canceled"
+            ]
+          },
+          "rank": {
+            "type": "string",
+            "description": "Orders the column's issues, highest first; compare as strings"
+          },
+          "parentKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The issue this one sits under, on the same board",
+            "example": "ASH-7"
+          },
+          "blocked": {
+            "type": "boolean",
+            "description": "Computed on every read: some issue it is blocked by is still open"
+          },
+          "claim": {
+            "$ref": "#/components/schemas/Claim"
+          },
+          "blockedBy": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys of the open issues it is blocked by; empty unless it is Blocked"
+          },
+          "epic": {
+            "$ref": "#/components/schemas/RowEpic"
+          },
+          "claimHarness": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The harness of the agent run that holds it; null unless an agent does",
+            "example": "claude-code"
+          }
+        },
+        "required": [
+          "key",
+          "type",
+          "title",
+          "status",
+          "statusCategory",
+          "rank",
+          "parentKey",
+          "blocked",
+          "claim",
+          "blockedBy",
+          "epic",
+          "claimHarness"
+        ]
+      },
+      "RowEpic": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title"
+        ],
+        "description": "The epic it sits under (itself for an epic); null in the No epic group"
+      },
       "IssueDetail": {
         "allOf": [
           {
@@ -5614,6 +5746,89 @@
           },
           "409": {
             "description": "An item breaks the hierarchy or forms a parent or blocker cycle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/issue-rows": {
+      "get": {
+        "summary": "The board's List view: issues grouped by epic, with blocked, blockers and claim, 25 a page",
+        "description": "One call fills a page of the List view: each row carries its parent, whether it is Blocked and by which open issues, its claim and its epic. Archived issues stay hidden.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "An issue key (an old one too) or text in titles, case-insensitive; a matching epic brings its whole group"
+            },
+            "required": false,
+            "description": "An issue key (an old one too) or text in titles, case-insensitive; a matching epic brings its whole group",
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "description": "Rows per page, 1-100"
+            },
+            "required": false,
+            "description": "Rows per page, 1-100",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "nextCursor of the last page, with the same q"
+            },
+            "required": false,
+            "description": "nextCursor of the last page, with the same q",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueRowPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid q, limit or cursor (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has this key",
             "content": {
               "application/json": {
                 "schema": {

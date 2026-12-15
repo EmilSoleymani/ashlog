@@ -179,6 +179,15 @@ export {
   listIssues,
 } from "./issue-list.ts";
 export {
+  type IssueRow,
+  type IssueRowPage,
+  IssueRowSchema,
+  type ListIssueRowsInput,
+  ListIssueRowsSchema,
+  listIssueRows,
+  RowEpicSchema,
+} from "./issue-rows.ts";
+export {
   type Claim,
   ClaimSchema,
   type CreateIssueInput,
