@@ -3,7 +3,15 @@ import { Link } from "@tanstack/react-router";
 import { Archive, Bot, Maximize2, User, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import Markdown from "react-markdown";
-import { StatusPill, TYPES, TypeIcon } from "@/components/issue-badges.tsx";
+import { TYPES, TypeIcon } from "@/components/issue-badges.tsx";
+import {
+  DescriptionEditor,
+  IssueMenu,
+  LabelsField,
+  SelectField,
+  StatusField,
+  TitleEditor,
+} from "@/components/issue-edit.tsx";
 import {
   type Activity,
   type IssueDetail,
@@ -14,8 +22,9 @@ import {
 import { ago } from "@/lib/time.ts";
 import { cn } from "@/lib/utils.ts";
 
-// The one issue view (docs/ui/issue-list.md decisions 3-4 and 6), read-only for
-// now. The side panel and the modal both render it; only the layout differs.
+// The one issue view (docs/ui/issue-list.md decisions 3-4 and 6). The side
+// panel and the modal both render it; only the layout differs. Its fields,
+// title and description save through issue-edit.tsx.
 
 const READINESS: Record<IssueDetail["readiness"], string> = {
   needs_triage: "Needs triage",
@@ -26,9 +35,15 @@ const READINESS: Record<IssueDetail["readiness"], string> = {
 
 const TIER_SOURCE: Record<IssueDetail["modelTierSource"], string> = {
   set: "",
-  inherited: " (inherited)",
-  board_default: " (board default)",
+  inherited: "inherited",
+  board_default: "board default",
 };
+
+const TIERS = ["frontier", "standard", "light"] as const;
+
+/** Select options from a value-to-label record. */
+const options = (labels: Record<string, string>) =>
+  Object.entries(labels).map(([value, label]) => ({ value, label }));
 
 /** The board an issue key belongs to: everything before its number. */
 const boardOf = (key: string) => key.replace(/-\d+$/, "");
@@ -86,24 +101,48 @@ function Fields({ issue, modal }: { issue: IssueDetail; modal: boolean }) {
   return (
     <dl aria-label="Fields" className="flex flex-col gap-2.5">
       <Field label="Type">
-        <TypeIcon type={issue.type} /> {TYPES[issue.type].label}
+        <SelectField
+          issue={issue}
+          label="Type"
+          value={issue.type}
+          options={Object.entries(TYPES).map(([value, t]) => ({ value, label: t.label }))}
+          toBody={(v) => ({ type: v as IssueDetail["type"] })}
+        >
+          <TypeIcon type={issue.type} />
+        </SelectField>
       </Field>
       <Field label="Status">
-        <StatusPill status={issue.status} category={issue.statusCategory} />
+        <StatusField issue={issue} />
       </Field>
-      <Field label="Readiness">{READINESS[issue.readiness]}</Field>
+      <Field label="Readiness">
+        <SelectField
+          issue={issue}
+          label="Readiness"
+          value={issue.readiness}
+          options={options(READINESS)}
+          toBody={(v) => ({ readiness: v as IssueDetail["readiness"] })}
+        />
+      </Field>
       <Field label="Model tier">
-        {issue.modelTier}
-        {TIER_SOURCE[issue.modelTierSource]}
+        <SelectField
+          issue={issue}
+          label="Model tier"
+          value={issue.modelTierSource === "set" ? issue.modelTier : ""}
+          options={[
+            {
+              value: "",
+              label:
+                issue.modelTierSource === "set"
+                  ? "Inherit"
+                  : `${issue.modelTier} (${TIER_SOURCE[issue.modelTierSource]})`,
+            },
+            ...TIERS.map((t) => ({ value: t, label: t })),
+          ]}
+          toBody={(v) => ({ modelTier: v ? (v as IssueDetail["modelTier"]) : null })}
+        />
       </Field>
       <Field label="Labels">
-        {issue.labels.length
-          ? issue.labels.map((l) => (
-              <span key={l} className="rounded bg-secondary px-1.5 py-0.5 text-xs">
-                {l}
-              </span>
-            ))
-          : none}
+        <LabelsField issue={issue} />
       </Field>
       <Field label="Parent">
         {issue.type === "epic" ? (
@@ -289,7 +328,7 @@ function ActivityStream({ issueKey }: { issueKey: string }) {
 }
 
 /**
- * One issue, read-only: breadcrumb, title, fields, description, children,
+ * One issue, editable: breadcrumb, title, fields, description, children,
  * links and activity. `modal` picks the two-column modal layout over the
  * stacked panel layout; `onClose` closes whichever container holds it.
  */
@@ -329,6 +368,7 @@ export function IssueView(props: { issueKey: string; modal: boolean; onClose: ()
           <Maximize2 className="size-4" aria-hidden />
         </Link>
       )}
+      {issue && <IssueMenu issue={issue} />}
       <button
         type="button"
         onClick={props.onClose}
@@ -365,21 +405,15 @@ export function IssueView(props: { issueKey: string; modal: boolean; onClose: ()
           className="flex items-center gap-2 rounded-md bg-amber-500/15 px-3 py-2 text-sm text-amber-800 dark:text-amber-200"
         >
           <Archive className="size-4" aria-hidden />
-          Archived {ago(issue.archivedAt, new Date())}. It is hidden from the list and board.
+          Archived {ago(issue.archivedAt, new Date())}. It is hidden from the list and board;
+          restore it from the actions menu.
         </p>
       )}
-      <h2 className="flex items-start gap-2 text-lg font-semibold">
-        <TypeIcon type={issue.type} />
-        <span>{issue.title}</span>
-      </h2>
+      <TitleEditor key={issue.key} issue={issue} icon={<TypeIcon type={issue.type} />} />
       <div className={cn("gap-6", modal ? "grid grid-cols-[1fr_17rem]" : "flex flex-col")}>
         <div className="flex min-w-0 flex-col gap-5">
           <Section title="Description">
-            {issue.description.trim() ? (
-              <MarkdownText text={issue.description} />
-            ) : (
-              <p className="text-sm text-muted-foreground">No description.</p>
-            )}
+            <DescriptionEditor key={issue.key} issue={issue} />
           </Section>
           {issue.children.length > 0 && (
             <Section title={issue.type === "epic" ? "Issues in this epic" : "Sub-issues"}>
