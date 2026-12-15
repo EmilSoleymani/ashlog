@@ -11,6 +11,7 @@ import { AppShell } from "./components/app-shell.tsx";
 import { isSignedOut } from "./lib/api.ts";
 import { boardsQuery } from "./lib/queries.ts";
 import { safeRedirect, sessionQuery } from "./lib/session.ts";
+import { IssueList } from "./routes/issue-list.tsx";
 import { NotFound } from "./routes/not-found.tsx";
 import { BoardNotFound, NoBoards, Placeholder } from "./routes/placeholder.tsx";
 import { Roster } from "./routes/roster.tsx";
@@ -124,7 +125,11 @@ const listRoute = createRoute({
   staticData: { crumb: "List" },
   validateSearch: (search: Record<string, unknown>): { issue?: string } =>
     typeof search.issue === "string" ? { issue: search.issue } : {},
-  component: () => <Placeholder title="List" />,
+  component: function ListPage() {
+    const { key } = listRoute.useParams();
+    // Keyed by board so switching boards starts with an empty search.
+    return <IssueList key={key} boardKey={key} />;
+  },
 });
 
 const rosterRoute = createRoute({

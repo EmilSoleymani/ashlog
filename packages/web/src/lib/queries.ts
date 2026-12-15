@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { api, ok } from "./api.ts";
 
@@ -56,3 +56,21 @@ export const workingAgentsQuery = queryOptions({
   ...rosterQuery,
   select: (agents: RosterEntry[]) => working(agents).length,
 });
+
+type IssueRowPage = InferResponseType<(typeof api.boards)[":key"]["issue-rows"]["$get"], 200>;
+export type IssueRow = IssueRowPage["rows"][number];
+
+/** A board's List view rows, page after page, narrowed by `q` when given. */
+export const issueRowsQuery = (key: string, q: string) =>
+  infiniteQueryOptions({
+    queryKey: ["boards", key, "issue-rows", q],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
+      ok<IssueRowPage>(
+        await api.boards[":key"]["issue-rows"].$get({
+          param: { key },
+          query: { ...(q ? { q } : {}), ...(pageParam ? { cursor: pageParam } : {}) },
+        }),
+      ),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
