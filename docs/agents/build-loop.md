@@ -169,5 +169,5 @@ Comment on your task log only when you did something: a PR, rework, a question, 
 | `needs-triage` | Needs the owner: two give-ups, or a red main |
 | `build-task` | A PR opened by a build task |
 | `ui-proof` | Run the proof job on this PR |
-| `no-ui-proof` | Owner only: a `web/` change that needs no proof spec |
+| `no-ui-proof` | Owner only: a `web/` change that needs no proof spec (passes the **UI proof required** check) |
 | `task-log` | A build task's pinned log issue |
