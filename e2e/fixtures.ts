@@ -106,6 +106,52 @@ export async function seedBoard(ashlog: Ashlog): Promise<SeededBoard> {
   return { key, name, epic, issues };
 }
 
+/** A live run of an agent, started through the API with its own agent token. */
+export interface AgentRun {
+  id: number;
+  /** Calls the API as the agent, carrying the run; throws on any status that is not 2xx. */
+  api: <T = unknown>(method: string, path: string, body?: unknown) => Promise<T>;
+}
+
+/**
+ * Starts a run for the named agent (made on first use) with a fresh agent token.
+ * Pass `claim` to have the run claim the next pickable issue on that board.
+ */
+export async function startRun(
+  ashlog: Ashlog,
+  agent: string,
+  options: { model?: string; claim?: string } = {},
+): Promise<AgentRun> {
+  const { secret } = await ashlog.api<{ secret: string }>("POST", "/tokens", {
+    kind: "agent",
+    name: `${agent} e2e`,
+    agent,
+  });
+  let runId: number | undefined;
+  const api = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const res = await fetch(`${ashlog.url}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${secret}`,
+        ...(runId === undefined ? {} : { "ashlog-run": String(runId) }),
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
+    return (await res.json()) as T;
+  };
+  const run = await api<{ id: number }>("POST", "/runs", {
+    harness: "claude-code",
+    host: "e2e",
+    sessionLink: `https://example.com/sessions/${agent}`,
+    ...(options.model ? { model: options.model } : {}),
+  });
+  runId = run.id;
+  if (options.claim) await api("POST", "/runs/claim-next", { boards: [options.claim] });
+  return { id: run.id, api };
+}
+
 export const test = base.extend<{ board: SeededBoard }, { ashlog: Ashlog }>({
   ashlog: [
     // biome-ignore lint/correctness/noEmptyPattern: Playwright needs the destructuring.
