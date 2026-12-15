@@ -1,35 +1,11 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import {
-  BookOpen,
-  Bot,
-  Bug,
-  FlaskConical,
-  Layers,
-  type LucideIcon,
-  Search,
-  SquareCheck,
-  User,
-} from "lucide-react";
-import { useEffect, useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { Bot, Search, User } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { StatusPill, TypeIcon } from "@/components/issue-badges.tsx";
+import { IssueView } from "@/components/issue-view.tsx";
 import { type IssueRow, issueRowsQuery } from "@/lib/queries.ts";
 import { cn } from "@/lib/utils.ts";
-
-const TYPES: Record<IssueRow["type"], { icon: LucideIcon; label: string; color: string }> = {
-  epic: { icon: Layers, label: "Epic", color: "text-violet-500" },
-  story: { icon: BookOpen, label: "Story", color: "text-emerald-500" },
-  task: { icon: SquareCheck, label: "Task", color: "text-sky-500" },
-  bug: { icon: Bug, label: "Bug", color: "text-red-500" },
-  spike: { icon: FlaskConical, label: "Spike", color: "text-amber-500" },
-};
-
-const CATEGORY_STYLE: Record<IssueRow["statusCategory"], string> = {
-  backlog: "bg-secondary text-secondary-foreground",
-  todo: "bg-secondary text-secondary-foreground",
-  in_progress: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
-  in_review: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
-  done: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-  canceled: "bg-secondary text-muted-foreground line-through",
-};
 
 /** Waits for typing to pause before searching. */
 function useDebounced(value: string, ms = 250) {
@@ -66,29 +42,6 @@ function groupRows(rows: IssueRow[]): Group[] {
   return groups;
 }
 
-function TypeIcon({ type }: { type: IssueRow["type"] }) {
-  const { icon: Icon, label, color } = TYPES[type];
-  return (
-    <span title={label} className="flex shrink-0 items-center">
-      <Icon className={cn("size-4", color)} aria-hidden />
-      <span className="sr-only">{label}</span>
-    </span>
-  );
-}
-
-function Status({ row }: { row: IssueRow }) {
-  return (
-    <span
-      className={cn(
-        "shrink-0 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap",
-        CATEGORY_STYLE[row.statusCategory],
-      )}
-    >
-      {row.status}
-    </span>
-  );
-}
-
 function ClaimTag({ row }: { row: IssueRow }) {
   if (!row.claim) return null;
   const agent = row.claim.kind === "agent";
@@ -105,13 +58,38 @@ function ClaimTag({ row }: { row: IssueRow }) {
   );
 }
 
-function Row({ row, epicKey }: { row: IssueRow; epicKey: string | null }) {
+/** Opens the issue in the side panel; it stretches over its whole row. */
+function OpenLink(props: { boardKey: string; issueKey: string; children: ReactNode }) {
+  return (
+    <Link
+      to="/b/$key/list"
+      params={{ key: props.boardKey }}
+      search={{ issue: props.issueKey }}
+      className="truncate outline-none after:absolute after:inset-0 focus-visible:underline"
+    >
+      {props.children}
+    </Link>
+  );
+}
+
+interface RowProps {
+  row: IssueRow;
+  epicKey: string | null;
+  boardKey: string;
+  open: string | undefined;
+}
+
+function Row({ row, epicKey, boardKey, open }: RowProps) {
   // Under its epic a story needs no parent; a sub-issue shows the issue above it.
   const parent = row.parentKey !== null && row.parentKey !== epicKey ? row.parentKey : null;
   return (
     <li
       aria-label={`${row.key} ${row.title}`}
-      className="flex items-center gap-3 border-b border-border px-3 py-2 text-sm last:border-b-0 hover:bg-accent/50"
+      aria-current={open === row.key || undefined}
+      className={cn(
+        "relative flex items-center gap-3 border-b border-border px-3 py-2 text-sm last:border-b-0 hover:bg-accent/50",
+        open === row.key && "bg-accent",
+      )}
     >
       <TypeIcon type={row.type} />
       <span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">{row.key}</span>
@@ -119,7 +97,9 @@ function Row({ row, epicKey }: { row: IssueRow; epicKey: string | null }) {
         {parent && (
           <span className="shrink-0 font-mono text-xs text-muted-foreground">{parent} /</span>
         )}
-        <span className="truncate">{row.title}</span>
+        <OpenLink boardKey={boardKey} issueKey={row.key}>
+          {row.title}
+        </OpenLink>
         {row.blocked && (
           <span
             className="shrink-0 rounded bg-destructive/15 px-1.5 py-0.5 text-xs font-medium text-destructive"
@@ -130,27 +110,43 @@ function Row({ row, epicKey }: { row: IssueRow; epicKey: string | null }) {
         )}
       </span>
       <ClaimTag row={row} />
-      <Status row={row} />
+      <StatusPill status={row.status} category={row.statusCategory} />
     </li>
   );
 }
 
-function GroupSection({ group }: { group: Group }) {
+function GroupSection(props: { group: Group; boardKey: string; open: string | undefined }) {
+  const { group, boardKey, open } = props;
   const name = group.key ? `${group.key} ${group.title}` : "No epic";
   return (
     <section aria-label={name} className="overflow-hidden rounded-lg border border-border">
-      <h2 className="flex items-center gap-3 bg-muted/60 px-3 py-2 text-sm font-medium">
+      <h2
+        className={cn(
+          "relative flex items-center gap-3 bg-muted/60 px-3 py-2 text-sm font-medium",
+          group.key !== null && open === group.key && "bg-accent",
+        )}
+      >
         {group.key ? <TypeIcon type="epic" /> : null}
         {group.key && (
           <span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">{group.key}</span>
         )}
-        <span className="flex-1 truncate">{group.title}</span>
-        {group.epic && <Status row={group.epic} />}
+        <span className="flex min-w-0 flex-1">
+          {group.key ? (
+            <OpenLink boardKey={boardKey} issueKey={group.key}>
+              {group.title}
+            </OpenLink>
+          ) : (
+            group.title
+          )}
+        </span>
+        {group.epic && (
+          <StatusPill status={group.epic.status} category={group.epic.statusCategory} />
+        )}
       </h2>
       {group.rows.length ? (
         <ul>
           {group.rows.map((row) => (
-            <Row key={row.key} row={row} epicKey={group.key} />
+            <Row key={row.key} row={row} epicKey={group.key} boardKey={boardKey} open={open} />
           ))}
         </ul>
       ) : (
@@ -160,16 +156,69 @@ function GroupSection({ group }: { group: Group }) {
   );
 }
 
-/** A board's List view (docs/ui/issue-list.md decision 1): issues grouped by epic. */
-export function IssueList({ boardKey }: { boardKey: string }) {
+/** True when a key press is meant for a text field, not a shortcut. */
+function typing(event: KeyboardEvent): boolean {
+  const el = event.target as HTMLElement | null;
+  return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+}
+
+interface IssueListProps {
+  boardKey: string;
+  /** The issue open in the issue view, if any. */
+  issue: string | undefined;
+  /** Show it in the modal instead of the side panel. */
+  modal: boolean;
+}
+
+/**
+ * A board's List view (docs/ui/issue-list.md decisions 1, 3 and 4): issues
+ * grouped by epic, with the open issue in a side panel or a centered modal.
+ */
+export function IssueList({ boardKey, issue, modal }: IssueListProps) {
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim());
   const rows = useInfiniteQuery(issueRowsQuery(boardKey, q));
   const all = rows.data?.pages.flatMap((p) => p.rows) ?? [];
   const groups = groupRows(all);
+  // The order j / k step through: the rows as shown, epics included.
+  const order = groups.flatMap((g) => [
+    ...(g.epic ? [g.epic.key] : []),
+    ...g.rows.map((r) => r.key),
+  ]);
 
-  return (
-    <section className="mx-auto flex max-w-5xl flex-col gap-4">
+  const navigate = useNavigate();
+  const show = (key: string | undefined, inModal = false) =>
+    navigate({
+      to: "/b/$key/list",
+      params: { key: boardKey },
+      search: key ? { issue: key, ...(inModal ? { modal: true } : {}) } : {},
+    });
+  const close = () => show(undefined);
+
+  // Esc closes either container; j / k step through the list in the modal.
+  const keys = useRef({ issue, modal, order, show });
+  keys.current = { issue, modal, order, show };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const { issue, modal, order, show } = keys.current;
+      if (!issue || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey)
+        return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        show(undefined);
+        return;
+      }
+      if (!modal || typing(event) || (event.key !== "j" && event.key !== "k")) return;
+      const at = order.indexOf(issue);
+      const next = at === -1 ? undefined : order[at + (event.key === "j" ? 1 : -1)];
+      if (next) show(next, true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const list = (
+    <section className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-4">
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-xl font-semibold">List</h1>
         <label className="flex w-72 items-center gap-2 rounded-md border border-input px-2 py-1.5 text-sm focus-within:ring-2 focus-within:ring-ring">
@@ -195,7 +244,9 @@ export function IssueList({ boardKey }: { boardKey: string }) {
           {q ? `No issues match "${q}".` : "No issues on this board yet."}
         </p>
       ) : (
-        groups.map((group) => <GroupSection key={group.key ?? "none"} group={group} />)
+        groups.map((group) => (
+          <GroupSection key={group.key ?? "none"} group={group} boardKey={boardKey} open={issue} />
+        ))
       )}
       {rows.hasNextPage && (
         <button
@@ -208,5 +259,52 @@ export function IssueList({ boardKey }: { boardKey: string }) {
         </button>
       )}
     </section>
+  );
+
+  if (!issue) return list;
+  if (modal) {
+    return (
+      <>
+        {list}
+        <IssueModal issueKey={issue} onClose={close} />
+      </>
+    );
+  }
+  return (
+    <div className="flex items-start gap-4">
+      {list}
+      <aside
+        aria-label={`Issue ${issue}`}
+        className="sticky top-0 max-h-[calc(100vh-3rem)] w-[28rem] shrink-0 overflow-auto rounded-lg border border-border bg-background p-4"
+      >
+        <IssueView key={issue} issueKey={issue} modal={false} onClose={close} />
+      </aside>
+    </div>
+  );
+}
+
+/**
+ * The centered modal over the list. A native modal dialog keeps the list inert
+ * behind it; clicking the backdrop closes it, as Esc does.
+ */
+function IssueModal({ issueKey, onClose }: { issueKey: string; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the click only catches the backdrop; Esc closes it natively
+    <dialog
+      ref={ref}
+      aria-label={`Issue ${issueKey}`}
+      onClose={onClose}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      className="mx-auto my-8 max-h-[calc(100vh-4rem)] w-full max-w-5xl rounded-lg border border-border bg-background p-0 text-foreground shadow-xl backdrop:bg-black/50"
+    >
+      <div className="p-6">
+        <IssueView key={issueKey} issueKey={issueKey} modal onClose={onClose} />
+      </div>
+    </dialog>
   );
 }

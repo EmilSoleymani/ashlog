@@ -10,7 +10,11 @@ test("app shell in light and dark", async ({ page, board, ashlog }, testInfo) =>
 
   await page.goto("/");
   await expect(page).toHaveURL(`/b/${board.key}/list`);
-  await expect(page.getByRole("link", { name: "Sign-in flow" })).toBeVisible();
+  // The list links the epic too; the sidebar's link is the one under Board views.
+  const epicLink = page
+    .getByRole("navigation", { name: "Board views" })
+    .getByRole("link", { name: "Sign-in flow" });
+  await expect(epicLink).toBeVisible();
   await shot(page, testInfo, "01-sidebar-light");
 
   await page.getByRole("button", { name: board.name }).click();
@@ -18,7 +22,7 @@ test("app shell in light and dark", async ({ page, board, ashlog }, testInfo) =>
   await shot(page, testInfo, "02-board-switcher");
   await page.keyboard.press("Escape");
 
-  await page.getByRole("link", { name: "Sign-in flow" }).click();
+  await epicLink.click();
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(board.epic);
   await shot(page, testInfo, "03-epic-page");
 

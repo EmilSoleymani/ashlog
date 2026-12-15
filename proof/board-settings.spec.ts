@@ -46,12 +46,12 @@ test("board settings in light and dark", async ({ page, board, ashlog }, testInf
   await docs.getByRole("alert").scrollIntoViewIfNeeded();
   await shot(page, testInfo, "04-labels-dark");
 
-  await form.getByLabel("Key").fill("WEB");
+  await form.getByLabel("Key").fill(`${board.key}S`);
   await form.getByLabel("Name").fill("Website");
   await shot(page, testInfo, "05-new-board-dark");
   await form.getByRole("button", { name: "Create board" }).click();
-  await expect(page).toHaveURL("/b/WEB/list");
+  await expect(page).toHaveURL(`/b/${board.key}S/list`);
   await page.getByRole("button", { name: "Website" }).click();
-  await expect(page.getByRole("menuitem", { name: /Website/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: `${board.key}S Website` })).toBeVisible();
   await shot(page, testInfo, "06-new-board-in-switcher-dark");
 });

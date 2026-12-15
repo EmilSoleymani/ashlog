@@ -99,3 +99,49 @@ export const labelColorsQuery = queryOptions({
   queryFn: async () => (await ok<ColorPage>(await api["label-colors"].$get())).colors,
   staleTime: Number.POSITIVE_INFINITY,
 });
+
+export type IssueDetail = InferResponseType<(typeof api.issues)[":ref"]["$get"], 200>;
+
+/** One issue with its children and links, for the issue view; `ref` is a key or id. */
+export const issueQuery = (ref: string) =>
+  queryOptions({
+    queryKey: ["issues", ref.toUpperCase()],
+    queryFn: async () =>
+      ok<IssueDetail>(await api.issues[":ref"].$get({ param: { ref: ref.toUpperCase() } })),
+  });
+
+type CommentPage = InferResponseType<(typeof api.issues)[":ref"]["comments"]["$get"], 200>;
+export type Comment = CommentPage["comments"][number];
+
+/** An issue's comments, oldest first, page after page. */
+export const issueCommentsQuery = (ref: string) =>
+  infiniteQueryOptions({
+    queryKey: ["issues", ref.toUpperCase(), "comments"],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
+      ok<CommentPage>(
+        await api.issues[":ref"].comments.$get({
+          param: { ref: ref.toUpperCase() },
+          query: pageParam ? { cursor: pageParam } : {},
+        }),
+      ),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+
+type ActivityPage = InferResponseType<(typeof api.issues)[":ref"]["activity"]["$get"], 200>;
+export type Activity = ActivityPage["activity"][number];
+
+/** An issue's history, newest first, page after page. */
+export const issueActivityQuery = (ref: string) =>
+  infiniteQueryOptions({
+    queryKey: ["issues", ref.toUpperCase(), "activity"],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
+      ok<ActivityPage>(
+        await api.issues[":ref"].activity.$get({
+          param: { ref: ref.toUpperCase() },
+          query: pageParam ? { cursor: pageParam } : {},
+        }),
+      ),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });

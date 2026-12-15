@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { ApiTokens } from "@/components/api-tokens.tsx";
 import { BoardDetails, ColumnSettings, NewBoardForm } from "@/components/board-settings.tsx";
 import { LabelSettings } from "@/components/label-settings.tsx";
 import { inputClass } from "@/components/settings-ui.tsx";
@@ -8,7 +9,7 @@ import { boardsQuery } from "@/lib/queries.ts";
 /**
  * Settings for the whole install. `board` picks the board whose name, columns
  * and labels are shown (else the last board visited); `new` focuses New board,
- * as the board switcher's New board does. API tokens and channels join it later.
+ * as the board switcher's New board does. API tokens follow; channels join it later.
  */
 export function Settings(props: { board: string | undefined; focusNew: boolean }) {
   const { board: wanted, focusNew } = props;
@@ -21,7 +22,7 @@ export function Settings(props: { board: string | undefined; focusNew: boolean }
     navigate({ to: "/settings", search: key ? { board: key } : {} });
 
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
+    <div className="flex max-w-5xl flex-col gap-6">
       <h1 className="text-xl font-semibold">Settings</h1>
       <NewBoardForm focus={focusNew} />
       {board && (
@@ -48,6 +49,7 @@ export function Settings(props: { board: string | undefined; focusNew: boolean }
           </div>
         </>
       )}
+      <ApiTokens />
     </div>
   );
 }
