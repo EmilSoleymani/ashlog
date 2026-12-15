@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -6,10 +7,12 @@ import {
   Outlet,
   redirect,
 } from "@tanstack/react-router";
+import { AppShell } from "./components/app-shell.tsx";
 import { isSignedOut } from "./lib/api.ts";
+import { boardsQuery } from "./lib/queries.ts";
 import { safeRedirect, sessionQuery } from "./lib/session.ts";
-import { Home } from "./routes/home.tsx";
 import { NotFound } from "./routes/not-found.tsx";
+import { BoardNotFound, NoBoards, Placeholder } from "./routes/placeholder.tsx";
 import { SignIn } from "./routes/sign-in.tsx";
 
 export interface RouterContext {
@@ -56,15 +59,86 @@ const signInRoute = createRoute({
   },
 });
 
-const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: Home });
+/** Every signed-in page sits inside the app shell. */
+const shellRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: "shell",
+  component: AppShell,
+});
 
-const routeTree = rootRoute.addChildren([signInRoute, homeRoute]);
+/** Home opens the last board visited, else the first; with none, it offers to make one. */
+const homeRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/",
+  beforeLoad: async ({ context }) => {
+    const boards = await context.queryClient.ensureQueryData(boardsQuery);
+    const last = globalThis.localStorage?.getItem("ashlog-board");
+    const board = boards.find((b) => b.key === last) ?? boards[0];
+    if (board) throw redirect({ to: "/b/$key/list", params: { key: board.key } });
+  },
+  component: NoBoards,
+});
+
+const boardRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/b/$key",
+  component: function BoardPage() {
+    const { key } = boardRoute.useParams();
+    const boards = useQuery(boardsQuery);
+    if (boards.data && !boards.data.some((b) => b.key === key))
+      return <BoardNotFound boardKey={key} />;
+    return <Outlet />;
+  },
+});
+
+const boardIndexRoute = createRoute({
+  getParentRoute: () => boardRoute,
+  path: "/",
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/b/$key/list", params });
+  },
+});
+
+/** A page a later ticket fills in, named in the breadcrumbs by its crumb. */
+function page<P extends string>(
+  parent: () => typeof boardRoute | typeof shellRoute,
+  path: P,
+  crumb: string,
+) {
+  return createRoute({
+    getParentRoute: parent,
+    path,
+    staticData: { crumb },
+    component: () => <Placeholder title={crumb} />,
+  });
+}
+
+const routeTree = rootRoute.addChildren([
+  signInRoute,
+  shellRoute.addChildren([
+    homeRoute,
+    boardRoute.addChildren([
+      boardIndexRoute,
+      page(() => boardRoute, "list", "List"),
+      page(() => boardRoute, "board", "Board"),
+      page(() => boardRoute, "epics", "Epics"),
+      page(() => boardRoute, "epics/$epic", "Epics"),
+    ]),
+    page(() => shellRoute, "questions", "Questions"),
+    page(() => shellRoute, "roster", "Roster"),
+    page(() => shellRoute, "settings", "Settings"),
+  ]),
+]);
 
 export function makeRouter(queryClient: QueryClient) {
   return createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent" });
 }
 
 declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    /** The page's name in the breadcrumbs. */
+    crumb?: string;
+  }
   interface Register {
     router: ReturnType<typeof makeRouter>;
   }

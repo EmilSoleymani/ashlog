@@ -9,7 +9,10 @@ export async function shot(page: Page, testInfo: TestInfo, name: string): Promis
   await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true });
 }
 
-/** Switches the page to the dark theme, as the theme toggle will once the app shell has it. */
+/**
+ * Switches the page to the dark theme by setting the OS to dark, which the app
+ * follows until the person picks a theme with the toggle.
+ */
 export async function useDarkTheme(page: Page): Promise<void> {
-  await page.evaluate("document.documentElement.classList.add('dark')");
+  await page.emulateMedia({ colorScheme: "dark" });
 }

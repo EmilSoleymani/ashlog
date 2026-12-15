@@ -1,13 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 
-// The placeholder home page and the harness itself. UI tickets replace the
-// home page test with their own main flow.
-
-test("the home page shows the server answering", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Ashlog" })).toBeVisible();
-  await expect(page.getByTestId("server-status")).toHaveText(/^Server ok, version /);
-});
+// The harness itself. Each UI feature has its own spec file next to this one.
 
 test("the page is signed in and the board is seeded", async ({ page, board }) => {
   const res = await page.request.get(`/boards/${board.key}/issues`);
