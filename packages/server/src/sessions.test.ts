@@ -50,12 +50,16 @@ function setup(options: { trustProxy?: boolean; limiter?: BadTokenLimiter } = {}
 describe("browser sign-in", () => {
   it("signs in with a person token and sets an HttpOnly SameSite=Strict cookie", async () => {
     const { send, token, signIn } = setup();
-    const { res, setCookie, cookie } = await signIn({
-      token: token({ kind: "person", name: "me" }).secret,
-    });
+    const made = token({ kind: "person", name: "me" });
+    const { res, setCookie, cookie } = await signIn({ token: made.secret });
     expect(res.status).toBe(201);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body).toMatchObject({ person: DEFAULT_PERSON.id, readOnly: false, tokenName: "me" });
+    expect(body).toMatchObject({
+      person: DEFAULT_PERSON.id,
+      readOnly: false,
+      tokenId: made.id,
+      tokenName: "me",
+    });
     // The cookie's secret is never in the body, so page script cannot read it.
     expect(JSON.stringify(body)).not.toContain(cookie.split("=")[1]);
     expect(setCookie).toMatch(/^ashlog_session=[\w-]{43};/);
