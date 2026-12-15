@@ -35,12 +35,24 @@ export const openQuestionsQuery = queryOptions({
   },
 });
 
+export type Roster = InferResponseType<typeof api.roster.$get, 200>;
+export type RosterEntry = Roster["agents"][number];
+
+/**
+ * Every agent run on the roster. Refetched every 30 seconds, since runs report
+ * in on their own; the Roster page and the sidebar badge share it, so they agree.
+ */
+export const rosterQuery = queryOptions({
+  queryKey: ["roster"],
+  queryFn: async () => (await ok<Roster>(await api.roster.$get())).agents,
+  refetchInterval: 30_000,
+});
+
+/** The roster entries that hold an issue right now. */
+export const working = (agents: RosterEntry[]) => agents.filter((a) => a.state === "working");
+
 /** How many agents hold an issue right now, for the sidebar badge. */
 export const workingAgentsQuery = queryOptions({
-  queryKey: ["roster", "working"],
-  queryFn: async () => {
-    type Roster = InferResponseType<typeof api.roster.$get, 200>;
-    const roster = await ok<Roster>(await api.roster.$get());
-    return roster.agents.filter((a) => a.state === "working").length;
-  },
+  ...rosterQuery,
+  select: (agents: RosterEntry[]) => working(agents).length,
 });

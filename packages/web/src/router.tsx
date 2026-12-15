@@ -13,6 +13,7 @@ import { boardsQuery } from "./lib/queries.ts";
 import { safeRedirect, sessionQuery } from "./lib/session.ts";
 import { NotFound } from "./routes/not-found.tsx";
 import { BoardNotFound, NoBoards, Placeholder } from "./routes/placeholder.tsx";
+import { Roster } from "./routes/roster.tsx";
 import { SignIn } from "./routes/sign-in.tsx";
 
 export interface RouterContext {
@@ -113,19 +114,39 @@ function page<P extends string>(
   });
 }
 
+/**
+ * The issue list. `issue` names the issue to open in the issue view, which a
+ * later update adds; the Roster links held issues here already.
+ */
+const listRoute = createRoute({
+  getParentRoute: () => boardRoute,
+  path: "list",
+  staticData: { crumb: "List" },
+  validateSearch: (search: Record<string, unknown>): { issue?: string } =>
+    typeof search.issue === "string" ? { issue: search.issue } : {},
+  component: () => <Placeholder title="List" />,
+});
+
+const rosterRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "roster",
+  staticData: { crumb: "Roster" },
+  component: Roster,
+});
+
 const routeTree = rootRoute.addChildren([
   signInRoute,
   shellRoute.addChildren([
     homeRoute,
     boardRoute.addChildren([
       boardIndexRoute,
-      page(() => boardRoute, "list", "List"),
+      listRoute,
       page(() => boardRoute, "board", "Board"),
       page(() => boardRoute, "epics", "Epics"),
       page(() => boardRoute, "epics/$epic", "Epics"),
     ]),
     page(() => shellRoute, "questions", "Questions"),
-    page(() => shellRoute, "roster", "Roster"),
+    rosterRoute,
     page(() => shellRoute, "settings", "Settings"),
   ]),
 ]);
