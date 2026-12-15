@@ -79,7 +79,9 @@ A `ready-for-agent` ticket must hold: what to build, checkable done criteria, it
 Playwright (Chromium only) runs two projects from `playwright.config.ts`. Both build the web package first, because the server serves the built SPA.
 
 - `pnpm e2e` runs `e2e/**/*.spec.ts`. CI runs it in the Linux check job on every PR, so it must pass before you open the PR.
-- `pnpm proof` runs `proof/**/*.spec.ts` with screenshots and video on, into the git-ignored `proof-results/` (one folder per test with its named shots and `video.webm`). The proof job in CI (ADR 0012) posts these on the PR.
+- `pnpm proof` runs `proof/**/*.spec.ts` with screenshots and video on, into the git-ignored `proof-results/` (one folder per test with its named shots and `video.webm`). The proof job in CI (ADR 0012, `.github/workflows/ui-proof.yml`) posts these on the PR.
+- The proof job runs only the proof specs your PR added or edited, so a PR that should show a screen must touch its spec. On the `ui-proof` label, and again on each push while the label stays, it keeps one **UI proof** comment on the PR with the shots and a GIF of the video inline; the full video, HTML report and trace are artifacts of the run. A failing proof spec fails the **Publish UI proof** check. The images live on the `pr-media` branch and are removed when the PR closes.
+- The **UI proof required** check fails any PR that changes `packages/web/` without adding or editing a proof spec (editing only `proof/proof.ts` does not count), unless the owner adds `no-ui-proof`.
 
 Import `test` and `expect` from `e2e/fixtures.ts`, never from `@playwright/test`. The fixtures give you:
 
