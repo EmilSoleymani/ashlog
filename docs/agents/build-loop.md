@@ -91,7 +91,7 @@ Import `test` and `expect` from `e2e/fixtures.ts`, never from `@playwright/test`
 
 The **e2e test** checks the ticket's main flow end to end with `expect`s: one file per feature under `e2e/`, named after it (`e2e/issue-list.spec.ts`). Prefer roles and labels (`getByRole`, `getByLabel`) over CSS; add a `data-testid` only where no role fits.
 
-The **proof spec** walks the same flow the way a reviewer would look at it: one file per feature under `proof/`, copying `proof/home.spec.ts`. Call `shot(page, testInfo, "01-name")` from `proof/proof.ts` at every state the reviewer should see, numbered in walk order, with an `expect` before each shot so a broken page fails the run. Cover light and dark (`useDarkTheme(page)` until the app shell's theme toggle exists) and any empty or error state the ticket names.
+The **proof spec** walks the same flow the way a reviewer would look at it: one file per feature under `proof/`, copying `proof/app-shell.spec.ts`. Call `shot(page, testInfo, "01-name")` from `proof/proof.ts` at every state the reviewer should see, numbered in walk order, with an `expect` before each shot so a broken page fails the run. Cover light and dark (`useDarkTheme(page)` sets the OS to dark, which the app follows) and any empty or error state the ticket names.
 
 Before your first local run, install the browser once: `pnpm exec playwright install chromium` (cloud sessions already have it).
 

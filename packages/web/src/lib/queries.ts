@@ -1,11 +1,46 @@
 import { queryOptions } from "@tanstack/react-query";
-import { api } from "./api.ts";
+import type { InferResponseType } from "hono/client";
+import { api, ok } from "./api.ts";
 
-export const healthQuery = queryOptions({
-  queryKey: ["health"],
+export type Board = InferResponseType<typeof api.boards.$get, 200>["boards"][number];
+
+export const boardsQuery = queryOptions({
+  queryKey: ["boards"],
+  queryFn: async () => (await ok<{ boards: Board[] }>(await api.boards.$get({ query: {} }))).boards,
+});
+
+type IssuePage = InferResponseType<(typeof api.boards)[":key"]["issues"]["$get"], 200>;
+
+/** A board's epics, for the sidebar's Epics section. */
+export const epicsQuery = (key: string) =>
+  queryOptions({
+    queryKey: ["boards", key, "epics"],
+    queryFn: async () => {
+      const page = await ok<IssuePage>(
+        await api.boards[":key"].issues.$get({
+          param: { key },
+          query: { type: "epic", limit: 100 },
+        }),
+      );
+      return page.issues;
+    },
+  });
+
+/** How many questions are open on every board, for the sidebar badge. */
+export const openQuestionsQuery = queryOptions({
+  queryKey: ["questions", "total"],
   queryFn: async () => {
-    const res = await api.health.$get();
-    if (!res.ok) throw new Error(`GET /health answered ${res.status}`);
-    return res.json();
+    type Page = InferResponseType<typeof api.questions.$get, 200>;
+    return (await ok<Page>(await api.questions.$get({ query: {} }))).total;
+  },
+});
+
+/** How many agents hold an issue right now, for the sidebar badge. */
+export const workingAgentsQuery = queryOptions({
+  queryKey: ["roster", "working"],
+  queryFn: async () => {
+    type Roster = InferResponseType<typeof api.roster.$get, 200>;
+    const roster = await ok<Roster>(await api.roster.$get());
+    return roster.agents.filter((a) => a.state === "working").length;
   },
 });
