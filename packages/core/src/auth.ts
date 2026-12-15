@@ -1,5 +1,6 @@
 import type { Database } from "./db/index.ts";
 import { AshlogError } from "./errors.ts";
+import { authenticateSession, checkSessionOrigin } from "./sessions.ts";
 import { authenticate, type TokenPrincipal, unauthorized } from "./tokens.ts";
 
 /** HTTP methods that only read. Every other method is a write, for every route, now and later. */
@@ -20,8 +21,16 @@ export function authorize(
   now = new Date(),
 ): TokenPrincipal {
   const match = /^Bearer\s+(\S+)\s*$/i.exec(authorization ?? "");
-  if (!match?.[1]) throw unauthorized("This route needs an API token.");
-  const principal = authenticate(db, match[1], now);
+  if (!match?.[1]) {
+    throw unauthorized(
+      "This route needs an API token or a browser session.",
+      "Send a valid API token as `Authorization: Bearer <token>`, or sign in on the web UI.",
+    );
+  }
+  return refuseReadOnlyWrite(authenticate(db, match[1], now), method);
+}
+
+function refuseReadOnlyWrite<P extends TokenPrincipal>(principal: P, method: string): P {
   if (principal.readOnly && isWriteMethod(method)) {
     throw new AshlogError(
       "token_read_only",
@@ -30,6 +39,43 @@ export function authorize(
     );
   }
   return principal;
+}
+
+/** What one HTTP request carries to prove who it is. */
+export interface RequestCredentials {
+  /** The `Authorization` header. When present it is used, and any cookie is ignored. */
+  authorization?: string | undefined;
+  /** The browser session cookie's secret. */
+  session?: string | undefined;
+  method: string;
+  /** The `Origin` and `Host` headers: checked on writes made with the cookie. */
+  origin?: string | undefined;
+  host?: string | undefined;
+  allowedOrigins?: readonly string[];
+}
+
+export type RequestPrincipal = TokenPrincipal & { via: "token" | "browser_session" };
+
+/**
+ * The check every request goes through: a bearer token, or else a browser
+ * session cookie (ADR 0019). A session acts through its person token, so it is
+ * read-only when the token is, and its writes must come from the UI's own origin.
+ */
+export function authorizeRequest(
+  db: Database,
+  credentials: RequestCredentials,
+  now = new Date(),
+): RequestPrincipal {
+  const { authorization, session, method } = credentials;
+  if (authorization !== undefined || !session) {
+    return { ...authorize(db, authorization, method, now), via: "token" };
+  }
+  const principal = authenticateSession(db, session, now);
+  if (isWriteMethod(method)) {
+    checkSessionOrigin(credentials.origin, credentials.host, credentials.allowedOrigins);
+  }
+  const { actor, tokenId, readOnly } = refuseReadOnlyWrite(principal, method);
+  return { actor, tokenId, readOnly, via: "browser_session" };
 }
 
 /**

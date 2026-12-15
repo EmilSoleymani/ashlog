@@ -14,7 +14,7 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An API token. Every route needs one except GET /health and POST /setup/token. An agent token's calls must also carry a live run (`Ashlog-Run` header or `run_id` query argument), except POST /runs, which starts one."
+        "description": "An API token. Every route needs one, or the web UI's browser session cookie, except GET /health, POST /setup/token and POST /session. An agent token's calls must also carry a live run (`Ashlog-Run` header or `run_id` query argument), except POST /runs, which starts one."
       }
     },
     "schemas": {
@@ -2999,6 +2999,62 @@
         "required": [
           "code"
         ]
+      },
+      "BrowserSession": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "tokenName": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "person",
+          "readOnly",
+          "tokenName",
+          "expiresAt"
+        ]
+      },
+      "SignIn": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "code"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "token"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "Either the one-time setup code the server printed on a fresh install, or a person token."
       },
       "Run": {
         "type": "object",
@@ -8003,6 +8059,108 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/session": {
+      "post": {
+        "summary": "Sign in to the web UI: set the browser session cookie",
+        "description": "Sets the HttpOnly, SameSite=Strict session cookie (`__Host-ashlog_session` and Secure over TLS, `ashlog_session` on plain http). The cookie's secret never appears in a response body. A browser Origin, when sent, must be this server's own.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Signed in; the cookie is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Neither or both of code and token (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong or used setup code, or an unknown, expired or revoked token (unauthorized)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token (person_only), or a foreign Origin (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many bad codes or tokens from this client (rate_limited)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "The browser session this request's cookie carries",
+        "responses": {
+          "200": {
+            "description": "Who the session acts as, and when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSession"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The request was made with an API token, not the cookie (not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Sign out: end this browser session and clear its cookie",
+        "responses": {
+          "204": {
+            "description": "Signed out"
           }
         }
       }
