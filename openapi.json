@@ -735,6 +735,10 @@
                 "type": "integer"
               }
             ]
+          },
+          "columnId": {
+            "type": "integer",
+            "description": "The column (status) it starts in, on this board; the board's first Todo column when left out"
           }
         },
         "required": [
@@ -824,6 +828,9 @@
             ],
             "description": "Another item's ref, or an existing issue's key or id on this board",
             "example": "ASH-7"
+          },
+          "columnId": {
+            "type": "integer"
           },
           "ref": {
             "type": "string",

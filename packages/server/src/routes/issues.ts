@@ -149,6 +149,10 @@ const QuestionResultSchema = z
 
 const CreateIssueSchema = CoreCreateIssueSchema.extend({
   description: CoreCreateIssueSchema.shape.description.clone().openapi({ description: "Markdown" }),
+  columnId: CoreCreateIssueSchema.shape.columnId.clone().openapi({
+    description:
+      "The column (status) it starts in, on this board; the board's first Todo column when left out",
+  }),
 }).openapi("CreateIssue");
 
 const CreateIssuesItemSchema = CoreCreateIssuesItemSchema.extend({

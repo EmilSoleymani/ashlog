@@ -72,6 +72,36 @@ describe("issues", () => {
     expect(createIssue(db, person, "ASH", { type: "task", title: "T" }).columnId).toBe(ready.id);
   });
 
+  it("creates at the bottom of a chosen column on the board", () => {
+    const db = setup();
+    const backlog = listColumns(db, "ASH").find((c) => c.category === "backlog");
+    const first = createIssue(db, person, "ASH", {
+      type: "task",
+      title: "A",
+      columnId: backlog?.id,
+    });
+    const second = createIssue(db, person, "ASH", {
+      type: "bug",
+      title: "B",
+      columnId: backlog?.id,
+    });
+    expect(first).toMatchObject({ columnId: backlog?.id, readiness: "needs_triage" });
+    expect(second.columnId).toBe(backlog?.id);
+    expect(second.rank < first.rank).toBe(true);
+  });
+
+  it("refuses a column that is not on the board, creating nothing", () => {
+    const db = setup();
+    createBoard(db, person, { key: "KIN", name: "Kindling" });
+    const other = listColumns(db, "KIN")[0];
+    const err = errorOf(() =>
+      createIssue(db, person, "ASH", { type: "task", title: "T", columnId: other?.id }),
+    );
+    expect(err).toMatchObject({ code: "validation_failed" });
+    expect(err.message).toContain("at columnId");
+    expect(createIssue(db, person, "ASH", { type: "task", title: "T" }).key).toBe("ASH-1");
+  });
+
   it("numbers issues per board from 1 and never reuses a number", () => {
     const db = setup();
     createBoard(db, person, { key: "KIN", name: "Kindling" });

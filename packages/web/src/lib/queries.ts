@@ -9,6 +9,9 @@ export const boardsQuery = queryOptions({
   queryFn: async () => (await ok<{ boards: Board[] }>(await api.boards.$get({ query: {} }))).boards,
 });
 
+/** An issue as the API answers it after a create or an update. */
+export type Issue = InferResponseType<(typeof api.boards)[":key"]["issues"]["$post"], 201>;
+
 type IssuePage = InferResponseType<(typeof api.boards)[":key"]["issues"]["$get"], 200>;
 
 /** A board's epics, for the sidebar's Epics section. */

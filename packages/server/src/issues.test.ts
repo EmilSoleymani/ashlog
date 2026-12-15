@@ -31,6 +31,28 @@ describe("issues over HTTP", () => {
     expect(await second.json()).toMatchObject({ key: "ASH-2" });
   });
 
+  it("POST creates in a chosen column of the board, and refuses another board's column", async () => {
+    const send = await setup();
+    const columns = (await (await send("GET", "/boards/ASH/columns")).json()) as {
+      columns: { id: number; category: string }[];
+    };
+    const backlog = columns.columns.find((c) => c.category === "backlog");
+    const res = await send("POST", "/boards/ASH/issues", {
+      type: "task",
+      title: "Later",
+      columnId: backlog?.id,
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ columnId: backlog?.id, status: "Backlog" });
+    const bad = await send("POST", "/boards/ASH/issues", {
+      type: "task",
+      title: "x",
+      columnId: 999,
+    });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ code: "validation_failed" });
+  });
+
   it("POST refuses a bad ticket type and an unknown board", async () => {
     const send = await setup();
     const bad = await send("POST", "/boards/ASH/issues", { type: "feature", title: "x" });
