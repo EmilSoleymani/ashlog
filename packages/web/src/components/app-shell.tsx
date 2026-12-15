@@ -12,7 +12,6 @@ import {
   PanelLeftOpen,
   Search,
   Settings,
-  SquarePen,
   Sun,
   Users,
 } from "lucide-react";
@@ -29,6 +28,7 @@ import { stored, useStored } from "@/lib/stored.ts";
 import { toggleTheme, useTheme } from "@/lib/theme.ts";
 import { cn } from "@/lib/utils.ts";
 import { BoardBadge, BoardSwitcher } from "./board-switcher.tsx";
+import { NewIssue } from "./new-issue.tsx";
 
 const sidebar = stored("ashlog-sidebar", ["expanded", "collapsed"] as const);
 const lastBoard = stored<string>("ashlog-board");
@@ -146,7 +146,7 @@ function SidebarContent({ boards, collapsed }: { boards: Board[]; collapsed: boo
       ) : (
         <BoardSwitcher boards={boards} current={current} />
       )}
-      <IconButton label="New issue" icon={SquarePen} text={collapsed ? undefined : "New issue"} />
+      <NewIssue boards={boards} current={current} collapsed={collapsed} />
       <IconButton label="Search" icon={Search} text={collapsed ? undefined : "Search"} />
       {key && (
         <nav aria-label="Board views" className="flex flex-col gap-0.5">
