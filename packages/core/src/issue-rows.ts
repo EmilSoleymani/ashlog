@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
-import { boards, columns, issueLinks, issues, runs } from "./db/schema.ts";
+import { boards, columns, issueLinks, issues, runs, TICKET_TYPES } from "./db/schema.ts";
 import { AshlogError, validationFailed } from "./errors.ts";
 import { ISSUE_PAGE_SIZE } from "./issue-list.ts";
 import { getIssue, ISSUE_KEY, IssueSchema, issueFields, parse, withKeys } from "./issues.ts";
@@ -34,9 +34,19 @@ export const IssueRowSchema = IssueSchema.pick({
 });
 export type IssueRow = z.infer<typeof IssueRowSchema>;
 
+/** One value or several (a query parameter repeated), always read as a list. */
+const many = <T extends z.ZodType>(item: T) =>
+  z.union([item, z.array(item)]).transform((v) => (Array.isArray(v) ? v : [v]) as z.output<T>[]);
+
 export const ListIssueRowsSchema = z.object({
   /** An issue key (an old one too), or text to find in titles; a matching epic brings its group. */
   q: z.string().trim().max(QUERY_MAX).optional(),
+  /** Ticket types: only issues of one of them. */
+  type: many(z.enum(TICKET_TYPES)).optional(),
+  /** Column ids (an issue's status): only issues in one of them. */
+  status: many(z.coerce.number().int()).optional(),
+  /** Epic keys (old ones too): only the groups of these epics, each epic with its issues. */
+  epic: many(z.string().trim().toUpperCase().regex(ISSUE_KEY)).optional(),
   limit: z.coerce.number().int().min(1).max(PAGE_MAX).default(ISSUE_PAGE_SIZE),
   cursor: z.string().optional(),
 });
@@ -82,7 +92,7 @@ function decodeCursor(cursor: string): SortKey {
   } catch {}
   throw validationFailed(
     `"${cursor}" is not an issue row cursor.`,
-    "Pass back the nextCursor of the previous page, with the same q, or leave it out for the first page.",
+    "Pass back the nextCursor of the previous page, with the same q and filters, or leave it out for the first page.",
   );
 }
 
@@ -109,6 +119,16 @@ function keyMatch(db: Database, text: string, boardKey: string): number | undefi
     if (err instanceof AshlogError && err.code === "not_found") return undefined;
     throw err;
   }
+}
+
+/** The ids of the epics on this board that the keys name; any other key matches nothing. */
+function epicsNamed(db: Database, keys: string[], boardKey: string): number[] {
+  return keys.flatMap((key) => {
+    const id = keyMatch(db, key, boardKey);
+    if (id === undefined) return [];
+    const epic = db.select({ type: issues.type }).from(issues).where(eq(issues.id, id)).get();
+    return epic?.type === "epic" ? [id] : [];
+  });
 }
 
 /** The keys of each issue's open blockers (outside Done and Canceled), keyed by issue id. */
@@ -147,7 +167,8 @@ export function listIssueRows(
   const query = parse(
     ListIssueRowsSchema,
     input,
-    `q is an issue key or title text of at most ${QUERY_MAX} characters; limit is 1-${PAGE_MAX}.`,
+    `q is an issue key or title text of at most ${QUERY_MAX} characters; type is one of ` +
+      `${TICKET_TYPES.join(", ")}; status is a column id; epic is an epic's key; limit is 1-${PAGE_MAX}.`,
   );
   if (board.archivedAt !== null) return { rows: [], nextCursor: null };
   const where: SQL[] = [eq(issues.boardId, board.id), isNull(issues.archivedAt)];
@@ -163,6 +184,14 @@ export function listIssueRows(
       sql`(${matches(sql`${issues.title}`, sql`${issues.id}`)} or exists (select 1 from issues e
         where e.id = ${epicIdSql} and ${matches(sql`e.title`, sql`e.id`)}))`,
     );
+  }
+  // Filters combine as AND; the values of one filter as OR.
+  if (query.type?.length) where.push(inArray(issues.type, query.type));
+  if (query.status?.length) where.push(inArray(issues.columnId, query.status));
+  if (query.epic?.length) {
+    const ids = epicsNamed(db, query.epic, board.key);
+    if (!ids.length) return { rows: [], nextCursor: null };
+    where.push(sql`${epicIdSql} in (${sql.join(ids, sql`, `)})`);
   }
   if (query.cursor !== undefined) where.push(after(decodeCursor(query.cursor)));
   // node:sqlite hands computed integers back as bigints; cursors are JSON.

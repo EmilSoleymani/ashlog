@@ -1,10 +1,19 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Bot, Search, User } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { FilterChip } from "@/components/filter-chip.tsx";
 import { StatusPill, TypeIcon } from "@/components/issue-badges.tsx";
 import { IssueView } from "@/components/issue-view.tsx";
-import { type IssueRow, issueRowsQuery } from "@/lib/queries.ts";
+import { QuickCreate } from "@/components/quick-create.tsx";
+import { filterSearch, TICKET_TYPES } from "@/lib/list-search.ts";
+import {
+  boardsQuery,
+  epicsQuery,
+  type IssueRow,
+  issueRowsQuery,
+  type RowFilters,
+} from "@/lib/queries.ts";
 import { cn } from "@/lib/utils.ts";
 
 /** Waits for typing to pause before searching. */
@@ -64,7 +73,7 @@ function OpenLink(props: { boardKey: string; issueKey: string; children: ReactNo
     <Link
       to="/b/$key/list"
       params={{ key: props.boardKey }}
-      search={{ issue: props.issueKey }}
+      search={(prev) => ({ ...prev, issue: props.issueKey, modal: undefined })}
       className="truncate outline-none after:absolute after:inset-0 focus-visible:underline"
     >
       {props.children}
@@ -168,16 +177,21 @@ interface IssueListProps {
   issue: string | undefined;
   /** Show it in the modal instead of the side panel. */
   modal: boolean;
+  /** The filter chips' picks, from the address. */
+  filters: RowFilters;
 }
 
 /**
  * A board's List view (docs/ui/issue-list.md decisions 1, 3 and 4): issues
  * grouped by epic, with the open issue in a side panel or a centered modal.
  */
-export function IssueList({ boardKey, issue, modal }: IssueListProps) {
+export function IssueList({ boardKey, issue, modal, filters }: IssueListProps) {
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim());
-  const rows = useInfiniteQuery(issueRowsQuery(boardKey, q));
+  const rows = useInfiniteQuery(issueRowsQuery(boardKey, q, filters));
+  const board = useQuery(boardsQuery).data?.find((b) => b.key === boardKey);
+  const epics = useQuery(epicsQuery(boardKey)).data ?? [];
+  const filtered = filters.type.length + filters.status.length + filters.epic.length > 0;
   const all = rows.data?.pages.flatMap((p) => p.rows) ?? [];
   const groups = groupRows(all);
   // The order j / k step through: the rows as shown, epics included.
@@ -191,7 +205,13 @@ export function IssueList({ boardKey, issue, modal }: IssueListProps) {
     navigate({
       to: "/b/$key/list",
       params: { key: boardKey },
-      search: key ? { issue: key, ...(inModal ? { modal: true } : {}) } : {},
+      search: (prev) => ({ ...prev, issue: key, modal: key && inModal ? true : undefined }),
+    });
+  const filter = (next: Partial<RowFilters>) =>
+    navigate({
+      to: "/b/$key/list",
+      params: { key: boardKey },
+      search: (prev) => ({ ...prev, ...filterSearch({ ...filters, ...next }) }),
     });
   const close = () => show(undefined);
 
@@ -233,6 +253,44 @@ export function IssueList({ boardKey, issue, modal }: IssueListProps) {
           />
         </label>
       </div>
+      <div role="toolbar" aria-label="Filters" className="flex flex-wrap items-center gap-2">
+        <FilterChip
+          name="Type"
+          options={TICKET_TYPES.map(([value, label]) => ({ value, label }))}
+          selected={filters.type}
+          onChange={(type) => filter({ type })}
+        />
+        <FilterChip
+          name="Status"
+          options={[...(board?.columns ?? [])]
+            .sort((a, b) => a.position - b.position)
+            .map((c) => ({ value: c.id, label: c.name }))}
+          selected={filters.status}
+          onChange={(status) => filter({ status })}
+        />
+        <FilterChip
+          name="Epic"
+          options={epics.map((e) => ({ value: e.key, label: `${e.key} ${e.title}` }))}
+          selected={filters.epic}
+          onChange={(epic) => filter({ epic })}
+        />
+        {filtered && (
+          <button
+            type="button"
+            onClick={() => filter({ type: [], status: [], epic: [] })}
+            className="rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            Clear filters
+          </button>
+        )}
+      </div>
+      <QuickCreate
+        key={filters.type.join()}
+        boardKey={boardKey}
+        board={board}
+        filters={filters}
+        onCreated={(created) => show(created.key)}
+      />
       {rows.isPending ? (
         <p className="text-sm text-muted-foreground">Loading issues…</p>
       ) : rows.isError ? (
@@ -241,7 +299,11 @@ export function IssueList({ boardKey, issue, modal }: IssueListProps) {
         </p>
       ) : groups.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">
-          {q ? `No issues match "${q}".` : "No issues on this board yet."}
+          {q
+            ? `No issues match "${q}".`
+            : filtered
+              ? "No issues match these filters."
+              : "No issues on this board yet."}
         </p>
       ) : (
         groups.map((group) => (
