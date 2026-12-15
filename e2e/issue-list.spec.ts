@@ -39,6 +39,11 @@ test("the list groups issues by epic and search narrows it", async ({ page, boar
   await expect(list.getByRole("listitem")).toHaveText([/Store the cookie/]);
   await expect(noEpic).toHaveCount(0);
 
+  // Searching for the epic shows its whole group.
+  await search.fill(board.epic);
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await expect(noEpic).toHaveCount(0);
+
   await search.fill(loose.toLowerCase());
   await expect(list.getByRole("listitem")).toHaveText([/Footer overlaps/]);
 

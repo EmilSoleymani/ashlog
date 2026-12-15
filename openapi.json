@@ -5775,10 +5775,10 @@
             "schema": {
               "type": "string",
               "maxLength": 200,
-              "description": "An issue key (an old one too) or text in titles, case-insensitive"
+              "description": "An issue key (an old one too) or text in titles, case-insensitive; a matching epic brings its whole group"
             },
             "required": false,
-            "description": "An issue key (an old one too) or text in titles, case-insensitive",
+            "description": "An issue key (an old one too) or text in titles, case-insensitive; a matching epic brings its whole group",
             "name": "q",
             "in": "query"
           },

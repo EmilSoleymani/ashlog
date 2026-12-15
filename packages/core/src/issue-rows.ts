@@ -35,7 +35,7 @@ export const IssueRowSchema = IssueSchema.pick({
 export type IssueRow = z.infer<typeof IssueRowSchema>;
 
 export const ListIssueRowsSchema = z.object({
-  /** An issue key (an old one too), or text to find in titles. */
+  /** An issue key (an old one too), or text to find in titles; a matching epic brings its group. */
   q: z.string().trim().max(QUERY_MAX).optional(),
   limit: z.coerce.number().int().min(1).max(PAGE_MAX).default(ISSUE_PAGE_SIZE),
   cursor: z.string().optional(),
@@ -152,9 +152,17 @@ export function listIssueRows(
   if (board.archivedAt !== null) return { rows: [], nextCursor: null };
   const where: SQL[] = [eq(issues.boardId, board.id), isNull(issues.archivedAt)];
   if (query.q) {
-    const text = sql`instr(lower(${issues.title}), ${query.q.toLowerCase()}) > 0`;
     const id = keyMatch(db, query.q, board.key);
-    where.push(id === undefined ? text : sql`(${text} or ${issues.id} = ${id})`);
+    const q = query.q.toLowerCase();
+    const matches = (title: SQL, issueId: SQL) =>
+      id === undefined
+        ? sql`instr(lower(${title}), ${q}) > 0`
+        : sql`(instr(lower(${title}), ${q}) > 0 or ${issueId} = ${id})`;
+    // An epic that matches brings its whole group, so its children show under it.
+    where.push(
+      sql`(${matches(sql`${issues.title}`, sql`${issues.id}`)} or exists (select 1 from issues e
+        where e.id = ${epicIdSql} and ${matches(sql`e.title`, sql`e.id`)}))`,
+    );
   }
   if (query.cursor !== undefined) where.push(after(decodeCursor(query.cursor)));
   // node:sqlite hands computed integers back as bigints; cursors are JSON.

@@ -110,8 +110,12 @@ describe("issue rows for the List view", () => {
     const shader = add("task", "Lantern shader", epic);
     add("task", "Camera", epic);
     const fog = add("bug", "Fog flickers");
-    expect(keys({ q: "lantern" })).toEqual([epic, shader]);
+    // A matching epic brings its whole group; a matching child keeps only itself.
+    const camera = `ASH-${Number(shader.split("-")[1]) + 1}`;
+    expect(keys({ q: "lantern" })).toEqual([epic, shader, camera]);
+    expect(keys({ q: epic.toLowerCase() })).toEqual([epic, shader, camera]);
     expect(keys({ q: "LANTERN SH" })).toEqual([shader]);
+    expect(keys({ q: "camera" })).toEqual([camera]);
     expect(keys({ q: fog.toLowerCase() })).toEqual([fog]);
     expect(keys({ q: "nothing like it" })).toEqual([]);
     const rows = listIssueRows(db, "ASH", { q: "shader" }).rows;

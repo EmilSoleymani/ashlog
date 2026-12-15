@@ -29,19 +29,24 @@ test("issue list grouped by epic, in light and dark", async ({ page, board, ashl
   await expect(list.getByRole("listitem")).toHaveText([/Footer overlaps/]);
   await shot(page, testInfo, "03-search-key");
 
+  await search.fill(board.epic);
+  await expect(list.getByRole("region")).toHaveCount(1);
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await shot(page, testInfo, "04-search-epic");
+
   await search.fill("nothing like this");
   await expect(page.getByText('No issues match "nothing like this".')).toBeVisible();
-  await shot(page, testInfo, "04-no-match");
+  await shot(page, testInfo, "05-no-match");
 
   await search.fill("");
   await useDarkTheme(page);
   await expect(page.locator("html")).toHaveClass(/dark/);
   await expect(page.getByRole("region", { name: "No epic" })).toBeVisible();
-  await shot(page, testInfo, "05-list-dark");
+  await shot(page, testInfo, "06-list-dark");
 
   const empty = `${board.key}Z`;
   await ashlog.api("POST", "/boards", { key: empty, name: "Empty board" });
   await page.goto(`/b/${empty}/list`);
   await expect(page.getByText("No issues on this board yet.")).toBeVisible();
-  await shot(page, testInfo, "06-empty-board-dark");
+  await shot(page, testInfo, "07-empty-board-dark");
 });

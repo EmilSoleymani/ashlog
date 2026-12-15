@@ -465,7 +465,12 @@ const IssueRowPageSchema = z
 const ListIssueRowsQuery = z.object({
   q: ListIssueRowsSchema.shape.q
     .clone()
-    .openapi(query("q", "An issue key (an old one too) or text in titles, case-insensitive")),
+    .openapi(
+      query(
+        "q",
+        "An issue key (an old one too) or text in titles, case-insensitive; a matching epic brings its whole group",
+      ),
+    ),
   limit: ListIssueRowsSchema.shape.limit.clone().openapi(query("limit", "Rows per page, 1-100")),
   cursor: ListIssueRowsSchema.shape.cursor
     .clone()
