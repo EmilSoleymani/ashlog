@@ -33,6 +33,8 @@ export const BrowserSessionSchema = z.object({
   person: z.string(),
   /** Copied from the token on every request: a read-only token makes a read-only session. */
   readOnly: z.boolean(),
+  /** The id of the person token the session acts through; revoking it signs this browser out. */
+  tokenId: z.number().int(),
   /** The name of the person token the session acts through. */
   tokenName: z.string(),
   expiresAt: z.string(),
@@ -99,6 +101,7 @@ export function signIn(db: Database, input: SignInInput, now = new Date()): Sign
       session: {
         person: token.personId,
         readOnly: token.readOnly,
+        tokenId: token.id,
         tokenName: token.name,
         expiresAt,
       },
@@ -149,6 +152,7 @@ export function describeSession(db: Database, secret: string, now = new Date()):
   return {
     person: p.actor.id,
     readOnly: p.readOnly,
+    tokenId: p.tokenId,
     tokenName: token?.name ?? "",
     expiresAt: p.expiresAt,
   };

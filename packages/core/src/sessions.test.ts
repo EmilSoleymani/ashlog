@@ -31,12 +31,13 @@ function personToken(db = createTestDatabase(), input: { readOnly?: boolean; day
 
 describe("signIn", () => {
   it("trades a person token for a session that acts as that person", () => {
-    const { db, secret } = personToken();
+    const { db, secret, id } = personToken();
     const signed = signIn(db, { token: secret }, now);
     expect(signed.secret).not.toBe(secret);
     expect(signed.session).toEqual({
       person: DEFAULT_PERSON.id,
       readOnly: false,
+      tokenId: id,
       tokenName: "me",
       expiresAt: later(BROWSER_SESSION_DAYS).toISOString(),
     });
