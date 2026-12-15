@@ -71,5 +71,6 @@ test("with no boards the shell offers to create one", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "No boards yet" })).toBeVisible();
   await page.getByRole("link", { name: "Create a board in Settings" }).click();
-  await expect(page).toHaveURL("/settings");
+  await expect(page).toHaveURL("/settings?new=true");
+  await expect(page.getByRole("region", { name: "New board" }).getByLabel("Key")).toBeFocused();
 });

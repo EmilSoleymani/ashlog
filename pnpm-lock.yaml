@@ -253,6 +253,9 @@ importers:
 
   packages/web:
     dependencies:
+      '@ashlog/core':
+        specifier: workspace:*
+        version: link:../core
       '@tanstack/react-query':
         specifier: ^5.108.7
         version: 5.108.7(@types/react@19.3.3)(react@19.3.1)

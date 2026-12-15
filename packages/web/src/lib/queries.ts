@@ -78,6 +78,28 @@ export const issueRowsQuery = (key: string, q: string) =>
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 
+export type Column = Board["columns"][number];
+
+type LabelPage = InferResponseType<(typeof api.boards)[":key"]["labels"]["$get"], 200>;
+export type Label = LabelPage["labels"][number];
+
+/** A board's labels by name, archived ones included, for Settings. */
+export const labelsQuery = (key: string) =>
+  queryOptions({
+    queryKey: ["boards", key, "labels"],
+    queryFn: async () =>
+      (await ok<LabelPage>(await api.boards[":key"].labels.$get({ param: { key } }))).labels,
+  });
+
+type ColorPage = InferResponseType<(typeof api)["label-colors"]["$get"], 200>;
+
+/** The named label colours, which never change while the server runs. */
+export const labelColorsQuery = queryOptions({
+  queryKey: ["label-colors"],
+  queryFn: async () => (await ok<ColorPage>(await api["label-colors"].$get())).colors,
+  staleTime: Number.POSITIVE_INFINITY,
+});
+
 export type IssueDetail = InferResponseType<(typeof api.issues)[":ref"]["$get"], 200>;
 
 /** One issue with its children and links, for the issue view; `ref` is a key or id. */

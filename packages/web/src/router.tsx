@@ -150,7 +150,14 @@ const settingsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "settings",
   staticData: { crumb: "Settings" },
-  component: Settings,
+  validateSearch: (search: Record<string, unknown>): { board?: string; new?: boolean } => ({
+    ...(typeof search.board === "string" ? { board: search.board } : {}),
+    ...(search.new === true || search.new === "true" ? { new: true } : {}),
+  }),
+  component: function SettingsPage() {
+    const { board, new: focusNew } = settingsRoute.useSearch();
+    return <Settings board={board} focusNew={focusNew === true} />;
+  },
 });
 
 const routeTree = rootRoute.addChildren([
