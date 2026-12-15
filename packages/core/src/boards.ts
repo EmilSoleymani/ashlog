@@ -3,6 +3,7 @@ import { createInsertSchema, createSelectSchema } from "drizzle-orm/zod";
 import { z } from "zod";
 import { created, diff, recordActivity } from "./activity.ts";
 import { type Actor, DEFAULT_OWNER_ID } from "./actors.ts";
+import { BOARD_KEY_HINT, BOARD_KEY_PATTERN } from "./board-key.ts";
 import { type BoardRow, findBoardRow, getBoardRow } from "./board-rows.ts";
 import { addDefaultColumns, ColumnSchema, columnsByBoard } from "./columns.ts";
 import type { Database } from "./db/index.ts";
@@ -10,10 +11,7 @@ import { boards, MODEL_TIERS } from "./db/schema.ts";
 import { AshlogError, validationFailed } from "./errors.ts";
 import { checkWrite } from "./held-issue.ts";
 
-export { DEFAULT_OWNER_ID };
-
-/** 2-10 uppercase letters or digits, starting with a letter. */
-export const BOARD_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,9}$/;
+export { BOARD_KEY_PATTERN, DEFAULT_OWNER_ID };
 
 const NAME_MAX = 100;
 
@@ -69,7 +67,7 @@ function checkKey(key: string): void {
     throw new AshlogError(
       "board_key_invalid",
       `"${key}" is not a valid board key.`,
-      "Use 2-10 uppercase letters or digits, starting with a letter, such as ASH.",
+      BOARD_KEY_HINT,
     );
   }
 }

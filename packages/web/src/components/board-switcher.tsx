@@ -84,6 +84,7 @@ export function BoardSwitcher({
           <Link
             role="menuitem"
             to="/settings"
+            search={{ new: true }}
             onClick={() => setOpen(false)}
             className="mt-1 flex items-center gap-2 border-t px-2 py-1.5 pt-2 text-sm hover:bg-accent"
           >

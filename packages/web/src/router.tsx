@@ -15,6 +15,7 @@ import { IssueList } from "./routes/issue-list.tsx";
 import { NotFound } from "./routes/not-found.tsx";
 import { BoardNotFound, NoBoards, Placeholder } from "./routes/placeholder.tsx";
 import { Roster } from "./routes/roster.tsx";
+import { Settings } from "./routes/settings.tsx";
 import { SignIn } from "./routes/sign-in.tsx";
 
 export interface RouterContext {
@@ -139,6 +140,20 @@ const rosterRoute = createRoute({
   component: Roster,
 });
 
+const settingsRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "settings",
+  staticData: { crumb: "Settings" },
+  validateSearch: (search: Record<string, unknown>): { board?: string; new?: boolean } => ({
+    ...(typeof search.board === "string" ? { board: search.board } : {}),
+    ...(search.new === true || search.new === "true" ? { new: true } : {}),
+  }),
+  component: function SettingsPage() {
+    const { board, new: focusNew } = settingsRoute.useSearch();
+    return <Settings board={board} focusNew={focusNew === true} />;
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   signInRoute,
   shellRoute.addChildren([
@@ -152,7 +167,7 @@ const routeTree = rootRoute.addChildren([
     ]),
     page(() => shellRoute, "questions", "Questions"),
     rosterRoute,
-    page(() => shellRoute, "settings", "Settings"),
+    settingsRoute,
   ]),
 ]);
 
