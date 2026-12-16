@@ -39,7 +39,7 @@ describe("issue rows over HTTP", () => {
       parentKey: story,
       blocked: true,
       blockedBy: [loose],
-      epic: { key: epic, title: "Epic" },
+      epic: { key: epic, title: "Epic", issues: 2 },
     });
     const detail = (await (await send("GET", `/issues/${story}`)).json()) as { claim: unknown };
     expect(page.rows[1]?.claim).toEqual(detail.claim);
@@ -64,6 +64,29 @@ describe("issue rows over HTTP", () => {
       nextCursor: string;
     };
     expect(await keys(`limit=2&cursor=${first.nextCursor}`)).toEqual(["ASH-3"]);
+  });
+
+  it("filters by repeated type, status and epic parameters", async () => {
+    const { send, add } = await setup();
+    const epic = await add({ type: "epic", title: "Epic" }); // ASH-1
+    const story = await add({ type: "story", title: "Story", parent: epic }); // ASH-2
+    const bug = await add({ type: "bug", title: "Bug" }); // ASH-3
+    const board = (await (await send("GET", "/boards/ASH")).json()) as {
+      columns: { id: number; name: string }[];
+    };
+    const done = board.columns.find((c) => c.name === "Done")?.id;
+    await send("POST", `/issues/${bug}/move`, { columnId: done });
+    const keys = async (qs: string) =>
+      (
+        (await (await send("GET", `/boards/ASH/issue-rows?${qs}`)).json()) as {
+          rows: { key: string }[];
+        }
+      ).rows.map((r) => r.key);
+    expect(await keys("type=story&type=bug")).toEqual([story, bug]);
+    expect(await keys(`status=${done}`)).toEqual([bug]);
+    expect(await keys(`epic=${epic}`)).toEqual([epic, story]);
+    expect(await keys(`epic=${epic}&type=bug`)).toEqual([]);
+    expect((await send("GET", "/boards/ASH/issue-rows?type=chore")).status).toBe(400);
   });
 
   it("answers 400 for a bad cursor and 404 for an unknown board", async () => {

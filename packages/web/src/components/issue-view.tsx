@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils.ts";
 // title and description save through issue-edit.tsx; its parent, links,
 // sub-issues and comments through issue-links.tsx.
 
-const READINESS: Record<IssueDetail["readiness"], string> = {
+export const READINESS: Record<IssueDetail["readiness"], string> = {
   needs_triage: "Needs triage",
   needs_info: "Needs info",
   ready_for_agent: "Ready for agent",

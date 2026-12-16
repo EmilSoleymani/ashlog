@@ -9,8 +9,10 @@ import {
 } from "@tanstack/react-router";
 import { AppShell } from "./components/app-shell.tsx";
 import { isSignedOut } from "./lib/api.ts";
+import { filtersOf, validateListSearch } from "./lib/list-search.ts";
 import { boardsQuery } from "./lib/queries.ts";
 import { safeRedirect, sessionQuery } from "./lib/session.ts";
+import { BoardPage } from "./routes/board.tsx";
 import { IssueList } from "./routes/issue-list.tsx";
 import { NotFound } from "./routes/not-found.tsx";
 import { BoardNotFound, NoBoards, Placeholder } from "./routes/placeholder.tsx";
@@ -118,24 +120,41 @@ function page<P extends string>(
 
 /**
  * The issue list. `issue` names the issue open in the issue view: in the side
- * panel, or in the modal when `modal` is set. Both make the view linkable.
+ * panel, or in the modal when `modal` is set. Both make the view linkable, and
+ * the filter chips live in `type`, `status` and `epic` so a filtered list is too.
  */
 const listRoute = createRoute({
   getParentRoute: () => boardRoute,
   path: "list",
   staticData: { crumb: "List" },
-  validateSearch: (search: Record<string, unknown>): { issue?: string; modal?: boolean } =>
-    typeof search.issue === "string"
-      ? {
-          issue: search.issue.toUpperCase(),
-          ...(search.modal === true || search.modal === "true" ? { modal: true } : {}),
-        }
-      : {},
+  validateSearch: validateListSearch,
   component: function ListPage() {
     const { key } = listRoute.useParams();
-    const { issue, modal } = listRoute.useSearch();
+    const search = listRoute.useSearch();
     // Keyed by board so switching boards starts with an empty search.
-    return <IssueList key={key} boardKey={key} issue={issue} modal={modal ?? false} />;
+    return (
+      <IssueList
+        key={key}
+        boardKey={key}
+        issue={search.issue}
+        modal={search.modal ?? false}
+        filters={filtersOf(search)}
+      />
+    );
+  },
+});
+
+/** The Board view; `issue` names the issue open in the modal over it. */
+const boardViewRoute = createRoute({
+  getParentRoute: () => boardRoute,
+  path: "board",
+  staticData: { crumb: "Board" },
+  validateSearch: (search: Record<string, unknown>): { issue?: string } =>
+    typeof search.issue === "string" ? { issue: search.issue.toUpperCase() } : {},
+  component: function BoardViewPage() {
+    const { key } = boardViewRoute.useParams();
+    const { issue } = boardViewRoute.useSearch();
+    return <BoardPage key={key} boardKey={key} issue={issue} />;
   },
 });
 
@@ -167,7 +186,7 @@ const routeTree = rootRoute.addChildren([
     boardRoute.addChildren([
       boardIndexRoute,
       listRoute,
-      page(() => boardRoute, "board", "Board"),
+      boardViewRoute,
       page(() => boardRoute, "epics", "Epics"),
       page(() => boardRoute, "epics/$epic", "Epics"),
     ]),

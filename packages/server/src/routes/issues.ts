@@ -475,10 +475,26 @@ const ListIssueRowsQuery = z.object({
         "An issue key (an old one too) or text in titles, case-insensitive; a matching epic brings its whole group",
       ),
     ),
+  type: ListIssueRowsSchema.shape.type
+    .clone()
+    .openapi(query("type", "Only issues of this ticket type; repeat it for several (any of them)")),
+  status: ListIssueRowsSchema.shape.status
+    .clone()
+    .openapi(
+      query("status", "Only issues in this column (by id); repeat it for several (any of them)"),
+    ),
+  epic: ListIssueRowsSchema.shape.epic
+    .clone()
+    .openapi(
+      query(
+        "epic",
+        "Only this epic's group (the epic and its issues), by key; repeat it for several. A key that is not an epic on this board matches nothing",
+      ),
+    ),
   limit: ListIssueRowsSchema.shape.limit.clone().openapi(query("limit", "Rows per page, 1-100")),
   cursor: ListIssueRowsSchema.shape.cursor
     .clone()
-    .openapi(query("cursor", "nextCursor of the last page, with the same q")),
+    .openapi(query("cursor", "nextCursor of the last page, with the same q and filters")),
 });
 
 const listIssueRowsRoute = createRoute({
@@ -488,11 +504,12 @@ const listIssueRowsRoute = createRoute({
     "The board's List view: issues grouped by epic, with blocked, blockers and claim, 25 a page",
   description:
     "One call fills a page of the List view: each row carries its parent, whether it is " +
-    "Blocked and by which open issues, its claim and its epic. Archived issues stay hidden.",
+    "Blocked and by which open issues, its claim and its epic. Archived issues stay hidden. " +
+    "type, status and epic filter on top of q: AND across filters, any of the values within one.",
   request: { params: BoardKeyParam, query: ListIssueRowsQuery },
   responses: {
     200: json(IssueRowPageSchema, "A page of rows"),
-    400: error("Invalid q, limit or cursor (validation_failed)"),
+    400: error("Invalid q, type, status, epic, limit or cursor (validation_failed)"),
     404: error("No board has this key"),
   },
 });
