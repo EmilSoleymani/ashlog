@@ -67,7 +67,7 @@ export type BoardView = z.infer<typeof BoardViewSchema>;
 const byRank = (a: Issue, b: Issue) => (a.rank === b.rank ? a.id - b.id : a.rank < b.rank ? 1 : -1);
 
 /** Done out of total for a set of direct children; canceled ones count in neither. */
-function progress(children: Issue[]) {
+export function progress(children: Issue[]) {
   const counted = children.filter((c) => c.statusCategory !== "canceled");
   return { done: counted.filter((c) => c.statusCategory === "done").length, total: counted.length };
 }
