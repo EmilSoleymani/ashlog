@@ -2,16 +2,18 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { EpicProgressBar } from "@/components/epic-progress.tsx";
 import { EpicTickets } from "@/components/epic-tickets.tsx";
+import { EpicUpdates, LatestUpdate } from "@/components/epic-updates.tsx";
 import { StatusPill, TypeIcon } from "@/components/issue-badges.tsx";
 import { DescriptionEditor, TitleEditor } from "@/components/issue-edit.tsx";
 import { Fields } from "@/components/issue-view.tsx";
-import { boardViewQuery, issueQuery, issueTreeQuery } from "@/lib/queries.ts";
+import { boardViewQuery, epicNotesQuery, issueQuery, issueTreeQuery } from "@/lib/queries.ts";
 import { ago } from "@/lib/time.ts";
 import { cn } from "@/lib/utils.ts";
 import { IssueModal } from "./issue-list.tsx";
 
-// The Epics view and the epic page (docs/ui/epic-page.md). Only the Tickets
-// tab is built here; the four note tabs come with their own tickets.
+// The Epics view and the epic page (docs/ui/epic-page.md). The Tickets view is
+// epic-tickets.tsx and the Updates view epic-updates.tsx; Risks, Decisions and
+// Learnings come with their own ticket.
 
 export const EPIC_TABS = ["tickets", "updates", "risks", "decisions", "learnings"] as const;
 export type EpicTab = (typeof EPIC_TABS)[number];
@@ -86,6 +88,7 @@ export function EpicPage(props: {
   const { boardKey, epicKey, tab } = props;
   const query = useQuery(issueQuery(epicKey));
   const tree = useQuery(issueTreeQuery(epicKey));
+  const notes = useQuery(epicNotesQuery(epicKey));
   const navigate = useNavigate();
   const epic = query.data;
 
@@ -116,6 +119,7 @@ export function EpicPage(props: {
 
   const counts: Partial<Record<EpicTab, number | undefined>> = {
     tickets: tree.data?.children.length,
+    updates: notes.data?.filter((n) => n.kind === "update").length,
   };
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_17rem]">
@@ -149,6 +153,8 @@ export function EpicPage(props: {
         <div role="tabpanel" aria-label={TAB_LABELS[tab]}>
           {tab === "tickets" ? (
             <EpicTickets epic={epic} />
+          ) : tab === "updates" ? (
+            <EpicUpdates boardKey={boardKey} epicKey={epic.key} />
           ) : (
             <p className="text-sm text-muted-foreground">
               {TAB_LABELS[tab]} arrive in a later update.
@@ -158,6 +164,7 @@ export function EpicPage(props: {
       </div>
       <aside aria-label="Details" className="flex flex-col gap-2.5">
         <Fields issue={epic} modal />
+        <LatestUpdate boardKey={boardKey} epicKey={epic.key} />
         <p className="text-xs text-muted-foreground">Created {ago(epic.createdAt, new Date())}</p>
       </aside>
       {props.issue && (

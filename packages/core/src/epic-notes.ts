@@ -8,15 +8,13 @@ import { boards, EPIC_NOTE_KINDS, epicNoteIssues, epicNotes, issues } from "./db
 import { AshlogError, notFound } from "./errors.ts";
 import { checkWrite } from "./held-issue.ts";
 import { getIssue, type Issue, parse } from "./issues.ts";
+import { countWords, UPDATE_WORD_LIMIT } from "./update-text.ts";
 
-export { EPIC_NOTE_KINDS };
+export { countWords, EPIC_NOTE_KINDS, UPDATE_WORD_LIMIT };
 export type EpicNoteKind = (typeof EPIC_NOTE_KINDS)[number];
 
 /** Epic note pages hold this many notes, newest first. */
 export const EPIC_NOTE_PAGE_SIZE = 25;
-
-/** The most words an Update may hold (CONTEXT.md: Update). */
-export const UPDATE_WORD_LIMIT = 250;
 
 export const DECISION_STATES = ["proposed", "decided", "superseded"] as const;
 export const RISK_STATES = ["open", "mitigated", "accepted", "closed"] as const;
@@ -122,11 +120,6 @@ export type ListEpicNotesInput = z.input<typeof ListEpicNotesSchema>;
 
 type NoteRow = typeof epicNotes.$inferSelect;
 type Fields = Record<string, unknown>;
-
-/** Counts words as runs of non-whitespace. */
-export function countWords(body: string): number {
-  return body.split(/\s+/).filter((w) => w.length > 0).length;
-}
 
 function checkFields(kind: EpicNoteKind, input: unknown): Fields {
   const schema: z.ZodType<Fields, unknown> = KIND_FIELDS[kind];
