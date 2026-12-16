@@ -16,6 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
+import { useLiveUpdates } from "@/lib/live.ts";
 import {
   type Board,
   boardsQuery,
@@ -283,6 +284,7 @@ export function AppShell() {
   const boards = useQuery(boardsQuery);
   const collapsed = useStored(sidebar) === "collapsed";
   const list = boards.data ?? [];
+  useLiveUpdates(useCurrentBoard(list)?.key);
   return (
     <div className="flex h-svh">
       <aside

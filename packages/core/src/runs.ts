@@ -6,6 +6,7 @@ import type { Database } from "./db/index.ts";
 import { agents, issues, RUN_END_REASONS, runs } from "./db/schema.ts";
 import { AshlogError } from "./errors.ts";
 import { getIssue, parse } from "./issues.ts";
+import { publishChange, RUN_CHANGED } from "./live.ts";
 
 const HINT =
   "harness 1-100 characters (such as Claude Code), host 1-200, sessionLink 1-2000, " +
@@ -102,6 +103,7 @@ export function startRun(db: Database, actor: Actor, input: StartRunInput, now =
     })
     .returning()
     .get();
+  publishChange(db, RUN_CHANGED);
   return toRun(row, actor.id);
 }
 
@@ -192,6 +194,7 @@ export function endRun(db: Database, actor: Actor, now = new Date()): Run {
       .where(eq(runs.id, row.id))
       .returning()
       .get();
+    publishChange(db, RUN_CHANGED);
     return toRun(ended ?? row, actor.id);
   });
 }

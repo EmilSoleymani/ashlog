@@ -18,6 +18,8 @@ export interface Ashlog {
   token: string;
   /** Calls the API as the person; throws on any status that is not 2xx. */
   api: <T = unknown>(method: string, path: string, body?: unknown) => Promise<T>;
+  /** Stops the server and starts it again on the same port and database. */
+  restart: () => Promise<void>;
 }
 
 /** A clean board with one epic, two issues under it and one on its own. */
@@ -29,29 +31,50 @@ export interface SeededBoard {
   issues: string[];
 }
 
-async function startAshlog(dir: string): Promise<{ child: ChildProcess; ashlog: Ashlog }> {
+/** Starts the CLI on the worker's database and waits for its address (and setup code). */
+async function spawnAshlog(dir: string, port: number, needsCode: boolean) {
   const child = spawn(
     process.execPath,
-    ["--disable-warning=ExperimentalWarning", CLI, "--port", "0", "--db", join(dir, "e2e.db")],
+    [
+      "--disable-warning=ExperimentalWarning",
+      CLI,
+      "--port",
+      String(port),
+      "--db",
+      join(dir, "e2e.db"),
+    ],
     { stdio: ["ignore", "pipe", "inherit"] },
   );
   let url: string | undefined;
   let code: string | undefined;
   const lines = createInterface({ input: child.stdout as NodeJS.ReadableStream });
-  const ready = new Promise<void>((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Ashlog did not start within 30s")), 30_000);
     child.once("exit", (status) => reject(new Error(`Ashlog exited early (${status})`)));
     lines.on("line", (line) => {
       url ??= /Ashlog is running at (\S+)/.exec(line)?.[1];
       code ??= /"code":"([^"]+)"/.exec(line)?.[1];
-      if (url && code) {
+      if (url && (code || !needsCode)) {
         clearTimeout(timer);
         resolve();
       }
     });
   });
-  await ready;
-  const base = url as string;
+  return { child, url: url as string, code };
+}
+
+async function stopAshlog(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null) return;
+  const exited = new Promise((resolve) => child.once("exit", resolve));
+  child.kill("SIGTERM");
+  await exited;
+}
+
+async function startAshlog(dir: string): Promise<{ stop: () => Promise<void>; ashlog: Ashlog }> {
+  const started = await spawnAshlog(dir, 0, true);
+  let { child } = started;
+  const { url, code } = started;
+  const base = url;
   const setup = await fetch(`${base}/setup/token`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -71,7 +94,11 @@ async function startAshlog(dir: string): Promise<{ child: ChildProcess; ashlog: 
     if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
     return (res.status === 204 ? undefined : await res.json()) as T;
   };
-  return { child, ashlog: { url: base, token, api } };
+  const restart = async () => {
+    await stopAshlog(child);
+    ({ child } = await spawnAshlog(dir, Number(new URL(base).port), false));
+  };
+  return { stop: () => stopAshlog(child), ashlog: { url: base, token, api, restart } };
 }
 
 /**
@@ -157,15 +184,11 @@ export const test = base.extend<{ board: SeededBoard }, { ashlog: Ashlog }>({
     // biome-ignore lint/correctness/noEmptyPattern: Playwright needs the destructuring.
     async ({}, use) => {
       const dir = mkdtempSync(join(tmpdir(), "ashlog-e2e-"));
-      const { child, ashlog } = await startAshlog(dir);
+      const { stop, ashlog } = await startAshlog(dir);
       try {
         await use(ashlog);
       } finally {
-        if (child.exitCode === null) {
-          const exited = new Promise((resolve) => child.once("exit", resolve));
-          child.kill("SIGTERM");
-          await exited;
-        }
+        await stop();
         rmSync(dir, { recursive: true, force: true });
       }
     },

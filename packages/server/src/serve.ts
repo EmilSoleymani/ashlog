@@ -99,14 +99,16 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
             backupPath: database.backupPath,
             setupCode,
             close: () =>
-              new Promise<void>((done, failClose) =>
+              new Promise<void>((done, failClose) => {
                 s.close((err) => {
                   stopSweeps();
                   database.close();
                   if (err) failClose(err);
                   else done();
-                }),
-              ),
+                });
+                // Live update streams never end on their own; close them with the server.
+                if ("closeAllConnections" in s) s.closeAllConnections();
+              }),
           });
         },
       );
