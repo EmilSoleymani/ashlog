@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils.ts";
 // The one issue view (docs/ui/issue-list.md decisions 3-4 and 6), read-only for
 // now. The side panel and the modal both render it; only the layout differs.
 
-const READINESS: Record<IssueDetail["readiness"], string> = {
+export const READINESS: Record<IssueDetail["readiness"], string> = {
   needs_triage: "Needs triage",
   needs_info: "Needs info",
   ready_for_agent: "Ready for agent",

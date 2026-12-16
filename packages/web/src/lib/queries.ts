@@ -145,3 +145,15 @@ export const issueActivityQuery = (ref: string) =>
       ),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
+
+export type BoardView = InferResponseType<(typeof api.boards)[":key"]["board-view"]["$get"], 200>;
+export type BoardRow = BoardView["rows"][number];
+export type BoardCard = BoardRow["cards"][number];
+
+/** A board's Board view: its columns, one row per epic and the cards in each. */
+export const boardViewQuery = (key: string) =>
+  queryOptions({
+    queryKey: ["boards", key, "board-view"],
+    queryFn: async () =>
+      ok<BoardView>(await api.boards[":key"]["board-view"].$get({ param: { key } })),
+  });

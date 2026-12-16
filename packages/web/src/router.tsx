@@ -11,6 +11,7 @@ import { AppShell } from "./components/app-shell.tsx";
 import { isSignedOut } from "./lib/api.ts";
 import { boardsQuery } from "./lib/queries.ts";
 import { safeRedirect, sessionQuery } from "./lib/session.ts";
+import { BoardPage } from "./routes/board.tsx";
 import { IssueList } from "./routes/issue-list.tsx";
 import { NotFound } from "./routes/not-found.tsx";
 import { BoardNotFound, NoBoards, Placeholder } from "./routes/placeholder.tsx";
@@ -139,6 +140,20 @@ const listRoute = createRoute({
   },
 });
 
+/** The Board view; `issue` names the issue open in the modal over it. */
+const boardViewRoute = createRoute({
+  getParentRoute: () => boardRoute,
+  path: "board",
+  staticData: { crumb: "Board" },
+  validateSearch: (search: Record<string, unknown>): { issue?: string } =>
+    typeof search.issue === "string" ? { issue: search.issue.toUpperCase() } : {},
+  component: function BoardViewPage() {
+    const { key } = boardViewRoute.useParams();
+    const { issue } = boardViewRoute.useSearch();
+    return <BoardPage key={key} boardKey={key} issue={issue} />;
+  },
+});
+
 const rosterRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "roster",
@@ -167,7 +182,7 @@ const routeTree = rootRoute.addChildren([
     boardRoute.addChildren([
       boardIndexRoute,
       listRoute,
-      page(() => boardRoute, "board", "Board"),
+      boardViewRoute,
       page(() => boardRoute, "epics", "Epics"),
       page(() => boardRoute, "epics/$epic", "Epics"),
     ]),

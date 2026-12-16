@@ -287,7 +287,7 @@ export function IssueList({ boardKey, issue, modal }: IssueListProps) {
  * The centered modal over the list. A native modal dialog keeps the list inert
  * behind it; clicking the backdrop closes it, as Esc does.
  */
-function IssueModal({ issueKey, onClose }: { issueKey: string; onClose: () => void }) {
+export function IssueModal({ issueKey, onClose }: { issueKey: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;

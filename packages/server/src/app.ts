@@ -23,6 +23,7 @@ import type { Context } from "hono";
 import { ErrorSchema, errorResponse, handleError, newRouter } from "./errors.ts";
 import { type McpCaller, mcpHandler } from "./mcp.ts";
 import { activityRoutes } from "./routes/activity.ts";
+import { boardViewRoutes } from "./routes/board-view.ts";
 import { boardRoutes } from "./routes/boards.ts";
 import { channelRoutes } from "./routes/channels.ts";
 import { commentRoutes } from "./routes/comments.ts";
@@ -184,6 +185,7 @@ export function createApp({
     .route("/", healthRoutes(db))
     .route("/", boardRoutes(db))
     .route("/", issueRoutes(db))
+    .route("/", boardViewRoutes(db))
     .route("/", labelRoutes(db))
     .route("/", searchRoutes(db))
     .route("/", questionRoutes(db))

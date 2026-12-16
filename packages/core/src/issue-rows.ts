@@ -112,7 +112,7 @@ function keyMatch(db: Database, text: string, boardKey: string): number | undefi
 }
 
 /** The keys of each issue's open blockers (outside Done and Canceled), keyed by issue id. */
-function openBlockers(db: Database, ids: number[]): Map<number, string[]> {
+export function openBlockers(db: Database, ids: number[]): Map<number, string[]> {
   const byIssue = new Map<number, string[]>();
   if (!ids.length) return byIssue;
   const rows = db
