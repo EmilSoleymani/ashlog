@@ -86,3 +86,35 @@ test("quick create takes a single status and epic from the filters", async ({
     group.getByRole("listitem", { name: `${key} Quick task under the epic` }),
   ).toBeVisible();
 });
+
+test("epic groups collapse, and Type=Epic shows them collapsed with their counts", async ({
+  page,
+  board,
+}) => {
+  const [story, task] = board.issues as [string, string, string];
+  await page.goto(`/b/${board.key}/list`);
+  const group = page.getByRole("region", { name: `${board.epic} Sign-in flow` });
+  const toggle = group.getByRole("button", { name: `Collapse ${board.epic} Sign-in flow` });
+  await expect(group.getByRole("listitem")).toHaveCount(2);
+  await toggle.click();
+  await expect(group.getByRole("listitem")).toHaveCount(0);
+  await expect(group).toContainText("2 issues");
+  await group.getByRole("button", { name: `Expand ${board.epic} Sign-in flow` }).click();
+  await expect(group.getByRole("listitem")).toHaveText([new RegExp(story), new RegExp(task)]);
+
+  // Only epics: the epic starts collapsed and counts what the filter hides.
+  await page.goto(`/b/${board.key}/list?type=epic`);
+  await expect(
+    group.getByRole("button", { name: `Expand ${board.epic} Sign-in flow` }),
+  ).toBeVisible();
+  await expect(group).toContainText("2 issues");
+  await expect(group).not.toContainText("No issues in this epic yet");
+  // Filters stay strict when it is expanded.
+  await group.getByRole("button", { name: `Expand ${board.epic} Sign-in flow` }).click();
+  await expect(group.getByText("2 issues in this epic, none match.")).toBeVisible();
+
+  // Epic or Story: the epic opens with its story and counts the rest.
+  await page.goto(`/b/${board.key}/list?type=epic,story`);
+  await expect(group.getByRole("listitem")).toHaveText([new RegExp(story)]);
+  await expect(group.getByText("1 more issue in this epic doesn't match.")).toBeVisible();
+});

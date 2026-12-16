@@ -1068,11 +1068,15 @@
           },
           "title": {
             "type": "string"
+          },
+          "issues": {
+            "type": "integer"
           }
         },
         "required": [
           "key",
-          "title"
+          "title",
+          "issues"
         ],
         "description": "The epic it sits under (itself for an epic); null in the No epic group"
       },

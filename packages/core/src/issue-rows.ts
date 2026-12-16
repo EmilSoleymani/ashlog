@@ -11,7 +11,12 @@ const PAGE_MAX = 100;
 const QUERY_MAX = 200;
 
 /** The epic an issue sits under (itself for an epic), named in its group's heading. */
-export const RowEpicSchema = z.object({ key: z.string(), title: z.string() });
+export const RowEpicSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  /** How many issues sit under the epic (sub-issues too), archived ones left out, whatever the filters. */
+  issues: z.number().int(),
+});
 
 /** What one row of a board's List view shows (docs/ui/issue-list.md decision 1). */
 export const IssueRowSchema = IssueSchema.pick({
@@ -223,11 +228,20 @@ export function listIssueRows(
   const epics = new Map(
     epicIds.length
       ? db
-          .select({ id: issues.id, number: issues.number, title: issues.title })
+          .select({
+            id: issues.id,
+            number: issues.number,
+            title: issues.title,
+            // Children and grandchildren: the hierarchy stops at three levels (ADR 0002).
+            // Spelled out: Drizzle leaves the table off a column in a one-table select.
+            issues: sql<number>`(select count(*) from issues c where c.archived_at is null and
+              (c.parent_id = "issues"."id" or c.parent_id in
+                (select s.id from issues s where s.parent_id = "issues"."id")))`.mapWith(Number),
+          })
           .from(issues)
           .where(inArray(issues.id, epicIds))
           .all()
-          .map((e) => [e.id, { key: `${board.key}-${e.number}`, title: e.title }])
+          .map((e) => [e.id, { key: `${board.key}-${e.number}`, title: e.title, issues: e.issues }])
       : [],
   );
   const runIds = full.flatMap((i) => (i.claim?.runId == null ? [] : [i.claim.runId]));

@@ -39,7 +39,7 @@ describe("issue rows over HTTP", () => {
       parentKey: story,
       blocked: true,
       blockedBy: [loose],
-      epic: { key: epic, title: "Epic" },
+      epic: { key: epic, title: "Epic", issues: 2 },
     });
     const detail = (await (await send("GET", `/issues/${story}`)).json()) as { claim: unknown };
     expect(page.rows[1]?.claim).toEqual(detail.claim);

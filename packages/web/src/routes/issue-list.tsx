@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Bot, Search, User } from "lucide-react";
+import { Bot, ChevronRight, Search, User } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { FilterChip } from "@/components/filter-chip.tsx";
 import { StatusPill, TypeIcon } from "@/components/issue-badges.tsx";
@@ -30,6 +30,8 @@ interface Group {
   /** The epic's key, or null for the No epic group. */
   key: string | null;
   title: string;
+  /** How many issues sit under the epic, whatever the filters; null for No epic. */
+  size: number | null;
   /** The epic's own row, when it is on the page (it may not match a search). */
   epic: IssueRow | undefined;
   rows: IssueRow[];
@@ -42,7 +44,13 @@ function groupRows(rows: IssueRow[]): Group[] {
     const key = row.epic?.key ?? null;
     let group = groups.at(-1);
     if (!group || group.key !== key) {
-      group = { key, title: row.epic?.title ?? "No epic", epic: undefined, rows: [] };
+      group = {
+        key,
+        title: row.epic?.title ?? "No epic",
+        size: row.epic?.issues ?? null,
+        epic: undefined,
+        rows: [],
+      };
       groups.push(group);
     }
     if (row.key === key) group.epic = row;
@@ -124,9 +132,29 @@ function Row({ row, epicKey, boardKey, open }: RowProps) {
   );
 }
 
-function GroupSection(props: { group: Group; boardKey: string; open: string | undefined }) {
-  const { group, boardKey, open } = props;
+const issues = (n: number) => `${n} ${n === 1 ? "issue" : "issues"}`;
+
+/**
+ * Whether a group starts collapsed: an epic shown only for itself (Type=Epic, a
+ * search for its title) while the filters hide every issue under it.
+ */
+const startsCollapsed = (group: Group) => group.rows.length === 0 && (group.size ?? 0) > 0;
+
+interface GroupProps {
+  group: Group;
+  boardKey: string;
+  open: string | undefined;
+  collapsed: boolean;
+  onToggle: () => void;
+  /** False while the group may go on into the next page, so the hidden count is not known yet. */
+  complete: boolean;
+}
+
+function GroupSection(props: GroupProps) {
+  const { group, boardKey, open, collapsed } = props;
   const name = group.key ? `${group.key} ${group.title}` : "No epic";
+  // Filters stay strict inside an expanded group: the rest is only counted.
+  const hidden = group.size === null || !props.complete ? 0 : group.size - group.rows.length;
   return (
     <section aria-label={name} className="overflow-hidden rounded-lg border border-border">
       <h2
@@ -135,6 +163,18 @@ function GroupSection(props: { group: Group; boardKey: string; open: string | un
           group.key !== null && open === group.key && "bg-accent",
         )}
       >
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          aria-label={`${collapsed ? "Expand" : "Collapse"} ${name}`}
+          onClick={props.onToggle}
+          className="relative z-10 -ml-1 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <ChevronRight
+            className={cn("size-4 transition-transform", !collapsed && "rotate-90")}
+            aria-hidden
+          />
+        </button>
         {group.key ? <TypeIcon type="epic" /> : null}
         {group.key && (
           <span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">{group.key}</span>
@@ -148,18 +188,36 @@ function GroupSection(props: { group: Group; boardKey: string; open: string | un
             group.title
           )}
         </span>
+        {collapsed && (
+          <span className="shrink-0 text-xs font-normal text-muted-foreground">
+            {issues(group.size ?? group.rows.length)}
+          </span>
+        )}
         {group.epic && (
           <StatusPill status={group.epic.status} category={group.epic.statusCategory} />
         )}
       </h2>
-      {group.rows.length ? (
-        <ul>
-          {group.rows.map((row) => (
-            <Row key={row.key} row={row} epicKey={group.key} boardKey={boardKey} open={open} />
-          ))}
-        </ul>
+      {collapsed ? null : group.rows.length ? (
+        <>
+          <ul>
+            {group.rows.map((row) => (
+              <Row key={row.key} row={row} epicKey={group.key} boardKey={boardKey} open={open} />
+            ))}
+          </ul>
+          {hidden > 0 && (
+            <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
+              {hidden === 1
+                ? "1 more issue in this epic doesn't match."
+                : `${hidden} more issues in this epic don't match.`}
+            </p>
+          )}
+        </>
       ) : (
-        <p className="px-3 py-2 text-sm text-muted-foreground">No issues in this epic yet.</p>
+        <p className="px-3 py-2 text-sm text-muted-foreground">
+          {hidden > 0
+            ? `${issues(hidden)} in this epic, none match.`
+            : "No issues in this epic yet."}
+        </p>
       )}
     </section>
   );
@@ -194,10 +252,20 @@ export function IssueList({ boardKey, issue, modal, filters }: IssueListProps) {
   const filtered = filters.type.length + filters.status.length + filters.epic.length > 0;
   const all = rows.data?.pages.flatMap((p) => p.rows) ?? [];
   const groups = groupRows(all);
+  // Groups the person opened or closed; a new search or filter starts from the defaults.
+  const view = JSON.stringify([q, filters]);
+  const [toggles, setToggles] = useState<{ view: string; groups: Record<string, boolean> }>({
+    view,
+    groups: {},
+  });
+  const toggled = toggles.view === view ? toggles.groups : {};
+  const isCollapsed = (g: Group) => toggled[g.key ?? ""] ?? startsCollapsed(g);
+  const toggle = (g: Group) =>
+    setToggles({ view, groups: { ...toggled, [g.key ?? ""]: !isCollapsed(g) } });
   // The order j / k step through: the rows as shown, epics included.
   const order = groups.flatMap((g) => [
     ...(g.epic ? [g.epic.key] : []),
-    ...g.rows.map((r) => r.key),
+    ...(isCollapsed(g) ? [] : g.rows.map((r) => r.key)),
   ]);
 
   const navigate = useNavigate();
@@ -307,7 +375,15 @@ export function IssueList({ boardKey, issue, modal, filters }: IssueListProps) {
         </p>
       ) : (
         groups.map((group) => (
-          <GroupSection key={group.key ?? "none"} group={group} boardKey={boardKey} open={issue} />
+          <GroupSection
+            key={group.key ?? "none"}
+            group={group}
+            boardKey={boardKey}
+            open={issue}
+            collapsed={isCollapsed(group)}
+            onToggle={() => toggle(group)}
+            complete={group !== groups.at(-1) || !rows.hasNextPage}
+          />
         ))
       )}
       {rows.hasNextPage && (

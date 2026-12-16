@@ -1,6 +1,7 @@
 // List filter chips and the quick-create row (#142): chips kept in the address,
-// AND across chips, the empty state, clearing, and quick create taking a single
-// status and epic from the filters, in light and dark.
+// AND across chips, the empty state, clearing, quick create taking a single
+// status and epic from the filters, and collapsible epic groups with the count
+// of issues the filters hide, in light and dark.
 import { expect, test } from "../e2e/fixtures.ts";
 import { shot, useDarkTheme } from "./proof.ts";
 
@@ -52,9 +53,25 @@ test("filter chips and quick create, in light and dark", async ({ page, board },
   await expect(panel).toContainText("Todo");
   await shot(page, testInfo, "06-created-in-side-panel");
 
+  // Type=Epic: epics start collapsed with their counts; expanded, the filter stays strict.
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  const group = page.getByRole("region", { name: `${board.epic} Sign-in flow` });
+  await group.getByRole("button", { name: `Collapse ${board.epic} Sign-in flow` }).click();
+  await expect(group).toContainText("3 issues");
+  await shot(page, testInfo, "07-epic-collapsed");
+  await page.goto(`/b/${board.key}/list?type=epic`);
+  await expect(group.getByRole("button", { name: /^Expand/ })).toBeVisible();
+  await shot(page, testInfo, "08-type-epic-collapsed");
+  await group.getByRole("button", { name: /^Expand/ }).click();
+  await expect(group.getByText("3 issues in this epic, none match.")).toBeVisible();
+  await shot(page, testInfo, "09-type-epic-expanded-strict");
+  await page.goto(`/b/${board.key}/list?type=epic,story`);
+  await expect(group.getByText("2 more issues in this epic don't match.")).toBeVisible();
+  await shot(page, testInfo, "10-epic-or-story-hidden-count");
+
   await useDarkTheme(page);
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.getByRole("button", { name: /^Type/ }).first().click();
   await expect(page.getByRole("group", { name: "Type filter" })).toBeVisible();
-  await shot(page, testInfo, "07-filters-dark");
+  await shot(page, testInfo, "11-filters-dark");
 });

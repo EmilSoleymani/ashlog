@@ -50,9 +50,13 @@ describe("issue rows for the List view", () => {
     const rows = listIssueRows(db, "ASH").rows;
     expect(rows.find((r) => r.key === sub)).toMatchObject({
       parentKey: a,
-      epic: { key: e1, title: "First epic" },
+      epic: { key: e1, title: "First epic", issues: 3 },
     });
-    expect(rows.find((r) => r.key === e2)?.epic).toEqual({ key: e2, title: "Second epic" });
+    expect(rows.find((r) => r.key === e2)?.epic).toEqual({
+      key: e2,
+      title: "Second epic",
+      issues: 1,
+    });
     expect(rows.find((r) => r.key === loose)?.epic).toBeNull();
   });
 
@@ -119,7 +123,7 @@ describe("issue rows for the List view", () => {
     expect(keys({ q: fog.toLowerCase() })).toEqual([fog]);
     expect(keys({ q: "nothing like it" })).toEqual([]);
     const rows = listIssueRows(db, "ASH", { q: "shader" }).rows;
-    expect(rows[0]?.epic).toEqual({ key: epic, title: "Lantern work" });
+    expect(rows[0]?.epic).toEqual({ key: epic, title: "Lantern work", issues: 2 });
 
     createBoard(db, person, { key: "GAME", name: "Game" });
     const moved = moveToBoard(
@@ -156,6 +160,12 @@ describe("issue rows for the List view", () => {
     expect(keys({ epic: [e1, e2] })).toEqual([e1, a, sub, e2, b]);
     expect(keys({ epic: e2.toLowerCase(), status: [done] })).toEqual([b]);
     expect(keys({ type: "bug", status: done, epic: e1 })).toEqual([]);
+    // An epic row still counts the issues the filters hide.
+    const epicOnly = listIssueRows(db, "ASH", { type: "epic" }).rows;
+    expect(epicOnly.map((r) => [r.key, r.epic?.issues])).toEqual([
+      [e1, 2],
+      [e2, 1],
+    ]);
     // Filters keep paging stable.
     const first = listIssueRows(db, "ASH", { type: ["bug", "task"], limit: 2 });
     const rest = listIssueRows(db, "ASH", {
