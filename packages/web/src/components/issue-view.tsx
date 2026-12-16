@@ -13,6 +13,13 @@ import {
   TitleEditor,
 } from "@/components/issue-edit.tsx";
 import {
+  AddBlocker,
+  AddSubIssue,
+  CommentBox,
+  ParentField,
+  RemoveLink,
+} from "@/components/issue-links.tsx";
+import {
   type Activity,
   type IssueDetail,
   issueActivityQuery,
@@ -24,7 +31,8 @@ import { cn } from "@/lib/utils.ts";
 
 // The one issue view (docs/ui/issue-list.md decisions 3-4 and 6). The side
 // panel and the modal both render it; only the layout differs. Its fields,
-// title and description save through issue-edit.tsx.
+// title and description save through issue-edit.tsx; its parent, links,
+// sub-issues and comments through issue-links.tsx.
 
 const READINESS: Record<IssueDetail["readiness"], string> = {
   needs_triage: "Needs triage",
@@ -94,8 +102,6 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-const none = <span className="text-muted-foreground">None</span>;
-
 function Fields({ issue, modal }: { issue: IssueDetail; modal: boolean }) {
   const claim = issue.claim;
   return (
@@ -145,13 +151,7 @@ function Fields({ issue, modal }: { issue: IssueDetail; modal: boolean }) {
         <LabelsField issue={issue} />
       </Field>
       <Field label="Parent">
-        {issue.type === "epic" ? (
-          <span className="text-muted-foreground">Always top level</span>
-        ) : issue.parentKey ? (
-          <IssueLink issueKey={issue.parentKey} modal={modal} />
-        ) : (
-          none
-        )}
+        <ParentField issue={issue} link={(key) => <IssueLink issueKey={key} modal={modal} />} />
       </Field>
       <Field label="Claim">
         {claim ? (
@@ -188,7 +188,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 type Linked = { key: string; title: string; type: IssueDetail["type"]; status: string };
 
-function IssueRows(props: { issues: (Linked & { open?: boolean })[]; modal: boolean }) {
+function IssueRows(props: {
+  issues: (Linked & { open?: boolean })[];
+  modal: boolean;
+  /** A control at the end of each row, such as a remove button. */
+  action?: (issue: Linked) => ReactNode;
+}) {
+  if (props.issues.length === 0) return null;
   return (
     <ul className="flex flex-col rounded-md border border-border">
       {props.issues.map((i) => (
@@ -202,6 +208,7 @@ function IssueRows(props: { issues: (Linked & { open?: boolean })[]; modal: bool
             {i.title}
           </span>
           <span className="shrink-0 text-xs text-muted-foreground">{i.status}</span>
+          {props.action?.(i)}
         </li>
       ))}
     </ul>
@@ -322,6 +329,11 @@ function ActivityStream({ issueKey }: { issueKey: string }) {
             Load more
           </button>
         )}
+        {tab === "comments" && (
+          <div className="mt-3">
+            <CommentBox issueKey={issueKey} />
+          </div>
+        )}
       </div>
     </Section>
   );
@@ -336,6 +348,12 @@ export function IssueView(props: { issueKey: string; modal: boolean; onClose: ()
   const { issueKey, modal } = props;
   const query = useQuery(issueQuery(issueKey));
   const issue = query.data;
+  // A sub-issue (a child of a non-epic) is the third level: nothing goes below it (ADR 0002).
+  const parent = useQuery({
+    ...issueQuery(issue?.parentKey ?? ""),
+    enabled: !!issue?.parentKey,
+  });
+  const isSubIssue = !!parent.data && parent.data.type !== "epic";
 
   const header = (
     <div className="flex items-center gap-2">
@@ -415,27 +433,33 @@ export function IssueView(props: { issueKey: string; modal: boolean; onClose: ()
           <Section title="Description">
             <DescriptionEditor key={issue.key} issue={issue} />
           </Section>
-          {issue.children.length > 0 && (
+          {(issue.children.length > 0 || !isSubIssue) && (
             <Section title={issue.type === "epic" ? "Issues in this epic" : "Sub-issues"}>
               <IssueRows issues={issue.children} modal={modal} />
+              {!isSubIssue && <AddSubIssue key={issue.key} issue={issue} />}
             </Section>
           )}
-          {(issue.blockedBy.length > 0 || issue.blocks.length > 0) && (
-            <Section title="Links">
-              {issue.blockedBy.length > 0 && (
-                <>
-                  <h4 className="text-xs text-muted-foreground">Blocked by</h4>
-                  <IssueRows issues={issue.blockedBy} modal={modal} />
-                </>
+          <Section title="Links">
+            {issue.blockedBy.length > 0 && (
+              <h4 className="text-xs text-muted-foreground">Blocked by</h4>
+            )}
+            <IssueRows
+              issues={issue.blockedBy}
+              modal={modal}
+              action={(i) => (
+                <RemoveLink issue={issue.key} blocker={i.key} label={`Remove blocker ${i.key}`} />
               )}
-              {issue.blocks.length > 0 && (
-                <>
-                  <h4 className="text-xs text-muted-foreground">Blocks</h4>
-                  <IssueRows issues={issue.blocks} modal={modal} />
-                </>
+            />
+            {issue.blocks.length > 0 && <h4 className="text-xs text-muted-foreground">Blocks</h4>}
+            <IssueRows
+              issues={issue.blocks}
+              modal={modal}
+              action={(i) => (
+                <RemoveLink issue={i.key} blocker={issue.key} label={`Stop blocking ${i.key}`} />
               )}
-            </Section>
-          )}
+            />
+            <AddBlocker key={issue.key} issue={issue} />
+          </Section>
           <ActivityStream issueKey={issue.key} />
         </div>
         <aside aria-label="Details" className={cn(!modal && "order-first")}>

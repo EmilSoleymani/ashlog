@@ -34,7 +34,7 @@ const editKey = (ref: string) => ["issue-edit", ref];
  * straight into the view, so the next save sends the new version; then every
  * query refetches, so the list follows.
  */
-function useIssueEdit(ref: string) {
+export function useIssueEdit(ref: string) {
   const queryClient = useQueryClient();
   const show = (issue: Issue | undefined) =>
     issue &&
@@ -50,7 +50,7 @@ function useIssueEdit(ref: string) {
 }
 
 /** True while any save of this issue is on its way: the fields wait, so each save sends the latest version. */
-const useSaving = (ref: string) => useIsMutating({ mutationKey: editKey(ref) }) > 0;
+export const useSaving = (ref: string) => useIsMutating({ mutationKey: editKey(ref) }) > 0;
 
 /** A server refusal, next to the field that caused it. */
 export function FieldError({ error }: { error: Error | null }) {
