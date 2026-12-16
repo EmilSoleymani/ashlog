@@ -3,6 +3,7 @@ import { ChevronsUpDown, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Board } from "@/lib/queries.ts";
 import { cn } from "@/lib/utils.ts";
+import { useCommand } from "./shortcuts.tsx";
 
 /** A board's badge: its key on a tile, the same in the sidebar and the rail. */
 export function BoardBadge({ board, active }: { board: Board; active?: boolean }) {
@@ -28,6 +29,18 @@ export function BoardSwitcher({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  // `S` opens the menu with the first board focused, so Tab and Enter work.
+  const [focusFirst, setFocusFirst] = useState(false);
+  useCommand("board-switcher", () => {
+    setOpen(true);
+    setFocusFirst(true);
+  });
+  useEffect(() => {
+    if (open && focusFirst) {
+      ref.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+      setFocusFirst(false);
+    }
+  }, [open, focusFirst]);
   useEffect(() => {
     if (!open) return;
     const close = (event: Event) => {
