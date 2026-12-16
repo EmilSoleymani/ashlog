@@ -208,6 +208,7 @@ describe("parents and epic progress over HTTP", () => {
       epicProgress: {
         total: 1,
         done: 0,
+        canceled: 0,
         byCategory: { backlog: 0, todo: 1, in_progress: 0, in_review: 0, done: 0 },
       },
     });

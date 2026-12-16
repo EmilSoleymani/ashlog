@@ -13,6 +13,7 @@ import { filtersOf, validateListSearch } from "./lib/list-search.ts";
 import { boardsQuery } from "./lib/queries.ts";
 import { safeRedirect, sessionQuery } from "./lib/session.ts";
 import { BoardPage } from "./routes/board.tsx";
+import { EPIC_TABS, EpicPage, EpicsPage, type EpicTab } from "./routes/epics.tsx";
 import { IssueList } from "./routes/issue-list.tsx";
 import { NotFound } from "./routes/not-found.tsx";
 import { BoardNotFound, NoBoards, Placeholder } from "./routes/placeholder.tsx";
@@ -173,6 +174,34 @@ const questionsRoute = createRoute({
   },
 });
 
+const epicsRoute = createRoute({
+  getParentRoute: () => boardRoute,
+  path: "epics",
+  staticData: { crumb: "Epics" },
+  component: function EpicsView() {
+    const { key } = epicsRoute.useParams();
+    return <EpicsPage key={key} boardKey={key} />;
+  },
+});
+
+/** An epic's page; `tab` is the active view and `issue` names a ticket open in the modal. */
+const epicRoute = createRoute({
+  getParentRoute: () => boardRoute,
+  path: "epics/$epic",
+  staticData: { crumb: "Epics" },
+  validateSearch: (search: Record<string, unknown>): { tab?: EpicTab; issue?: string } => ({
+    ...(EPIC_TABS.includes(search.tab as EpicTab) ? { tab: search.tab as EpicTab } : {}),
+    ...(typeof search.issue === "string" ? { issue: search.issue.toUpperCase() } : {}),
+  }),
+  component: function EpicView() {
+    const { key, epic } = epicRoute.useParams();
+    const { tab, issue } = epicRoute.useSearch();
+    return (
+      <EpicPage key={epic} boardKey={key} epicKey={epic} tab={tab ?? "tickets"} issue={issue} />
+    );
+  },
+});
+
 const rosterRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "roster",
@@ -198,13 +227,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   shellRoute.addChildren([
     homeRoute,
-    boardRoute.addChildren([
-      boardIndexRoute,
-      listRoute,
-      boardViewRoute,
-      page(() => boardRoute, "epics", "Epics"),
-      page(() => boardRoute, "epics/$epic", "Epics"),
-    ]),
+    boardRoute.addChildren([boardIndexRoute, listRoute, boardViewRoute, epicsRoute, epicRoute]),
     questionsRoute,
     rosterRoute,
     settingsRoute,

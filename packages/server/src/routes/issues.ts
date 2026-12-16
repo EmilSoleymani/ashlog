@@ -235,6 +235,9 @@ const EpicProgressSchema = CoreEpicProgressSchema.extend({
   total: CoreEpicProgressSchema.shape.total
     .clone()
     .openapi({ description: "Direct children, canceled ones left out" }),
+  canceled: CoreEpicProgressSchema.shape.canceled
+    .clone()
+    .openapi({ description: "Direct children that are Canceled, which total leaves out" }),
   byCategory: CoreEpicProgressSchema.shape.byCategory
     .clone()
     .openapi({ description: "Direct children per status category; never sub-issues" }),
