@@ -358,6 +358,8 @@ export const epicNotes = sqliteTable(
     fields: text("fields").notNull(),
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
     actorId: text("actor_id").notNull(),
+    // An agent's note records its run, so it can show the run's harness and session link.
+    runId: integer("run_id").references(() => runs.id),
     createdAt: text("created_at").notNull(),
     editedAt: text("edited_at"),
   },

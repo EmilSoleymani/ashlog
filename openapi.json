@@ -2705,6 +2705,18 @@
                   "id"
                 ]
               },
+              "harness": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sessionLink": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "createdAt": {
                 "type": "string"
               },
@@ -2724,6 +2736,8 @@
               "epicKey",
               "relatedIssues",
               "actor",
+              "harness",
+              "sessionLink",
               "createdAt",
               "editedAt"
             ]
@@ -2811,6 +2825,18 @@
                   "id"
                 ]
               },
+              "harness": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sessionLink": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "createdAt": {
                 "type": "string"
               },
@@ -2831,6 +2857,8 @@
               "epicKey",
               "relatedIssues",
               "actor",
+              "harness",
+              "sessionLink",
               "createdAt",
               "editedAt"
             ]
@@ -2887,6 +2915,18 @@
                   "id"
                 ]
               },
+              "harness": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sessionLink": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "createdAt": {
                 "type": "string"
               },
@@ -2905,6 +2945,8 @@
               "epicKey",
               "relatedIssues",
               "actor",
+              "harness",
+              "sessionLink",
               "createdAt",
               "editedAt"
             ]
@@ -2965,6 +3007,18 @@
                   "id"
                 ]
               },
+              "harness": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sessionLink": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "createdAt": {
                 "type": "string"
               },
@@ -2983,6 +3037,8 @@
               "epicKey",
               "relatedIssues",
               "actor",
+              "harness",
+              "sessionLink",
               "createdAt",
               "editedAt"
             ]
