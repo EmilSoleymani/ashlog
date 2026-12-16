@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Bot, ChevronDown, ChevronRight, CircleHelp, User } from "lucide-react";
 import { TypeIcon } from "@/components/issue-badges.tsx";
 import { READINESS } from "@/components/issue-view.tsx";
+import { type Move, MoveMenu, useBoardMoves } from "@/components/move-menu.tsx";
 import { type BoardCard, type BoardRow, type BoardView, boardViewQuery } from "@/lib/queries.ts";
 import { stored, useStored } from "@/lib/stored.ts";
 import { duration } from "@/lib/time.ts";
@@ -73,7 +74,16 @@ function ClaimLine({ card, now }: { card: BoardCard; now: Date }) {
   );
 }
 
-function Card({ card, boardKey, now }: { card: BoardCard; boardKey: string; now: Date }) {
+interface CardProps {
+  card: BoardCard;
+  epic: string | null;
+  view: BoardView;
+  boardKey: string;
+  now: Date;
+  onMove: (move: Move) => void;
+}
+
+function Card({ card, epic, view, boardKey, now, onMove }: CardProps) {
   return (
     <li
       aria-label={`${card.key} ${card.title}`}
@@ -87,6 +97,9 @@ function Card({ card, boardKey, now }: { card: BoardCard; boardKey: string; now:
             {card.subIssues.done}/{card.subIssues.total} sub
           </span>
         )}
+        <span className={card.subIssues.total > 0 ? "" : "ml-auto"}>
+          <MoveMenu view={view} card={card} epic={epic} onMove={onMove} />
+        </span>
       </span>
       <Link
         to="/b/$key/board"
@@ -159,14 +172,15 @@ function RowHeader({ epic, boardKey }: { epic: Epic | null; boardKey: string }) 
 
 interface LaneProps {
   row: BoardRow;
-  columns: BoardView["columns"];
+  view: BoardView;
   boardKey: string;
   now: Date;
   collapsed: boolean;
   onToggle: () => void;
+  onMove: (move: Move) => void;
 }
 
-function Lane({ row, columns, boardKey, now, collapsed, onToggle }: LaneProps) {
+function Lane({ row, view, boardKey, now, collapsed, onToggle, onMove }: LaneProps) {
   const name = row.epic ? `${row.epic.key} ${row.epic.title}` : "No epic";
   const Chevron = collapsed ? ChevronRight : ChevronDown;
   return (
@@ -183,7 +197,7 @@ function Lane({ row, columns, boardKey, now, collapsed, onToggle }: LaneProps) {
         </button>
         <RowHeader epic={row.epic} boardKey={boardKey} />
       </h2>
-      {columns.map((column) => {
+      {view.columns.map((column) => {
         const cards = row.cards.filter((c) => c.columnId === column.id);
         return collapsed ? (
           <p key={column.id} className="px-2 pb-2 text-xs text-muted-foreground">
@@ -197,7 +211,15 @@ function Lane({ row, columns, boardKey, now, collapsed, onToggle }: LaneProps) {
             className="flex min-h-12 flex-col gap-2 rounded-md bg-muted/30 p-1.5"
           >
             {cards.map((card) => (
-              <Card key={card.key} card={card} boardKey={boardKey} now={now} />
+              <Card
+                key={card.key}
+                card={card}
+                epic={row.epic?.key ?? null}
+                view={view}
+                boardKey={boardKey}
+                now={now}
+                onMove={onMove}
+              />
             ))}
           </ul>
         );
@@ -211,6 +233,7 @@ export function BoardPage({ boardKey, issue }: { boardKey: string; issue: string
   const view = useQuery(boardViewQuery(boardKey));
   const { collapsed, toggle } = useCollapsed(boardKey);
   const navigate = useNavigate();
+  const { move, toast } = useBoardMoves();
   const now = new Date();
 
   return (
@@ -249,17 +272,19 @@ export function BoardPage({ boardKey, issue }: { boardKey: string; issue: string
                 <Lane
                   key={id}
                   row={row}
-                  columns={view.data.columns}
+                  view={view.data}
                   boardKey={boardKey}
                   now={now}
                   collapsed={collapsed(id)}
                   onToggle={() => toggle(id)}
+                  onMove={move}
                 />
               );
             })}
           </div>
         </div>
       )}
+      {toast}
       {issue && (
         <IssueModal
           key={issue}
