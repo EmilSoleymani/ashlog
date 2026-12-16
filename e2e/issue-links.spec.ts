@@ -43,6 +43,10 @@ test("blockers, parent, sub-issues and comments from the issue view", async ({ p
   await subs.getByRole("button", { name: "Add", exact: true }).click();
   await expect(subs.getByText("Show the token field")).toBeVisible();
   await expect(page.getByRole("link", { name: "Show the token field" })).toBeVisible();
+  // Like the New issue dialog, a new sub-issue starts in Backlog.
+  await expect(
+    subs.getByRole("listitem").filter({ hasText: "Show the token field" }),
+  ).toContainText("Backlog");
 
   // A hierarchy refusal: the story has a child now, so it cannot sit under the task.
   const details = panel.getByRole("complementary", { name: "Details" });

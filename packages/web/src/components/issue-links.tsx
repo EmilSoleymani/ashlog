@@ -4,8 +4,9 @@ import { Plus, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { TYPES, TypeIcon } from "@/components/issue-badges.tsx";
 import { FieldError, useIssueEdit, useSaving } from "@/components/issue-edit.tsx";
+import { backlogColumn } from "@/components/new-issue.tsx";
 import { api, ok } from "@/lib/api.ts";
-import type { Issue, IssueDetail } from "@/lib/queries.ts";
+import { boardsQuery, type Issue, type IssueDetail } from "@/lib/queries.ts";
 import { cn } from "@/lib/utils.ts";
 import { buttonClass, inputClass, primaryClass } from "./settings-ui.tsx";
 
@@ -241,8 +242,14 @@ export function RemoveLink(props: { issue: string; blocker: string; label: strin
   );
 }
 
-/** Creates a child of this issue in place: ticket type and title. */
+const withColumn = (columnId: number | undefined) => (columnId === undefined ? {} : { columnId });
+
+/**
+ * Creates a child of this issue in place: ticket type and title. Like the New
+ * issue dialog, it starts in the board's first Backlog column (tech debt #169).
+ */
 export function AddSubIssue({ issue }: { issue: IssueDetail }) {
+  const board = useQuery(boardsQuery).data?.find((b) => b.key === issue.boardKey);
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<Issue["type"]>("task");
   const [title, setTitle] = useState("");
@@ -250,7 +257,7 @@ export function AddSubIssue({ issue }: { issue: IssueDetail }) {
     ok<Issue>(
       await api.boards[":key"].issues.$post({
         param: { key: issue.boardKey },
-        json: { type, title, parent: issue.key },
+        json: { type, title, parent: issue.key, ...withColumn(board && backlogColumn(board)) },
       }),
     ),
   );
