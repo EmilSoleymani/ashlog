@@ -62,7 +62,9 @@ test("the epic page shows progress and the ticket tree", async ({ page, board, a
 
   await page.getByRole("tab", { name: /Decisions/ }).click();
   await expect(page).toHaveURL(/tab=decisions/);
-  await expect(page.getByRole("tabpanel", { name: "Decisions" })).toContainText("later update");
+  await expect(page.getByRole("tabpanel", { name: "Decisions" })).toContainText(
+    "No decisions yet.",
+  );
   await page.getByRole("tab", { name: /Tickets/ }).click();
   await expect(page).toHaveURL(/tab=tickets/);
 

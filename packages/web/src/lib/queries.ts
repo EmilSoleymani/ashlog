@@ -196,3 +196,31 @@ export const issueTreeQuery = (ref: string) =>
     queryFn: async () =>
       ok<IssueTree>(await api.issues[":ref"].tree.$get({ param: { ref: ref.toUpperCase() } })),
   });
+
+type EpicNotePage = InferResponseType<(typeof api.issues)[":ref"]["notes"]["$get"], 200>;
+export type EpicNote = EpicNotePage["notes"][number];
+export type EpicNoteKind = EpicNote["kind"];
+
+/**
+ * Every note on an epic, newest first. All pages are fetched at once: the tab
+ * counts need them all, and an epic holds tens of notes, not thousands.
+ */
+export const epicNotesQuery = (ref: string) =>
+  queryOptions({
+    queryKey: ["issues", ref.toUpperCase(), "notes"],
+    queryFn: async () => {
+      const notes: EpicNote[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await ok<EpicNotePage>(
+          await api.issues[":ref"].notes.$get({
+            param: { ref: ref.toUpperCase() },
+            query: cursor ? { cursor } : {},
+          }),
+        );
+        notes.push(...page.notes);
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+      return notes;
+    },
+  });

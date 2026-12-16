@@ -4,7 +4,7 @@ import { type Changes, parseCursor, recordActivity } from "./activity.ts";
 import { type Actor, ActorSchema, checkActor } from "./actors.ts";
 import { getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
-import { boards, EPIC_NOTE_KINDS, epicNoteIssues, epicNotes, issues } from "./db/schema.ts";
+import { boards, EPIC_NOTE_KINDS, epicNoteIssues, epicNotes, issues, runs } from "./db/schema.ts";
 import { AshlogError, notFound } from "./errors.ts";
 import { checkWrite } from "./held-issue.ts";
 import { getIssue, type Issue, parse } from "./issues.ts";
@@ -68,6 +68,10 @@ const common = {
   /** Keys of the issues it lists as related, on any board. */
   relatedIssues: z.array(z.string()),
   actor: ActorSchema,
+  /** The harness of the agent run that wrote it, or null for a person. */
+  harness: z.string().nullable(),
+  /** The session link of the agent run that wrote it, or null for a person. */
+  sessionLink: z.string().nullable(),
   createdAt: z.string(),
   /** When it was last edited, or null if never. */
   editedAt: z.string().nullable(),
@@ -177,7 +181,30 @@ function relatedKeys(db: Database, noteIds: number[]): Map<number, string[]> {
   return keys;
 }
 
-function toNote(epic: Issue, row: NoteRow, related: string[]): EpicNote {
+type RunSource = { harness: string; sessionLink: string };
+
+/** The harness and session link of each run that wrote one of these notes. */
+function runSources(db: Database, rows: readonly NoteRow[]): Map<number, RunSource> {
+  const ids = [...new Set(rows.flatMap((r) => (r.runId === null ? [] : [r.runId])))];
+  if (ids.length === 0) return new Map();
+  return new Map(
+    db
+      .select({ id: runs.id, harness: runs.harness, sessionLink: runs.sessionLink })
+      .from(runs)
+      .where(inArray(runs.id, ids))
+      .all()
+      .map(({ id, ...source }) => [id, source]),
+  );
+}
+
+function toNote(
+  db: Database,
+  epic: Issue,
+  row: NoteRow,
+  related: string[],
+  sources = runSources(db, [row]),
+): EpicNote {
+  const source = row.runId === null ? undefined : sources.get(row.runId);
   return EpicNoteSchema.parse({
     ...JSON.parse(row.fields),
     kind: row.kind,
@@ -185,6 +212,8 @@ function toNote(epic: Issue, row: NoteRow, related: string[]): EpicNote {
     epicKey: epic.key,
     relatedIssues: related,
     actor: { kind: row.actorKind, id: row.actorId },
+    harness: source?.harness ?? null,
+    sessionLink: source?.sessionLink ?? null,
     createdAt: row.createdAt,
     editedAt: row.editedAt,
   });
@@ -227,9 +256,10 @@ export function listEpicNotes(
     db,
     kept.map((r) => r.id),
   );
+  const sources = runSources(db, kept);
   const last = kept.at(-1);
   return {
-    notes: kept.map((r) => toNote(epic, r, related.get(r.id) ?? [])),
+    notes: kept.map((r) => toNote(db, epic, r, related.get(r.id) ?? [], sources)),
     nextCursor: rows.length > EPIC_NOTE_PAGE_SIZE && last ? String(last.id) : null,
   };
 }
@@ -274,12 +304,13 @@ export function insertEpicNote(
       fields: JSON.stringify(fields),
       actorKind: actor.kind,
       actorId: actor.id,
+      runId: actor.kind === "agent" ? (actor.runId ?? null) : null,
       createdAt: at,
     })
     .returning()
     .get();
   setRelated(db, row.id, relatedIds);
-  const note = toNote(epic, row, relatedKeys(db, [row.id]).get(row.id) ?? []);
+  const note = toNote(db, epic, row, relatedKeys(db, [row.id]).get(row.id) ?? []);
   const changes: Changes = { kind: { from: null, to: kind } };
   for (const [field, value] of Object.entries(fields)) changes[field] = { from: null, to: value };
   if (note.relatedIssues.length > 0) {
@@ -345,7 +376,7 @@ export function editEpicNote(
         changes.relatedIssues = { from: oldRelated, to: newRelated };
       }
     }
-    if (Object.keys(changes).length === 0) return toNote(epic, row, oldRelated);
+    if (Object.keys(changes).length === 0) return toNote(db, epic, row, oldRelated);
     const at = now.toISOString();
     const updated = { ...row, fields: JSON.stringify(after), editedAt: at };
     db.update(epicNotes)
@@ -360,6 +391,6 @@ export function editEpicNote(
       changes,
       at,
     });
-    return toNote(epic, updated, newRelated);
+    return toNote(db, epic, updated, newRelated);
   });
 }
