@@ -20,7 +20,7 @@ type SearchPage = InferResponseType<typeof api.search.issues.$get, 200>;
 type Found = SearchPage["issues"][number];
 
 /** The search text, settled for a moment so each keystroke is not a request. */
-function useSettled(text: string, ms = 200): string {
+export function useSettled(text: string, ms = 200): string {
   const [settled, setSettled] = useState(text);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(text), ms);
