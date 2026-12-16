@@ -1068,11 +1068,15 @@
           },
           "title": {
             "type": "string"
+          },
+          "issues": {
+            "type": "integer"
           }
         },
         "required": [
           "key",
-          "title"
+          "title",
+          "issues"
         ],
         "description": "The epic it sits under (itself for an epic); null in the No epic group"
       },
@@ -5771,7 +5775,7 @@
     "/boards/{key}/issue-rows": {
       "get": {
         "summary": "The board's List view: issues grouped by epic, with blocked, blockers and claim, 25 a page",
-        "description": "One call fills a page of the List view: each row carries its parent, whether it is Blocked and by which open issues, its claim and its epic. Archived issues stay hidden.",
+        "description": "One call fills a page of the List view: each row carries its parent, whether it is Blocked and by which open issues, its claim and its epic. Archived issues stay hidden. type, status and epic filter on top of q: AND across filters, any of the values within one.",
         "parameters": [
           {
             "schema": {
@@ -5795,6 +5799,91 @@
           },
           {
             "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "epic",
+                    "story",
+                    "task",
+                    "bug",
+                    "spike"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "epic",
+                      "story",
+                      "task",
+                      "bug",
+                      "spike"
+                    ]
+                  }
+                }
+              ],
+              "description": "Only issues of this ticket type; repeat it for several (any of them)"
+            },
+            "required": false,
+            "description": "Only issues of this ticket type; repeat it for several (any of them)",
+            "name": "type",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only issues in this column (by id); repeat it for several (any of them)"
+            },
+            "required": false,
+            "description": "Only issues in this column (by id); repeat it for several (any of them)",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([A-Za-z][A-Za-z0-9]*)-([1-9][0-9]*)$"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^([A-Za-z][A-Za-z0-9]*)-([1-9][0-9]*)$"
+                  }
+                }
+              ],
+              "description": "Only this epic's group (the epic and its issues), by key; repeat it for several. A key that is not an epic on this board matches nothing"
+            },
+            "required": false,
+            "description": "Only this epic's group (the epic and its issues), by key; repeat it for several. A key that is not an epic on this board matches nothing",
+            "name": "epic",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
@@ -5809,10 +5898,10 @@
           {
             "schema": {
               "type": "string",
-              "description": "nextCursor of the last page, with the same q"
+              "description": "nextCursor of the last page, with the same q and filters"
             },
             "required": false,
-            "description": "nextCursor of the last page, with the same q",
+            "description": "nextCursor of the last page, with the same q and filters",
             "name": "cursor",
             "in": "query"
           }
@@ -5829,7 +5918,7 @@
             }
           },
           "400": {
-            "description": "Invalid q, limit or cursor (validation_failed)",
+            "description": "Invalid q, type, status, epic, limit or cursor (validation_failed)",
             "content": {
               "application/json": {
                 "schema": {

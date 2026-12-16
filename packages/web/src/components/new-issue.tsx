@@ -3,17 +3,9 @@ import { Link } from "@tanstack/react-router";
 import { SquarePen, X } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, ok } from "@/lib/api.ts";
-import type { Board, Issue } from "@/lib/queries.ts";
+import { TICKET_TYPES } from "@/lib/list-search.ts";
+import type { Board, Issue, TicketType } from "@/lib/queries.ts";
 import { cn } from "@/lib/utils.ts";
-
-const TICKET_TYPES = [
-  ["task", "Task"],
-  ["story", "Story"],
-  ["bug", "Bug"],
-  ["spike", "Spike"],
-  ["epic", "Epic"],
-] as const;
-type TicketType = (typeof TICKET_TYPES)[number][0];
 
 type Field = "board" | "type" | "title";
 
@@ -30,7 +22,7 @@ function fieldOf(err: ApiError): Field | undefined {
  * decision 4); a board without one gets the core default, its first Todo column.
  * Tech debt #169: this placement rule belongs in the core.
  */
-function backlogColumn(board: Board): number | undefined {
+export function backlogColumn(board: Board): number | undefined {
   return [...board.columns]
     .sort((a, b) => a.position - b.position)
     .find((c) => c.category === "backlog")?.id;

@@ -2,6 +2,8 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { api, ok } from "./api.ts";
 
+export type TicketType = Issue["type"];
+
 export type Board = InferResponseType<typeof api.boards.$get, 200>["boards"][number];
 
 export const boardsQuery = queryOptions({
@@ -63,16 +65,33 @@ export const workingAgentsQuery = queryOptions({
 type IssueRowPage = InferResponseType<(typeof api.boards)[":key"]["issue-rows"]["$get"], 200>;
 export type IssueRow = IssueRowPage["rows"][number];
 
-/** A board's List view rows, page after page, narrowed by `q` when given. */
-export const issueRowsQuery = (key: string, q: string) =>
+/** The List view's filter chips: AND across them, any of the values within one. */
+export interface RowFilters {
+  type: TicketType[];
+  /** Column ids. */
+  status: number[];
+  /** Epic keys. */
+  epic: string[];
+}
+
+export const NO_FILTERS: RowFilters = { type: [], status: [], epic: [] };
+
+/** A board's List view rows, page after page, narrowed by `q` and the filters when given. */
+export const issueRowsQuery = (key: string, q: string, filters: RowFilters = NO_FILTERS) =>
   infiniteQueryOptions({
-    queryKey: ["boards", key, "issue-rows", q],
+    queryKey: ["boards", key, "issue-rows", q, filters],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) =>
       ok<IssueRowPage>(
         await api.boards[":key"]["issue-rows"].$get({
           param: { key },
-          query: { ...(q ? { q } : {}), ...(pageParam ? { cursor: pageParam } : {}) },
+          query: {
+            ...(q ? { q } : {}),
+            ...(filters.type.length ? { type: filters.type } : {}),
+            ...(filters.status.length ? { status: filters.status.map(String) } : {}),
+            ...(filters.epic.length ? { epic: filters.epic } : {}),
+            ...(pageParam ? { cursor: pageParam } : {}),
+          },
         }),
       ),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
