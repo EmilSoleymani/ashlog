@@ -16,6 +16,7 @@ import { BoardPage } from "./routes/board.tsx";
 import { IssueList } from "./routes/issue-list.tsx";
 import { NotFound } from "./routes/not-found.tsx";
 import { BoardNotFound, NoBoards, Placeholder } from "./routes/placeholder.tsx";
+import { Questions } from "./routes/questions.tsx";
 import { Roster } from "./routes/roster.tsx";
 import { Settings } from "./routes/settings.tsx";
 import { SignIn } from "./routes/sign-in.tsx";
@@ -158,6 +159,20 @@ const boardViewRoute = createRoute({
   },
 });
 
+/** The question queue across boards; `issue` names the issue open in the modal over it. */
+const questionsRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "questions",
+  staticData: { crumb: "Questions" },
+  validateSearch: (search: Record<string, unknown>): { issue?: string } =>
+    typeof search.issue === "string" ? { issue: search.issue.toUpperCase() } : {},
+  component: function QuestionsPage() {
+    const { issue } = questionsRoute.useSearch();
+    const navigate = questionsRoute.useNavigate();
+    return <Questions issue={issue} onCloseIssue={() => navigate({ search: {} })} />;
+  },
+});
+
 const rosterRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "roster",
@@ -190,7 +205,7 @@ const routeTree = rootRoute.addChildren([
       page(() => boardRoute, "epics", "Epics"),
       page(() => boardRoute, "epics/$epic", "Epics"),
     ]),
-    page(() => shellRoute, "questions", "Questions"),
+    questionsRoute,
     rosterRoute,
     settingsRoute,
   ]),

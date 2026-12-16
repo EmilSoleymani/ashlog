@@ -31,13 +31,22 @@ export const epicsQuery = (key: string) =>
     },
   });
 
+type QuestionPage = InferResponseType<typeof api.questions.$get, 200>;
+export type QueuedQuestion = QuestionPage["questions"][number];
+
 /** How many questions are open on every board, for the sidebar badge. */
 export const openQuestionsQuery = queryOptions({
   queryKey: ["questions", "total"],
-  queryFn: async () => {
-    type Page = InferResponseType<typeof api.questions.$get, 200>;
-    return (await ok<Page>(await api.questions.$get({ query: {} }))).total;
-  },
+  queryFn: async () => (await ok<QuestionPage>(await api.questions.$get({ query: {} }))).total,
+});
+
+/** The question queue across boards, page after page, in the core's order. */
+export const questionQueueQuery = infiniteQueryOptions({
+  queryKey: ["questions", "queue"],
+  initialPageParam: undefined as string | undefined,
+  queryFn: async ({ pageParam }) =>
+    ok<QuestionPage>(await api.questions.$get({ query: pageParam ? { cursor: pageParam } : {} })),
+  getNextPageParam: (last) => last.nextCursor ?? undefined,
 });
 
 export type Roster = InferResponseType<typeof api.roster.$get, 200>;
