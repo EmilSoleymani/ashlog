@@ -2,8 +2,10 @@ import {
   BoardCardSchema as CoreBoardCardSchema,
   BoardEpicSchema as CoreBoardEpicSchema,
   BoardViewSchema as CoreBoardViewSchema,
+  IssueTreeRowSchema as CoreIssueTreeRowSchema,
   type Database,
   getBoardView,
+  getIssueTree,
 } from "@ashlog/core";
 import { createRoute, z } from "@hono/zod-openapi";
 import { ErrorSchema, newRouter } from "../errors.ts";
@@ -67,8 +69,49 @@ const boardViewRoute = createRoute({
   },
 });
 
+const IssueTreeRowSchema = CoreIssueTreeRowSchema.extend({
+  open: CoreIssueTreeRowSchema.shape.open
+    .clone()
+    .openapi({ description: "False once it is closed (Done or Canceled)" }),
+  subIssues: CoreIssueTreeRowSchema.shape.subIssues.clone().openapi({
+    description: "Its direct children: done out of all but canceled",
+  }),
+}).openapi("IssueTreeRow");
+
+const IssueTreeSchema = z
+  .object({
+    children: z
+      .array(IssueTreeRowSchema.extend({ children: z.array(IssueTreeRowSchema) }))
+      .openapi({ description: "Direct children in key order, each with its own children" }),
+  })
+  .openapi("IssueTree");
+
+const issueTreeRoute = createRoute({
+  method: "get",
+  path: "/issues/{ref}/tree",
+  summary: "An issue's children and their children, as a tree",
+  description:
+    "Fills an epic page's Tickets view in one call: the issue's direct children, each with " +
+    "its own children, since the hierarchy stops at three levels. Archived issues stay hidden.",
+  request: {
+    params: z.object({
+      ref: z.string().openapi({ param: { name: "ref", in: "path" }, example: "ASH-1" }),
+    }),
+  },
+  responses: {
+    200: {
+      description: "The tree under the issue",
+      content: { "application/json": { schema: IssueTreeSchema } },
+    },
+    404: {
+      description: "No issue has this key or id",
+      content: { "application/json": { schema: ErrorSchema } },
+    },
+  },
+});
+
 export function boardViewRoutes(db: Database) {
-  return newRouter().openapi(boardViewRoute, (c) =>
-    c.json(getBoardView(db, c.req.valid("param").key), 200),
-  );
+  return newRouter()
+    .openapi(boardViewRoute, (c) => c.json(getBoardView(db, c.req.valid("param").key), 200))
+    .openapi(issueTreeRoute, (c) => c.json(getIssueTree(db, c.req.valid("param").ref), 200));
 }

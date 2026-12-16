@@ -176,3 +176,14 @@ export const boardViewQuery = (key: string) =>
     queryFn: async () =>
       ok<BoardView>(await api.boards[":key"]["board-view"].$get({ param: { key } })),
   });
+
+export type IssueTree = InferResponseType<(typeof api.issues)[":ref"]["tree"]["$get"], 200>;
+export type TreeRow = IssueTree["children"][number];
+
+/** The children of an issue, each with its own children: an epic page's Tickets view. */
+export const issueTreeQuery = (ref: string) =>
+  queryOptions({
+    queryKey: ["issues", ref.toUpperCase(), "tree"],
+    queryFn: async () =>
+      ok<IssueTree>(await api.issues[":ref"].tree.$get({ param: { ref: ref.toUpperCase() } })),
+  });
