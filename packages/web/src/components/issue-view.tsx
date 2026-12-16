@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils.ts";
 // panel and the modal both render it; only the layout differs. Its fields,
 // title and description save through issue-edit.tsx.
 
-const READINESS: Record<IssueDetail["readiness"], string> = {
+export const READINESS: Record<IssueDetail["readiness"], string> = {
   needs_triage: "Needs triage",
   needs_info: "Needs info",
   ready_for_agent: "Ready for agent",

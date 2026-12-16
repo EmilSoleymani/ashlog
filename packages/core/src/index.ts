@@ -22,6 +22,16 @@ export {
 } from "./auth.ts";
 export { type MoveToBoardInput, MoveToBoardSchema, moveToBoard } from "./board-move.ts";
 export {
+  type BoardCard,
+  BoardCardSchema,
+  type BoardEpic,
+  BoardEpicSchema,
+  type BoardView,
+  BoardViewSchema,
+  getBoardView,
+  ProgressSchema,
+} from "./board-view.ts";
+export {
   BOARD_KEY_PATTERN,
   type Board,
   BoardSchema,

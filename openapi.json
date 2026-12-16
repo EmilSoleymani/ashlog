@@ -1678,6 +1678,316 @@
           }
         }
       },
+      "BoardView": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "name": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "backlog",
+                    "todo",
+                    "in_progress",
+                    "in_review",
+                    "done",
+                    "canceled"
+                  ]
+                },
+                "position": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "category",
+                "position",
+                "createdAt",
+                "updatedAt",
+                "count"
+              ]
+            },
+            "description": "The board's columns in order, each with how many cards sit in it"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "epic": {
+                  "$ref": "#/components/schemas/BoardEpic"
+                },
+                "cards": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BoardCard"
+                  }
+                }
+              },
+              "required": [
+                "epic",
+                "cards"
+              ]
+            },
+            "description": "One row per epic by rank, highest first, then the No epic row (epic null); cards by rank"
+          }
+        },
+        "required": [
+          "columns",
+          "rows"
+        ]
+      },
+      "BoardEpic": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusCategory": {
+            "type": "string",
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "in_review",
+              "done",
+              "canceled"
+            ]
+          },
+          "rank": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "object",
+            "properties": {
+              "done": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "done",
+              "total"
+            ],
+            "description": "Its direct children: done out of all but canceled"
+          },
+          "blocked": {
+            "type": "integer",
+            "description": "How many of its open direct children are Blocked"
+          },
+          "health": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "on_track",
+              "at_risk",
+              "off_track",
+              null
+            ],
+            "description": "The health of its latest Update; null before the first"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "status",
+          "statusCategory",
+          "rank",
+          "progress",
+          "blocked",
+          "health"
+        ]
+      },
+      "BoardCard": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "epic",
+              "story",
+              "task",
+              "bug",
+              "spike"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "columnId": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusCategory": {
+            "type": "string",
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "in_review",
+              "done",
+              "canceled"
+            ]
+          },
+          "rank": {
+            "type": "string"
+          },
+          "readiness": {
+            "type": "string",
+            "enum": [
+              "needs_triage",
+              "needs_info",
+              "ready_for_agent",
+              "ready_for_human"
+            ]
+          },
+          "modelTier": {
+            "type": "string",
+            "enum": [
+              "frontier",
+              "standard",
+              "light"
+            ]
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "claim": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "agent"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "runId": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "sessionLink": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "since": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "runId",
+              "sessionLink",
+              "since"
+            ]
+          },
+          "blockedBy": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "subIssues": {
+            "type": "object",
+            "properties": {
+              "done": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "done",
+              "total"
+            ],
+            "description": "Its direct children: done out of all but canceled"
+          },
+          "openQuestions": {
+            "type": "integer"
+          },
+          "claimHarness": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "claimStale": {
+            "type": "boolean",
+            "description": "The holding agent run is quiet past the board's stale time; false for a person"
+          }
+        },
+        "required": [
+          "key",
+          "type",
+          "title",
+          "columnId",
+          "status",
+          "statusCategory",
+          "rank",
+          "readiness",
+          "modelTier",
+          "blocked",
+          "claim",
+          "blockedBy",
+          "subIssues",
+          "openQuestions",
+          "claimHarness",
+          "claimStale"
+        ]
+      },
       "LabelColor": {
         "type": "object",
         "properties": {
@@ -6914,6 +7224,45 @@
                       "$ref": "#/components/schemas/Error"
                     }
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/board-view": {
+      "get": {
+        "summary": "The board's Board view: columns, one row per epic and its cards",
+        "description": "One call fills the Board view. Cards are an epic's direct children and top-level issues outside any epic; sub-issues are never cards, and every count covers direct children only. Archived issues stay hidden.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Board view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
