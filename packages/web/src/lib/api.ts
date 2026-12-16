@@ -15,13 +15,19 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly hint: string;
+  /** On a version conflict, the thing as it is now on the server. */
+  readonly current: unknown;
 
-  constructor(status: number, body: { code?: string; message?: string; hint?: string }) {
+  constructor(
+    status: number,
+    body: { code?: string; message?: string; hint?: string; current?: unknown },
+  ) {
     super(body.message ?? `The server answered ${status}.`);
     this.name = "ApiError";
     this.status = status;
     this.code = body.code ?? "unknown";
     this.hint = body.hint ?? "";
+    this.current = body.current;
   }
 }
 
