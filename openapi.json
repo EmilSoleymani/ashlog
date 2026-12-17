@@ -3476,6 +3476,9 @@
           "readOnly": {
             "type": "boolean"
           },
+          "lastPersonToken": {
+            "type": "boolean"
+          },
           "expiresAt": {
             "type": [
               "string",
@@ -3509,6 +3512,7 @@
           "kind",
           "agent",
           "readOnly",
+          "lastPersonToken",
           "expiresAt",
           "lastUsedAt",
           "createdAt",
@@ -3538,6 +3542,9 @@
             ]
           },
           "readOnly": {
+            "type": "boolean"
+          },
+          "lastPersonToken": {
             "type": "boolean"
           },
           "expiresAt": {
@@ -3576,6 +3583,7 @@
           "kind",
           "agent",
           "readOnly",
+          "lastPersonToken",
           "expiresAt",
           "lastUsedAt",
           "createdAt",
@@ -8952,6 +8960,7 @@
     "/tokens/{id}/revoke": {
       "post": {
         "summary": "Revoke a token; the next request carrying it fails",
+        "description": "Your last full-access person token (not read-only, not expired) cannot be revoked: make another person token first. Its `lastPersonToken` is true in GET /tokens.",
         "parameters": [
           {
             "schema": {
@@ -8972,6 +8981,16 @@
           },
           "404": {
             "description": "No such token, or it is already revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It is your last full-access person token; make another first (last_person_token)",
             "content": {
               "application/json": {
                 "schema": {

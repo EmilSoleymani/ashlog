@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Check, Copy, KeyRound, TriangleAlert, X } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ApiError, api, ok } from "@/lib/api.ts";
 import { sessionQuery } from "@/lib/session.ts";
 import { ago } from "@/lib/time.ts";
@@ -287,6 +287,9 @@ function RevokeDialog(props: { token: Token; current: boolean; onClose: () => vo
       void queryClient.invalidateQueries({ queryKey: tokensQuery.queryKey });
       props.onClose();
     },
+    // A stale list (another tab made or revoked a token) can offer a revoke the
+    // server refuses; show its message and refresh the list behind the dialog.
+    onError: () => void queryClient.invalidateQueries({ queryKey: tokensQuery.queryKey }),
   });
   return (
     <Modal title="Revoke token" onClose={props.onClose}>
@@ -336,6 +339,7 @@ function TokenRow(props: {
 }) {
   const { token, now } = props;
   const expiry = expiryStatus(token, now);
+  const lastId = useId();
   const muted = <span className="text-muted-foreground">Never</span>;
   return (
     <tr className="border-b last:border-0">
@@ -380,14 +384,23 @@ function TokenRow(props: {
       </td>
       <td className="py-2 text-right">
         {props.canWrite && (
-          <button
-            type="button"
-            onClick={props.onRevoke}
-            aria-label={`Revoke ${token.name}`}
-            className="rounded-md px-2 py-1 text-sm text-destructive hover:bg-accent"
-          >
-            Revoke
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={props.onRevoke}
+              disabled={token.lastPersonToken}
+              aria-label={`Revoke ${token.name}`}
+              aria-describedby={token.lastPersonToken ? lastId : undefined}
+              className="rounded-md px-2 py-1 text-sm text-destructive hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+            >
+              Revoke
+            </button>
+            {token.lastPersonToken && (
+              <p id={lastId} className="ml-auto max-w-48 text-xs text-muted-foreground">
+                Your last full-access person token. Make another before revoking this one.
+              </p>
+            )}
+          </>
         )}
       </td>
     </tr>

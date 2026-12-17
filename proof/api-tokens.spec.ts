@@ -1,6 +1,7 @@
 // Settings: API tokens (#153). The list with its expiry warnings, the create
 // dialog with a required expiry, the secret shown once, revoking with a
-// confirmation, and the read-only view.
+// confirmation, the read-only view, and (#176) Revoke disabled on the last
+// full-access person token.
 import { expect, test } from "../e2e/fixtures.ts";
 import { shot, useDarkTheme } from "./proof.ts";
 
@@ -63,4 +64,30 @@ test("api tokens in light and dark", async ({ page, ashlog }, testInfo) => {
   await expect(page.getByRole("button", { name: "New token" })).toHaveCount(0);
   await expect(rows.filter({ hasText: "Dashboard" })).toContainText("This browser");
   await shot(page, testInfo, "08-read-only-dark");
+});
+
+test("the last full-access person token in light and dark", async ({ page, ashlog }, testInfo) => {
+  type Listed = { id: number; name: string; kind: string; readOnly: boolean };
+  const { tokens } = await ashlog.api<{ tokens: Listed[] }>("GET", "/tokens");
+  for (const t of tokens) {
+    if (t.kind === "person" && !t.readOnly && t.name !== "First token") {
+      await ashlog.api("POST", `/tokens/${t.id}/revoke`);
+    }
+  }
+  await ashlog.api("POST", "/tokens", { kind: "person", name: "Phone", readOnly: true });
+
+  await page.goto("/settings");
+  const row = page.getByRole("row").filter({ hasText: "First token" });
+  await expect(row.getByRole("button", { name: "Revoke First token" })).toBeDisabled();
+  await expect(row).toContainText("Your last full-access person token");
+  await shot(page, testInfo, "01-last-token-disabled-light");
+
+  await useDarkTheme(page);
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await shot(page, testInfo, "02-last-token-disabled-dark");
+
+  await ashlog.api("POST", "/tokens", { kind: "person", name: "Spare laptop" });
+  await page.reload();
+  await expect(row.getByRole("button", { name: "Revoke First token" })).toBeEnabled();
+  await shot(page, testInfo, "03-enabled-once-another-exists-dark");
 });

@@ -98,3 +98,53 @@ test("revoking this browser's own token signs it out", async ({ page, ashlog }) 
   await page.goto("/settings");
   await expect(page).toHaveURL(/\/sign-in/);
 });
+
+test("the last full-access person token cannot be revoked until another exists", async ({
+  page,
+  ashlog,
+}) => {
+  type Listed = { id: number; name: string; kind: string; readOnly: boolean; secret?: string };
+  // Leave the worker's own token as the only full person token: read-only ones do not count.
+  const { tokens } = await ashlog.api<{ tokens: Listed[] }>("GET", "/tokens");
+  const own = tokens.find((t) => t.name === "First token");
+  for (const t of tokens) {
+    if (t.kind === "person" && !t.readOnly && t.id !== own?.id) {
+      await ashlog.api("POST", `/tokens/${t.id}/revoke`);
+    }
+  }
+  await ashlog.api("POST", "/tokens", { kind: "person", name: "Viewer", readOnly: true });
+
+  await page.goto("/settings");
+  const row = page.getByRole("row").filter({ hasText: "First token" });
+  const revoke = row.getByRole("button", { name: "Revoke First token" });
+  await expect(revoke).toBeDisabled();
+  await expect(revoke).toHaveAccessibleDescription(
+    "Your last full-access person token. Make another before revoking this one.",
+  );
+  await expect(
+    page
+      .getByRole("row")
+      .filter({ hasText: "Viewer" })
+      .getByRole("button", { name: "Revoke Viewer" }),
+  ).toBeEnabled();
+
+  // The server refuses it too.
+  const res = await fetch(`${ashlog.url}/tokens/${own?.id}/revoke`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${ashlog.token}` },
+  });
+  expect(res.status).toBe(409);
+  expect(await res.json()).toMatchObject({ code: "last_person_token" });
+
+  // Making another full person token frees it.
+  await page.getByRole("button", { name: "New token" }).click();
+  const form = page.getByRole("dialog", { name: "New API token" });
+  await form.getByLabel("Name").fill("Spare laptop");
+  await form.getByRole("button", { name: "Create token" }).click();
+  await page
+    .getByRole("dialog", { name: "Copy your new token" })
+    .getByRole("button", { name: "Done" })
+    .click();
+  await expect(revoke).toBeEnabled();
+  await expect(row).not.toContainText("Your last full-access person token");
+});

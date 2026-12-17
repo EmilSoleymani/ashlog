@@ -33,6 +33,11 @@ export const TokenSchema = z.object({
   agent: z.string().nullable(),
   /** A read-only person token is refused on every write. */
   readOnly: z.boolean(),
+  /**
+   * True on the person's last full person token (not read-only, not expired):
+   * revoking it is refused with last_person_token.
+   */
+  lastPersonToken: z.boolean(),
   /** Null when it never expires. */
   expiresAt: z.string().nullable(),
   lastUsedAt: z.string().nullable(),
@@ -89,7 +94,7 @@ function newSecret(): string {
 
 type TokenRow = typeof apiTokens.$inferSelect;
 
-function toToken(row: TokenRow, agent: string | null, now: Date): Token {
+function toToken(row: TokenRow, agent: string | null, now: Date, last = false): Token {
   const warnings: Token["warnings"] = [];
   if (row.expiresAt === null) warnings.push("never_expires");
   else if (Date.parse(row.expiresAt) - now.getTime() < EXPIRES_SOON_DAYS * DAY_MS) {
@@ -101,6 +106,7 @@ function toToken(row: TokenRow, agent: string | null, now: Date): Token {
     kind: row.kind,
     agent,
     readOnly: row.readOnly,
+    lastPersonToken: last,
     expiresAt: row.expiresAt,
     lastUsedAt: row.lastUsedAt,
     createdAt: row.createdAt,
@@ -111,6 +117,29 @@ function toToken(row: TokenRow, agent: string | null, now: Date): Token {
 export const notRevoked = isNull(apiTokens.revokedAt);
 export const notExpired = (now: Date) =>
   or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, now.toISOString()));
+
+/**
+ * A full person token: a person token that is not read-only, revoked or expired.
+ * Only these let a person back in (make tokens, sign in with full access).
+ */
+const fullPersonToken = (now: Date) =>
+  and(eq(apiTokens.kind, "person"), eq(apiTokens.readOnly, false), notRevoked, notExpired(now));
+
+/** The ids of the person's full person tokens. */
+function fullPersonTokenIds(db: Database, personId: string, now: Date): number[] {
+  return db
+    .select({ id: apiTokens.id })
+    .from(apiTokens)
+    .where(and(eq(apiTokens.personId, personId), fullPersonToken(now)))
+    .all()
+    .map((r) => r.id);
+}
+
+/** The id of the person's only full person token, when they have exactly one. */
+function lastFullPersonTokenId(db: Database, personId: string, now: Date): number | undefined {
+  const ids = fullPersonTokenIds(db, personId, now);
+  return ids.length === 1 ? ids[0] : undefined;
+}
 
 function insertToken(
   db: Database,
@@ -150,7 +179,8 @@ function insertToken(
     })
     .returning()
     .get();
-  return { ...toToken(row, input.kind === "agent" ? input.agent : null, now), secret };
+  const last = lastFullPersonTokenId(db, actor.id, now) === row.id;
+  return { ...toToken(row, input.kind === "agent" ? input.agent : null, now, last), secret };
 }
 
 /** Makes a person or agent token. The secret is in the response and nowhere else. */
@@ -168,6 +198,7 @@ export function createToken(
 /** Every token the person made that is not revoked, oldest first; expired ones included. */
 export function listTokens(db: Database, actor: Actor, now = new Date()): Token[] {
   requirePerson(actor);
+  const last = lastFullPersonTokenId(db, actor.id, now);
   return db
     .select({ token: apiTokens, agent: agents.name })
     .from(apiTokens)
@@ -175,19 +206,30 @@ export function listTokens(db: Database, actor: Actor, now = new Date()): Token[
     .where(and(eq(apiTokens.personId, actor.id), notRevoked))
     .orderBy(asc(apiTokens.id))
     .all()
-    .map((r) => toToken(r.token, r.agent, now));
+    .map((r) => toToken(r.token, r.agent, now, r.token.id === last));
 }
 
-/** Revokes a token. The next request carrying it fails. */
+/**
+ * Revokes a token. The next request carrying it fails. The person's last full
+ * person token is refused (last_person_token): without it they could not get
+ * back in. Read-only, agent and expired tokens can always be revoked.
+ */
 export function revokeToken(db: Database, actor: Actor, id: number, now = new Date()): void {
   requirePerson(actor);
-  const done = db
-    .update(apiTokens)
-    .set({ revokedAt: now.toISOString() })
-    .where(and(eq(apiTokens.id, id), eq(apiTokens.personId, actor.id), notRevoked))
-    .returning({ id: apiTokens.id })
-    .get();
-  if (!done) throw notFound(`No token ${id}, or it is already revoked.`, "List them: GET /tokens.");
+  transact(db, () => {
+    const mine = and(eq(apiTokens.id, id), eq(apiTokens.personId, actor.id), notRevoked);
+    const row = db.select().from(apiTokens).where(mine).get();
+    if (!row)
+      throw notFound(`No token ${id}, or it is already revoked.`, "List them: GET /tokens.");
+    if (lastFullPersonTokenId(db, actor.id, now) === id) {
+      throw new AshlogError(
+        "last_person_token",
+        `Token ${id} ("${row.name}") is your last full-access person token; revoking it would lock you out.`,
+        "Make another person token first, then revoke this one.",
+      );
+    }
+    db.update(apiTokens).set({ revokedAt: now.toISOString() }).where(mine).run();
+  });
 }
 
 export function unauthorized(
@@ -232,16 +274,14 @@ export function authenticate(db: Database, secret: string, now = new Date()): To
   return { actor, tokenId: token.id, readOnly: token.readOnly };
 }
 
+/** Whether any full person token exists, install-wide. Read-only ones do not count. */
 function hasPersonToken(db: Database, now: Date): boolean {
-  return !!db
-    .select({ id: apiTokens.id })
-    .from(apiTokens)
-    .where(and(eq(apiTokens.kind, "person"), notRevoked, notExpired(now)))
-    .get();
+  return !!db.select({ id: apiTokens.id }).from(apiTokens).where(fullPersonToken(now)).get();
 }
 
 /**
- * Called on every server start. While no live person token exists, makes a new
+ * Called on every server start. While no full person token exists (read-only
+ * person tokens cannot make another, so they do not count), makes a new
  * one-time setup code (replacing any earlier one) and returns it for the console;
  * otherwise clears any old code and returns undefined. Only its hash is stored.
  */
@@ -270,7 +310,7 @@ export function exchangeSetupCode(
     if (!stored || hasPersonToken(db, now) || !timingSafeEqual(Buffer.from(stored.value), given)) {
       throw unauthorized(
         "The setup code is wrong or already used.",
-        "Use the code the server printed on its last start. It is printed only while no person token exists.",
+        "Use the code the server printed on its last start. It is printed only while no full-access person token exists.",
       );
     }
     db.delete(meta).where(eq(meta.key, SETUP_CODE_KEY)).run();

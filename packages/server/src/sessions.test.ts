@@ -146,6 +146,7 @@ describe("browser sign-in", () => {
   it("revoking the token ends the session: 401 and the cookie is cleared", async () => {
     const { send, token, signIn } = setup();
     const t = token({ kind: "person", name: "me" });
+    token({ kind: "person", name: "spare" });
     const { cookie } = await signIn({ token: t.secret });
     expect((await send("POST", `/tokens/${t.id}/revoke`, { cookie })).status).toBe(204);
     const res = await send("GET", "/boards", { cookie });

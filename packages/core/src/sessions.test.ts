@@ -91,6 +91,7 @@ describe("signIn", () => {
 describe("ending sessions", () => {
   it("revoking the token ends every session made from it", () => {
     const { db, secret, id } = personToken();
+    personToken(db);
     const a = signIn(db, { token: secret }, now);
     const b = signIn(db, { token: secret }, now);
     revokeToken(db, DEFAULT_PERSON, id, now);
