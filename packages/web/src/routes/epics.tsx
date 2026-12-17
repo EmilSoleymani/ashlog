@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { EpicNotes } from "@/components/epic-notes.tsx";
 import { EpicProgressBar } from "@/components/epic-progress.tsx";
 import { EpicTickets } from "@/components/epic-tickets.tsx";
+import { EpicUpdates, LatestUpdate } from "@/components/epic-updates.tsx";
 import { StatusPill, TypeIcon } from "@/components/issue-badges.tsx";
 import { DescriptionEditor, TitleEditor } from "@/components/issue-edit.tsx";
 import { Fields } from "@/components/issue-view.tsx";
@@ -12,7 +13,8 @@ import { cn } from "@/lib/utils.ts";
 import { IssueModal } from "./issue-list.tsx";
 
 // The Epics view and the epic page (docs/ui/epic-page.md). The Tickets view is
-// epic-tickets.tsx; Decisions, Risks and Learnings are epic-notes.tsx.
+// epic-tickets.tsx, the Updates view epic-updates.tsx, and Decisions, Risks and
+// Learnings are epic-notes.tsx.
 
 export const EPIC_TABS = ["tickets", "updates", "risks", "decisions", "learnings"] as const;
 export type EpicTab = (typeof EPIC_TABS)[number];
@@ -158,17 +160,16 @@ export function EpicPage(props: {
         <div role="tabpanel" aria-label={TAB_LABELS[tab]}>
           {tab === "tickets" ? (
             <EpicTickets epic={epic} />
-          ) : tab !== "updates" ? (
-            <EpicNotes key={tab} boardKey={boardKey} epicKey={epic.key} kind={NOTE_KIND[tab]} />
+          ) : tab === "updates" ? (
+            <EpicUpdates boardKey={boardKey} epicKey={epic.key} />
           ) : (
-            <p className="text-sm text-muted-foreground">
-              {TAB_LABELS[tab]} arrive in a later update.
-            </p>
+            <EpicNotes key={tab} boardKey={boardKey} epicKey={epic.key} kind={NOTE_KIND[tab]} />
           )}
         </div>
       </div>
       <aside aria-label="Details" className="flex flex-col gap-2.5">
         <Fields issue={epic} modal />
+        <LatestUpdate boardKey={boardKey} epicKey={epic.key} />
         <p className="text-xs text-muted-foreground">Created {ago(epic.createdAt, new Date())}</p>
       </aside>
       {props.issue && (
