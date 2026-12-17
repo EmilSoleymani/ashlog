@@ -6,6 +6,7 @@ import type { Database } from "./db/index.ts";
 import { ACTIVITY_ACTIONS, activity, boards, issues } from "./db/schema.ts";
 import { validationFailed } from "./errors.ts";
 import { getIssue } from "./issues.ts";
+import { liveEventFor, publishChange } from "./live.ts";
 
 export { ACTIVITY_ACTIONS };
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
@@ -95,6 +96,11 @@ export function recordActivity(db: Database, actor: Actor, entry: ActivityEntry)
       createdAt: entry.at,
     })
     .run();
+  publishChange(db, {
+    event: liveEventFor(entry.action),
+    boardId: entry.boardId,
+    issueId: entry.issueId,
+  });
 }
 
 /** A stored actor, with its run when an agent made the change. */

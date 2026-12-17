@@ -16,6 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { useLiveUpdates } from "@/lib/live.ts";
 import {
   type Board,
   boardsQuery,
@@ -292,6 +293,7 @@ export function AppShell() {
   const collapsed = useStored(sidebar) === "collapsed";
   const list = boards.data ?? [];
   const current = useCurrentBoard(list);
+  useLiveUpdates(current?.key);
   const [palette, setPalette] = useState(false);
   useShortcuts({ boards: list, current, sidebar });
   return (

@@ -31,6 +31,7 @@ import { epicNoteRoutes } from "./routes/epic-notes.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { issueRoutes } from "./routes/issues.ts";
 import { labelRoutes } from "./routes/labels.ts";
+import { liveRoutes } from "./routes/live.ts";
 import { questionRoutes } from "./routes/questions.ts";
 import { rosterRoutes } from "./routes/roster.ts";
 import { runRoutes } from "./routes/runs.ts";
@@ -72,6 +73,8 @@ export interface AppOptions {
    * X-Forwarded-Host when setting and checking the browser session cookie.
    */
   trustProxy?: boolean;
+  /** How often live update streams send their keep-alive comment; tests shorten it. */
+  heartbeatMs?: number;
 }
 
 /** Where message links point when no public URL is given. */
@@ -111,6 +114,7 @@ export function createApp({
   notifier = createNotifier(db, channels, { publicUrl: DEFAULT_PUBLIC_URL }),
   webRoot,
   trustProxy = false,
+  heartbeatMs,
 }: AppOptions) {
   const app = newRouter();
   const mcp = mcpHandler(db, notifier);
@@ -193,6 +197,7 @@ export function createApp({
     .route("/", commentRoutes(db))
     .route("/", epicNoteRoutes(db))
     .route("/", activityRoutes(db))
+    .route("/", liveRoutes(db, heartbeatMs === undefined ? {} : { heartbeatMs }))
     .route("/", tokenRoutes(db))
     .route("/", sessionRoutes(db, { trustProxy }))
     .route("/", runRoutes(db, notifier));

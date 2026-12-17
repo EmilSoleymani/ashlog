@@ -3,6 +3,7 @@ import { sendBack } from "./claims.ts";
 import type { Database } from "./db/index.ts";
 import { agents, boards, issues, runs } from "./db/schema.ts";
 import { getIssue } from "./issues.ts";
+import { publishChange, RUN_CHANGED } from "./live.ts";
 import type { Notifier } from "./notifications.ts";
 
 /** Quiet times of a run that holds no issue (CONTEXT.md: Heartbeat). */
@@ -92,6 +93,7 @@ export function sweepRuns(db: Database, now = new Date(), notifier?: Notifier): 
       }
     }
   }
+  if (result.stale.length > 0 || result.dead.length > 0) publishChange(db, RUN_CHANGED);
   return result;
 }
 

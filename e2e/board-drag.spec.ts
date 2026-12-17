@@ -122,6 +122,8 @@ test("a drop into the card's own sub-issue's row snaps back", async ({ page, boa
     type: "epic",
     title: "Isometric camera",
   });
+  // The board must stay as loaded while the epic changes behind it, so live updates are off.
+  await page.route(/\/events$/, (route) => route.abort());
   await page.goto(`/b/${board.key}/board`);
   const cameraLane = page.getByRole("region", { name: `${camera} Isometric camera` });
   await expect(cameraLane).toBeVisible();
