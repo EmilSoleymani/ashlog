@@ -14,6 +14,7 @@ import {
   DEFAULT_PERSON,
   EVENT_HEADER,
   ephemeralSecretBox,
+  firstColumnId,
   handBack,
   listNotificationAttempts,
   type NotificationPayload,
@@ -76,7 +77,13 @@ async function setup(script: number[] = [], options: Partial<NotifierOptions> = 
   createToken(db, DEFAULT_PERSON, { kind: "agent", name: "night", agent: "night-loop" });
   createBoard(db, DEFAULT_PERSON, { key: "ASH", name: "Ashlog" }, t0);
   createBoard(db, DEFAULT_PERSON, { key: "GAME", name: "Game" }, t0);
-  createIssue(db, DEFAULT_PERSON, "ASH", { type: "task", title: "Build it" }, t0);
+  createIssue(
+    db,
+    DEFAULT_PERSON,
+    "ASH",
+    { type: "task", title: "Build it", columnId: firstColumnId(db, "ASH", "todo") },
+    t0,
+  );
   updateIssue(db, DEFAULT_PERSON, "ASH-1", { readiness: "ready_for_agent" }, t0);
   const ctx: ChannelContext = {
     box: ephemeralSecretBox(),
@@ -340,7 +347,13 @@ describe("notifications", () => {
       notifier,
     );
     expect(out.issue.readiness).toBe("needs_info");
-    createIssue(db, DEFAULT_PERSON, "ASH", { type: "task", title: "Then this" }, at(2));
+    createIssue(
+      db,
+      DEFAULT_PERSON,
+      "ASH",
+      { type: "task", title: "Then this", columnId: firstColumnId(db, "ASH", "todo") },
+      at(2),
+    );
     updateIssue(db, DEFAULT_PERSON, "ASH-2", { readiness: "ready_for_agent" }, at(2));
     const second = { ...NIGHT, runId: startRun(db, NIGHT, RUN, at(2)).id };
     expect(claimNext(db, second, { boards: ["ASH"] }, at(2)).code).toBe("claimed");

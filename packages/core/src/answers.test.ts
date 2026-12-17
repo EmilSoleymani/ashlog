@@ -11,6 +11,7 @@ import {
   createTestDatabase,
   createToken,
   DEFAULT_PERSON,
+  firstColumnId,
   getIssue,
   handBack,
   listComments,
@@ -55,7 +56,17 @@ function setup() {
   createToken(db, DEFAULT_PERSON, { kind: "agent", name: "night", agent: "night-loop" });
   createBoard(db, DEFAULT_PERSON, { key: "ASH", name: "Ashlog" }, t0);
   createIssue(db, DEFAULT_PERSON, "ASH", { type: "epic", title: "Storage" }, t0);
-  createIssue(db, DEFAULT_PERSON, "ASH", { type: "task", title: "Pick a database" }, t0);
+  createIssue(
+    db,
+    DEFAULT_PERSON,
+    "ASH",
+    {
+      type: "task",
+      title: "Pick a database",
+      columnId: firstColumnId(db, "ASH", "todo"),
+    },
+    t0,
+  );
   createIssue(db, DEFAULT_PERSON, "ASH", { type: "task", title: "Loose" }, t0);
   setParent(db, DEFAULT_PERSON, "ASH-2", { parent: "ASH-1" }, t0);
   updateIssue(db, DEFAULT_PERSON, "ASH-2", { readiness: "ready_for_agent" }, t0);

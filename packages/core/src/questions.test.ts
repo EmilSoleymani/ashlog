@@ -12,6 +12,7 @@ import {
   createTestDatabase,
   createToken,
   DEFAULT_PERSON,
+  firstColumnId,
   getIssue,
   handBack,
   listColumns,
@@ -54,7 +55,13 @@ function setup() {
   createToken(db, DEFAULT_PERSON, { kind: "agent", name: "night", agent: "night-loop" });
   createBoard(db, DEFAULT_PERSON, { key: "ASH", name: "Ashlog" }, t0);
   for (const title of ["Build it", "Other"]) {
-    createIssue(db, DEFAULT_PERSON, "ASH", { type: "task", title }, t0);
+    createIssue(
+      db,
+      DEFAULT_PERSON,
+      "ASH",
+      { type: "task", title, columnId: firstColumnId(db, "ASH", "todo") },
+      t0,
+    );
   }
   updateIssue(db, DEFAULT_PERSON, "ASH-1", { readiness: "ready_for_agent" }, t0);
   const claim = (at = t1): Actor => {

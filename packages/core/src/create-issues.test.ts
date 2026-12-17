@@ -10,8 +10,10 @@ import {
   createTestDatabase,
   createToken,
   DEFAULT_PERSON,
+  firstColumnId,
   getIssue,
   getIssueDetail,
+  listColumns,
   listIssueActivity,
   listIssues,
   startRun,
@@ -64,6 +66,18 @@ describe("createIssues", () => {
       { ref: "three", key: "ASH-4" },
     ]);
     expect(getIssue(db, "ASH-3")).toMatchObject({ title: "Two", readiness: "needs_triage" });
+  });
+
+  it("starts items in the first Backlog column unless they name a column", () => {
+    const db = setup();
+    const cols = listColumns(db, "ASH");
+    const backlog = cols.find((c) => c.category === "backlog");
+    const todo = cols.find((c) => c.category === "todo");
+    createIssues(db, person, "ASH", {
+      issues: [task("Default"), task("Named", { columnId: todo?.id })],
+    });
+    expect(getIssue(db, "ASH-2").columnId).toBe(backlog?.id);
+    expect(getIssue(db, "ASH-3").columnId).toBe(todo?.id);
   });
 
   it("refuses 0 and 51 items and accepts 50", () => {
@@ -194,7 +208,12 @@ describe("createIssues within the held-issue limit", () => {
   function held() {
     const db = setup();
     createToken(db, person, { kind: "agent", name: "night", agent: "night-loop" });
-    createIssue(db, person, "ASH", { type: "task", title: "Held", parent: "ASH-1" }); // ASH-2
+    createIssue(db, person, "ASH", {
+      type: "task",
+      title: "Held",
+      parent: "ASH-1",
+      columnId: firstColumnId(db, "ASH", "todo"),
+    }); // ASH-2
     createIssue(db, person, "ASH", { type: "task", title: "Other" }); // ASH-3
     updateIssue(db, person, "ASH-2", { readiness: "ready_for_agent" });
     const loop: Actor = { kind: "agent", id: "night-loop" };

@@ -22,6 +22,7 @@ test("the issue view opens in the panel and the modal", async ({ page, board, as
       type: "task",
       title: "Store the cookie",
       parent: story,
+      columnId: board.todo,
     })
     .then((i) => i.key);
   await ashlog.api("PATCH", `/issues/${story}`, { description: DESCRIPTION });

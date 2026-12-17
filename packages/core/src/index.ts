@@ -77,6 +77,7 @@ export {
   addColumn,
   type Column,
   ColumnSchema,
+  firstColumnId,
   listColumns,
   removeColumn,
   STATUS_CATEGORIES,

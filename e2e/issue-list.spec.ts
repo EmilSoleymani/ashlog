@@ -9,6 +9,7 @@ test("the list groups issues by epic and search narrows it", async ({ page, boar
       type: "task",
       title: "Store the cookie",
       parent: story,
+      columnId: board.todo,
     })
     .then((i) => i.key);
   await ashlog.api("POST", `/issues/${task}/blocked-by`, { blocker: loose });

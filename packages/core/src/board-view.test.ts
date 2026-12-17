@@ -74,7 +74,7 @@ describe("the Board view", () => {
     const count = (name: string) => view.columns.find((c) => c.name === name)?.count;
     expect(count("Done")).toBe(1);
     expect(count("Canceled")).toBe(1);
-    expect(count("Todo")).toBe(2);
+    expect(count("Backlog")).toBe(2);
     expect(view.columns.map((c) => c.name)).toEqual(listColumns(db, "ASH").map((c) => c.name));
   });
 
@@ -127,8 +127,9 @@ describe("the Board view", () => {
   });
 
   it("marks an agent claim stale once its run is quiet past the board's stale time", () => {
-    const { db, add } = setup();
+    const { db, add, move } = setup();
     const key = add("task", "Agent work");
+    move(key, "Todo");
     updateIssue(db, person, key, { readiness: "ready_for_agent" });
     createToken(db, person, { kind: "agent", name: "night", agent: "night-loop" });
     const agent = { kind: "agent" as const, id: "night-loop" };

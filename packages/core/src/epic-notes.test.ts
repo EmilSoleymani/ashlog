@@ -12,6 +12,7 @@ import {
   DEFAULT_PERSON,
   EPIC_NOTE_PAGE_SIZE,
   editEpicNote,
+  firstColumnId,
   listEpicNotes,
   listIssueActivity,
   setParent,
@@ -40,7 +41,13 @@ function setup() {
   createBoard(db, person, { key: "ASH", name: "Ashlog" }, t0);
   createBoard(db, person, { key: "GAME", name: "Game" }, t0);
   createIssue(db, person, "ASH", { type: "epic", title: "Core" }, t0); // ASH-1
-  createIssue(db, person, "ASH", { type: "task", title: "A task" }, t0); // ASH-2
+  createIssue(
+    db,
+    person,
+    "ASH",
+    { type: "task", title: "A task", columnId: firstColumnId(db, "ASH", "todo") },
+    t0,
+  ); // ASH-2
   createIssue(db, person, "GAME", { type: "bug", title: "Crash" }, t0); // GAME-1
   return db;
 }

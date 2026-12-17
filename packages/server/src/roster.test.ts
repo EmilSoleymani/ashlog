@@ -4,6 +4,7 @@ import {
   createTestDatabase,
   createToken,
   DEFAULT_PERSON,
+  firstColumnId,
   updateIssue,
 } from "@ashlog/core";
 import { describe, expect, it } from "vitest";
@@ -16,7 +17,11 @@ describe("roster over HTTP", () => {
     const db = createTestDatabase();
     const app = testApp(db);
     createBoard(db, DEFAULT_PERSON, { key: "ASH", name: "Ashlog" });
-    createIssue(db, DEFAULT_PERSON, "ASH", { type: "task", title: "Build it" });
+    createIssue(db, DEFAULT_PERSON, "ASH", {
+      type: "task",
+      title: "Build it",
+      columnId: firstColumnId(db, "ASH", "todo"),
+    });
     updateIssue(db, DEFAULT_PERSON, "ASH-1", { readiness: "ready_for_agent" });
     createToken(db, DEFAULT_PERSON, { kind: "agent", name: "b", agent: "idle-loop" });
     const night = createToken(db, DEFAULT_PERSON, { kind: "agent", name: "a", agent: "night" });

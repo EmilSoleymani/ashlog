@@ -82,9 +82,10 @@ describe("issue rows for the List view", () => {
   });
 
   it("names the harness of the agent run that holds an issue", () => {
-    const { db, add } = setup();
+    const { db, add, columnId } = setup();
     const key = add("task", "Agent work");
     const mine = add("task", "Mine");
+    moveIssue(db, person, key, { columnId: columnId("Todo") });
     updateIssue(db, person, key, { readiness: "ready_for_agent" });
     claimIssue(db, person, mine);
     createToken(db, person, { kind: "agent", name: "night", agent: "night-loop" });

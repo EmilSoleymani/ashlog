@@ -48,8 +48,10 @@ test("quick create takes a single status and epic from the filters", async ({
   await page.goto(`/b/${board.key}/list`);
   const title = page.getByRole("textbox", { name: "New issue title" });
 
-  // No filters: Backlog and no epic.
-  await expect(page.getByText("In Backlog", { exact: true })).toBeVisible();
+  // No filters: no column sent, so the core puts it in Backlog, and no epic.
+  await expect(
+    page.getByText("In Backlog (Todo if the board has none)", { exact: true }),
+  ).toBeVisible();
   await page.getByRole("combobox", { name: "Ticket type" }).selectOption("bug");
   await title.fill("Loose quick bug");
   await title.press("Enter");

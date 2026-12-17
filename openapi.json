@@ -738,7 +738,7 @@
           },
           "columnId": {
             "type": "integer",
-            "description": "The column (status) it starts in, on this board; the board's first Todo column when left out"
+            "description": "The column (status) it starts in, on this board; when left out, the board's first Backlog column, or its first Todo column when it has none"
           }
         },
         "required": [
@@ -5904,7 +5904,7 @@
     },
     "/boards/{key}/issues": {
       "post": {
-        "summary": "Create an issue (Needs triage, in the board's first Todo column), optionally under a parent",
+        "summary": "Create an issue (Needs triage, at the bottom of the board's first Backlog column, else its first Todo column), optionally under a parent",
         "parameters": [
           {
             "schema": {

@@ -103,7 +103,7 @@ describe("question queue", () => {
     expect(page).toMatchObject({ total: 6, nextCursor: null });
     expect(page.questions[0]).toMatchObject({
       question: { question: Q.question, state: "open", recommended: "Left" },
-      issue: { key: "ASH-1", readiness: "needs_info", status: "Todo" },
+      issue: { key: "ASH-1", readiness: "needs_info", status: "Backlog" },
     });
     moveIssue(db, person, "ASH-10", { position: "top" }, t0);
     expect(keys().slice(-2)).toEqual(["ASH-10", "ASH-9"]);

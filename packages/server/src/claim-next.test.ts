@@ -1,4 +1,4 @@
-import { createTestDatabase, createToken, DEFAULT_PERSON } from "@ashlog/core";
+import { createTestDatabase, createToken, DEFAULT_PERSON, firstColumnId } from "@ashlog/core";
 import { describe, expect, it } from "vitest";
 import { testApp } from "./test-app.ts";
 
@@ -13,8 +13,9 @@ async function setup(count: number) {
   const person = (method: string, path: string, body: unknown) =>
     app.request(path, { method, headers: H, body: JSON.stringify(body) });
   await person("POST", "/boards", { key: "ASH", name: "Ashlog" });
+  const columnId = firstColumnId(db, "ASH", "todo");
   for (let i = 1; i <= count; i++) {
-    await person("POST", "/boards/ASH/issues", { type: "task", title: `Issue ${i}` });
+    await person("POST", "/boards/ASH/issues", { type: "task", title: `Issue ${i}`, columnId });
     await person("PATCH", `/issues/ASH-${i}`, { readiness: "ready_for_agent" });
   }
   const startRun = async () =>

@@ -151,7 +151,7 @@ const CreateIssueSchema = CoreCreateIssueSchema.extend({
   description: CoreCreateIssueSchema.shape.description.clone().openapi({ description: "Markdown" }),
   columnId: CoreCreateIssueSchema.shape.columnId.clone().openapi({
     description:
-      "The column (status) it starts in, on this board; the board's first Todo column when left out",
+      "The column (status) it starts in, on this board; when left out, the board's first Backlog column, or its first Todo column when it has none",
   }),
 }).openapi("CreateIssue");
 
@@ -392,7 +392,7 @@ const createIssueRoute = createRoute({
   method: "post",
   path: "/boards/{key}/issues",
   summary:
-    "Create an issue (Needs triage, in the board's first Todo column), optionally under a parent",
+    "Create an issue (Needs triage, at the bottom of the board's first Backlog column, else its first Todo column), optionally under a parent",
   request: { params: BoardKeyParam, body: body(CreateIssueSchema) },
   responses: {
     201: json(IssueSchema, "The new issue"),

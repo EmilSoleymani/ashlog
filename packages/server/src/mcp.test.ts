@@ -7,6 +7,7 @@ import {
   createTestDatabase,
   createToken,
   DEFAULT_PERSON,
+  firstColumnId,
   type Notice,
   type Notifier,
   startRun,
@@ -26,7 +27,11 @@ function setup(notifier?: Notifier) {
     ...(notifier ? { notifier } : {}),
   });
   createBoard(db, DEFAULT_PERSON, { key: "ASH", name: "Ashlog" });
-  createIssue(db, DEFAULT_PERSON, "ASH", { type: "story", title: "Serve MCP" });
+  createIssue(db, DEFAULT_PERSON, "ASH", {
+    type: "story",
+    title: "Serve MCP",
+    columnId: firstColumnId(db, "ASH", "todo"),
+  });
   const person = createToken(db, DEFAULT_PERSON, { kind: "person", name: "cc" }).secret;
   const readOnly = createToken(db, DEFAULT_PERSON, {
     kind: "person",
@@ -195,7 +200,11 @@ describe("/mcp", () => {
 
   it("hands back done with pull requests, and lets a person claim and take over", async () => {
     const { db, person, agent, connect } = setup();
-    createIssue(db, DEFAULT_PERSON, "ASH", { type: "task", title: "Second" });
+    createIssue(db, DEFAULT_PERSON, "ASH", {
+      type: "task",
+      title: "Second",
+      columnId: firstColumnId(db, "ASH", "todo"),
+    });
     updateIssue(db, DEFAULT_PERSON, "ASH-1", { readiness: "ready_for_agent" });
     updateIssue(db, DEFAULT_PERSON, "ASH-2", { readiness: "ready_for_agent" });
     const actor = { kind: "agent" as const, id: "night-loop" };
@@ -291,7 +300,11 @@ describe("/mcp", () => {
 
   it("holds an agent's write tools to its held issue", async () => {
     const { db, agent, connect } = setup();
-    createIssue(db, DEFAULT_PERSON, "ASH", { type: "task", title: "Held" });
+    createIssue(db, DEFAULT_PERSON, "ASH", {
+      type: "task",
+      title: "Held",
+      columnId: firstColumnId(db, "ASH", "todo"),
+    });
     updateIssue(db, DEFAULT_PERSON, "ASH-2", { readiness: "ready_for_agent" });
     const actor = { kind: "agent" as const, id: "night-loop" };
     const run = startRun(db, actor, { harness: "cc", host: "cloud", sessionLink: "https://x" });

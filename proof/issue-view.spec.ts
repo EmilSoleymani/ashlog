@@ -21,8 +21,14 @@ test("issue view in the panel and the modal, in light and dark", async ({
   ashlog,
 }, testInfo) => {
   const [story, task, loose] = board.issues as [string, string, string];
+  // Sub-issues sit in Todo beside their parent (a create without a column lands in Backlog).
   const create = (body: object) =>
-    ashlog.api<{ key: string }>("POST", `/boards/${board.key}/issues`, body).then((i) => i.key);
+    ashlog
+      .api<{ key: string }>("POST", `/boards/${board.key}/issues`, {
+        ...body,
+        columnId: board.todo,
+      })
+      .then((i) => i.key);
   await create({ type: "task", title: "Store the cookie", parent: story });
   await create({ type: "bug", title: "Token field loses focus", parent: story });
   await ashlog.api("PATCH", `/issues/${story}`, { description: DESCRIPTION });
