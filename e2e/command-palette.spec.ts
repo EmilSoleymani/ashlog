@@ -29,7 +29,14 @@ test("a typed key puts its issue first and Enter opens it", async ({ page, board
   await expect(page.getByRole("complementary", { name: `Issue ${key}` })).toBeVisible();
 });
 
-test("typing is debounced, and words find issues by title", async ({ page, board }) => {
+test("typing is debounced, and words find issues by title", async ({ page, board, ashlog }) => {
+  // Search spans every board in the worker's database, so the title needs a
+  // word no other test's issue has.
+  const word = `quartz${board.key.toLowerCase()}`;
+  const { key } = await ashlog.api<{ key: string }>("POST", `/boards/${board.key}/issues`, {
+    type: "task",
+    title: `Polish the ${word} lantern`,
+  });
   await page.goto(`/b/${board.key}/list`);
   const searches: string[] = [];
   page.on("request", (request) => {
@@ -38,11 +45,9 @@ test("typing is debounced, and words find issues by title", async ({ page, board
   await page.getByRole("button", { name: "Search" }).click();
   await page
     .getByRole("combobox", { name: /^Search commands/ })
-    .pressSequentially("remember the session", { delay: 20 });
+    .pressSequentially(`${word} lantern`, { delay: 20 });
   const palette = page.getByRole("dialog", { name: "Command palette" });
-  await expect(palette.getByRole("group", { name: "Issues" })).toContainText(
-    board.issues[1] as string,
-  );
+  await expect(palette.getByRole("group", { name: "Issues" })).toContainText(key);
   expect(searches.length).toBeLessThanOrEqual(2);
 });
 
