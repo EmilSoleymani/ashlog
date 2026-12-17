@@ -1,9 +1,15 @@
+import { pointerIntersection } from "@dnd-kit/collision";
+import { move as reorder } from "@dnd-kit/helpers";
+import { DragDropProvider, type DragEndEvent, useDroppable } from "@dnd-kit/react";
+import { useSortable } from "@dnd-kit/react/sortable";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Bot, ChevronDown, ChevronRight, CircleHelp, User } from "lucide-react";
+import { Bot, ChevronDown, ChevronRight, CircleHelp, GripVertical, User } from "lucide-react";
+import { useRef, useState } from "react";
 import { TypeIcon } from "@/components/issue-badges.tsx";
 import { READINESS } from "@/components/issue-view.tsx";
 import { type Move, MoveMenu, useBoardMoves } from "@/components/move-menu.tsx";
+import { type Cells, cellId, cellsOf, dropMove } from "@/lib/board-moves.ts";
 import { type BoardCard, type BoardRow, type BoardView, boardViewQuery } from "@/lib/queries.ts";
 import { stored, useStored } from "@/lib/stored.ts";
 import { duration } from "@/lib/time.ts";
@@ -77,19 +83,43 @@ function ClaimLine({ card, now }: { card: BoardCard; now: Date }) {
 interface CardProps {
   card: BoardCard;
   epic: string | null;
+  cell: string;
+  index: number;
   view: BoardView;
   boardKey: string;
   now: Date;
   onMove: (move: Move) => void;
 }
 
-function Card({ card, epic, view, boardKey, now, onMove }: CardProps) {
+function Card({ card, epic, cell, index, view, boardKey, now, onMove }: CardProps) {
+  // Dragged by its grip, which is also the keyboard path: Space to pick up,
+  // arrows to move between cells and rows, Space to drop, Escape to cancel.
+  const sortable = useSortable({
+    id: card.key,
+    index,
+    group: cell,
+    type: "card",
+    accept: "card",
+  });
   return (
     <li
+      ref={sortable.ref}
+      data-dragging={sortable.isDragging || sortable.isDropping || undefined}
       aria-label={`${card.key} ${card.title}`}
-      className="relative flex flex-col gap-1.5 rounded-md border border-border bg-background p-2 text-sm shadow-xs hover:bg-accent/50"
+      className={cn(
+        "relative flex flex-col gap-1.5 rounded-md border border-border bg-background p-2 text-sm shadow-xs hover:bg-accent/50",
+        sortable.isDragging && "z-20 shadow-lg ring-2 ring-ring",
+      )}
     >
       <span className="flex items-center gap-1.5">
+        <button
+          ref={sortable.handleRef}
+          type="button"
+          aria-label={`Drag ${card.key}`}
+          className="relative z-10 -ml-1 cursor-grab touch-none rounded text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
+        >
+          <GripVertical className="size-4" aria-hidden />
+        </button>
         <TypeIcon type={card.type} />
         <span className="font-mono text-xs text-muted-foreground">{card.key}</span>
         {card.subIssues.total > 0 && (
@@ -170,8 +200,36 @@ function RowHeader({ epic, boardKey }: { epic: Epic | null; boardKey: string }) 
   );
 }
 
+/** One epic's cell in one column: a drop target even when it is empty. */
+function Cell(props: { id: string; label: string; size: number; children: React.ReactNode }) {
+  // A cell counts only under the pointer. With cards in it, it ranks Low so the
+  // card under the pointer sets the place; an empty one keeps the pointer's High,
+  // beating the dragged card's own slot, which its shape still overlaps.
+  const { ref, isDropTarget } = useDroppable({
+    id: props.id,
+    type: "cell",
+    accept: "card",
+    collisionDetector: pointerIntersection,
+    ...(props.size > 0 && { collisionPriority: 1 }),
+  });
+  return (
+    <ul
+      ref={ref}
+      aria-label={props.label}
+      className={cn(
+        "flex min-h-12 flex-col gap-2 rounded-md bg-muted/30 p-1.5",
+        isDropTarget && "bg-accent/60",
+      )}
+    >
+      {props.children}
+    </ul>
+  );
+}
+
 interface LaneProps {
   row: BoardRow;
+  cells: Cells;
+  cards: Map<string, BoardCard>;
   view: BoardView;
   boardKey: string;
   now: Date;
@@ -180,7 +238,9 @@ interface LaneProps {
   onMove: (move: Move) => void;
 }
 
-function Lane({ row, view, boardKey, now, collapsed, onToggle, onMove }: LaneProps) {
+function Lane(props: LaneProps) {
+  const { row, view, boardKey, now, collapsed, onToggle, onMove } = props;
+  const epic = row.epic?.key ?? null;
   const name = row.epic ? `${row.epic.key} ${row.epic.title}` : "No epic";
   const Chevron = collapsed ? ChevronRight : ChevronDown;
   return (
@@ -198,34 +258,43 @@ function Lane({ row, view, boardKey, now, collapsed, onToggle, onMove }: LanePro
         <RowHeader epic={row.epic} boardKey={boardKey} />
       </h2>
       {view.columns.map((column) => {
-        const cards = row.cards.filter((c) => c.columnId === column.id);
+        const id = cellId(epic, column.id);
+        const keys = props.cells[id] ?? [];
         return collapsed ? (
           <p key={column.id} className="px-2 pb-2 text-xs text-muted-foreground">
             <span className="sr-only">{column.name}: </span>
-            {cards.length}
+            {keys.length}
           </p>
         ) : (
-          <ul
-            key={column.id}
-            aria-label={`${name}, ${column.name}`}
-            className="flex min-h-12 flex-col gap-2 rounded-md bg-muted/30 p-1.5"
-          >
-            {cards.map((card) => (
-              <Card
-                key={card.key}
-                card={card}
-                epic={row.epic?.key ?? null}
-                view={view}
-                boardKey={boardKey}
-                now={now}
-                onMove={onMove}
-              />
-            ))}
-          </ul>
+          <Cell key={column.id} id={id} label={`${name}, ${column.name}`} size={keys.length}>
+            {keys.map((key, index) => {
+              const card = props.cards.get(key);
+              return (
+                card && (
+                  <Card
+                    key={key}
+                    card={card}
+                    epic={epic}
+                    cell={id}
+                    index={index}
+                    view={view}
+                    boardKey={boardKey}
+                    now={now}
+                    onMove={onMove}
+                  />
+                )
+              );
+            })}
+          </Cell>
         );
       })}
     </section>
   );
+}
+
+/** Every card on the board by key. */
+function cards(view: BoardView) {
+  return new Map(view.rows.flatMap((row) => row.cards.map((card) => [card.key, card] as const)));
 }
 
 /** A board's Board view, with the issue open in the shared modal when `issue` is set. */
@@ -235,6 +304,27 @@ export function BoardPage({ boardKey, issue }: { boardKey: string; issue: string
   const navigate = useNavigate();
   const { move, toast } = useBoardMoves();
   const now = new Date();
+  // While a card is dragged, and until its patch settles, the board shows these
+  // cells instead of the server's. Clearing them shows the server's board again,
+  // which is how a refused drop snaps back.
+  const [dragged, setDragged] = useState<Cells | null>(null);
+  const latest = useRef<Cells | null>(null);
+  const drags = useRef(0); // A drop's answer must not end a drag that began after it.
+  const show = (cells: Cells | null) => {
+    latest.current = cells;
+    setDragged(cells);
+  };
+
+  const onDragEnd = (event: DragEndEvent) => {
+    const key = event.operation.source?.id;
+    const drop =
+      !event.canceled && view.data && latest.current && typeof key === "string"
+        ? dropMove(view.data, latest.current, key)
+        : null;
+    const drag = drags.current;
+    if (drop) move(drop, () => drags.current === drag && show(null));
+    else show(null);
+  };
 
   return (
     <section className="flex min-w-0 flex-col gap-4">
@@ -246,43 +336,57 @@ export function BoardPage({ boardKey, issue }: { boardKey: string; issue: string
           Could not load the board: {view.error.message}
         </p>
       ) : (
-        <div className="overflow-x-auto pb-2">
-          <div
-            className="grid gap-x-2 gap-y-2"
-            style={{
-              gridTemplateColumns: `repeat(${view.data.columns.length}, minmax(9rem, 1fr))`,
-            }}
-          >
-            {view.data.columns.map((column) => (
-              <div
-                key={column.id}
-                data-testid="board-column"
-                className="flex items-center justify-between px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-              >
-                <span>{column.name}</span>
-                <span>
-                  {column.count}
-                  <span className="sr-only"> cards</span>
-                </span>
-              </div>
-            ))}
-            {view.data.rows.map((row) => {
-              const id = row.epic?.key ?? NO_EPIC;
-              return (
-                <Lane
-                  key={id}
-                  row={row}
-                  view={view.data}
-                  boardKey={boardKey}
-                  now={now}
-                  collapsed={collapsed(id)}
-                  onToggle={() => toggle(id)}
-                  onMove={move}
-                />
-              );
-            })}
+        <DragDropProvider
+          onDragStart={() => {
+            drags.current += 1;
+            show(latest.current ?? cellsOf(view.data));
+          }}
+          onDragOver={(event) => {
+            if (latest.current) show(reorder(latest.current, event));
+          }}
+          onDragEnd={onDragEnd}
+        >
+          <div className="overflow-x-auto pb-2">
+            <div
+              aria-busy={dragged !== null}
+              className="grid gap-x-2 gap-y-2"
+              style={{
+                gridTemplateColumns: `repeat(${view.data.columns.length}, minmax(9rem, 1fr))`,
+              }}
+            >
+              {view.data.columns.map((column) => (
+                <div
+                  key={column.id}
+                  data-testid="board-column"
+                  className="flex items-center justify-between px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                >
+                  <span>{column.name}</span>
+                  <span>
+                    {column.count}
+                    <span className="sr-only"> cards</span>
+                  </span>
+                </div>
+              ))}
+              {view.data.rows.map((row) => {
+                const id = row.epic?.key ?? NO_EPIC;
+                return (
+                  <Lane
+                    key={id}
+                    row={row}
+                    cells={dragged ?? cellsOf(view.data)}
+                    cards={cards(view.data)}
+                    view={view.data}
+                    boardKey={boardKey}
+                    now={now}
+                    collapsed={collapsed(id)}
+                    onToggle={() => toggle(id)}
+                    onMove={move}
+                  />
+                );
+              })}
+            </div>
           </div>
-        </div>
+        </DragDropProvider>
       )}
       {toast}
       {issue && (

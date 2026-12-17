@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellEdge, placementOf } from "./board-moves.ts";
+import { cellEdge, cellId, cellsOf, dropMove, placementOf } from "./board-moves.ts";
 import type { BoardCard, BoardView } from "./queries.ts";
 
 const card = (key: string, columnId: number, rank: string) =>
@@ -46,6 +46,67 @@ describe("Move to... placement", () => {
       columnId: 1,
       parent: null,
       position: "top",
+    });
+  });
+});
+
+describe("drag and drop", () => {
+  const board = {
+    ...view,
+    columns: [
+      { id: 1, name: "To do" },
+      { id: 2, name: "Done" },
+    ],
+    rows: view.rows.map((row) => ({
+      ...row,
+      epic: row.epic && { key: row.epic.key, title: "Sign-in" },
+    })),
+  } as unknown as BoardView;
+  const [a, b] = view.rows[0]?.cards ?? [];
+  const [c] = view.rows[1]?.cards ?? [];
+
+  if (!a || !b || !c) throw new Error("fixture");
+
+  it("lists every cell's keys by rank, empty cells included", () => {
+    expect(cellsOf(board)).toEqual({
+      [cellId("ASH-1", 1)]: ["A", "B"],
+      [cellId("ASH-1", 2)]: [],
+      [cellId(null, 1)]: ["C"],
+      [cellId(null, 2)]: ["D"],
+    });
+  });
+
+  it("does nothing when the card ends where it started", () => {
+    expect(dropMove(board, cellsOf(board), a.key)).toBeNull();
+  });
+
+  it("reorders within a cell between the new neighbours", () => {
+    const cells = { ...cellsOf(board), [cellId("ASH-1", 1)]: ["B", "A"] };
+    expect(dropMove(board, cells, a.key)).toEqual({
+      card: a,
+      patch: { position: { after: "B" } },
+      undo: { columnId: 1, parent: "ASH-1", position: { after: "C" } },
+      done: "Moved A within its cell.",
+    });
+    expect(dropMove(board, cells, b.key)?.patch).toEqual({ position: { before: "A" } });
+  });
+
+  it("changes the column, sending only what changed", () => {
+    const cells = { ...cellsOf(board), [cellId("ASH-1", 1)]: ["A"], [cellId("ASH-1", 2)]: ["B"] };
+    const move = dropMove(board, cells, b.key);
+    expect(move?.patch).toEqual({ columnId: 2, position: "top" });
+    expect(move?.done).toBe("Moved B to Done.");
+  });
+
+  it("changes the parent, or clears it in No epic", () => {
+    const into = { ...cellsOf(board), [cellId(null, 1)]: [], [cellId("ASH-1", 2)]: ["C"] };
+    const move = dropMove(board, into, c.key);
+    expect(move?.patch).toEqual({ columnId: 2, parent: "ASH-1", position: "top" });
+    expect(move?.done).toBe("Moved C to Done in ASH-1 Sign-in.");
+    const out = { ...cellsOf(board), [cellId("ASH-1", 1)]: ["B"], [cellId(null, 1)]: ["C", "A"] };
+    expect(dropMove(board, out, a.key)).toMatchObject({
+      patch: { parent: null, position: { after: "C" } },
+      done: "Moved A to No epic.",
     });
   });
 });
