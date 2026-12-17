@@ -261,7 +261,7 @@ export function AddSubIssue({ issue }: { issue: IssueDetail }) {
       }),
     ),
   );
-  const noun = issue.type === "epic" ? "issue" : "sub-issue";
+  const noun = issue.type === "epic" ? "child issue" : "sub-issue";
   if (!open) {
     return (
       <button

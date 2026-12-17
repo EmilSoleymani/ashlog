@@ -1,0 +1,1 @@
+ALTER TABLE `epic_notes` ADD `run_id` integer REFERENCES runs(id);

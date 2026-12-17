@@ -203,3 +203,33 @@ export const test = base.extend<{ board: SeededBoard }, { ashlog: Ashlog }>({
 });
 
 export { expect } from "@playwright/test";
+
+/** A question as an asker sends it: 2-4 options, the recommended one and why. */
+export interface AskedQuestion {
+  question: string;
+  options: { label: string; consequence: string }[];
+  recommended: string;
+  reason: string;
+  context?: string;
+}
+
+/**
+ * Has an agent run claim `issue` (made the only Ready for agent issue on its
+ * board first) and hand it back with questions, as an agent asks (ADR 0004).
+ */
+export async function askAsAgent(
+  ashlog: Ashlog,
+  agent: string,
+  board: string,
+  issue: string,
+  questions: AskedQuestion[],
+): Promise<AgentRun> {
+  await ashlog.api("PATCH", `/issues/${issue}`, { readiness: "ready_for_agent" });
+  const run = await startRun(ashlog, agent, { claim: board });
+  await run.api("POST", "/runs/hand-back", {
+    outcome: "needs_person",
+    summary: "Needs a decision before going on.",
+    questions,
+  });
+  return run;
+}

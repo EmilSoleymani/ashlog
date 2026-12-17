@@ -199,6 +199,7 @@ describe("issue detail and epic progress", () => {
     expect(detail.epicProgress).toEqual({
       total: 3,
       done: 1,
+      canceled: 1,
       byCategory: { backlog: 0, todo: 1, in_progress: 1, in_review: 0, done: 1 },
     });
   });
