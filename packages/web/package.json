@@ -10,6 +10,9 @@
   },
   "dependencies": {
     "@ashlog/core": "workspace:*",
+    "@dnd-kit/collision": "0.5.4",
+    "@dnd-kit/helpers": "0.5.4",
+    "@dnd-kit/react": "0.5.4",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
     "clsx": "^2.1.1",

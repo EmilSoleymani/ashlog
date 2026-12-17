@@ -1,15 +1,5 @@
 import { Link } from "@tanstack/react-router";
 
-/** A page that a later update fills in. */
-export function Placeholder({ title }: { title: string }) {
-  return (
-    <section className="flex flex-col gap-1">
-      <h1 className="text-xl font-semibold">{title}</h1>
-      <p className="text-sm text-muted-foreground">This page arrives in a later update.</p>
-    </section>
-  );
-}
-
 /** The home page before any board exists. */
 export function NoBoards() {
   return (
