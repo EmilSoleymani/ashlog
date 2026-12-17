@@ -9,20 +9,14 @@ import {
   useState,
 } from "react";
 import { api, ok } from "@/lib/api.ts";
-import { cellEdge, type MovePatch, placementOf } from "@/lib/board-moves.ts";
+import { cellEdge, type Move, type MovePatch, placementOf } from "@/lib/board-moves.ts";
 import type { BoardCard, BoardView, Issue } from "@/lib/queries.ts";
 
 // A card's ⋯ Move to... menu (docs/ui/board.md): the non-drag path for every
 // board move. Each choice is one PATCH /issues/{ref} (column, parent, place);
 // the server enforces the hierarchy rules, and its refusals show in a toast.
 
-/** One move the board asked for: the patch, the patch that undoes it, and what to say. */
-export interface Move {
-  card: BoardCard;
-  patch: MovePatch;
-  undo: MovePatch;
-  done: string;
-}
+export type { Move };
 
 /** The menu's choices for a card in `epic`'s row, each as a Move. */
 function choices(view: BoardView, card: BoardCard, epic: string | null) {
@@ -184,20 +178,27 @@ function claimWarning(card: BoardCard) {
 }
 
 /** Sends board moves, one PATCH each, and the toast that follows with Undo. */
-export function useBoardMoves(): { move: (move: Move) => void; toast: ReactNode } {
+export function useBoardMoves(): {
+  move: (move: Move, settled?: () => void) => void;
+  toast: ReactNode;
+} {
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<Notice | null>(null);
   const send = useMutation({
     mutationFn: async ({ key, patch }: { key: string; patch: MovePatch }) =>
       ok<Issue>(await api.issues[":ref"].$patch({ param: { ref: key }, json: patch })),
     onError: (err) => setNotice({ kind: "refused", message: err.message }),
-    onSettled: () => queryClient.invalidateQueries(),
+    onSettled: () => queryClient.invalidateQueries(), // awaited before a mutate's own onSettled
   });
 
-  const move = (m: Move) =>
+  // `settled` runs once the board has the server's answer, refused or not.
+  const move = (m: Move, settled?: () => void) =>
     send.mutate(
       { key: m.card.key, patch: m.patch },
-      { onSuccess: () => setNotice({ kind: "moved", move: m, warning: claimWarning(m.card) }) },
+      {
+        onSuccess: () => setNotice({ kind: "moved", move: m, warning: claimWarning(m.card) }),
+        onSettled: () => settled?.(),
+      },
     );
   const undo = (m: Move) =>
     send.mutate({ key: m.card.key, patch: m.undo }, { onSuccess: () => setNotice(null) });
