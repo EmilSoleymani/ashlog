@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { cellEdge, cellId, cellsOf, dropMove, placementOf } from "./board-moves.ts";
+import {
+  cellEdge,
+  cellId,
+  cellsOf,
+  dropMove,
+  keyStep,
+  placementOf,
+  type Step,
+} from "./board-moves.ts";
 import type { BoardCard, BoardView } from "./queries.ts";
 
 const card = (key: string, columnId: number, rank: string) =>
@@ -108,5 +116,47 @@ describe("drag and drop", () => {
       patch: { parent: null, position: { after: "C" } },
       done: "Moved A to No epic.",
     });
+  });
+});
+
+describe("keyboard steps", () => {
+  // Rows ASH-1 and No epic, columns 1 and 2.
+  const cells = {
+    [cellId("ASH-1", 1)]: ["A", "B"],
+    [cellId("ASH-1", 2)]: [],
+    [cellId(null, 1)]: ["C"],
+    [cellId(null, 2)]: ["D"],
+  };
+  const step = (key: string, s: Step) => keyStep(cells, ["ASH-1", null], [1, 2], key, s);
+
+  it("passes the cards in its cell before leaving it", () => {
+    expect(step("A", "down")?.[cellId("ASH-1", 1)]).toEqual(["B", "A"]);
+    expect(step("B", "up")?.[cellId("ASH-1", 1)]).toEqual(["B", "A"]);
+  });
+
+  it("steps to the same column of the next row: the end going up, the start going down", () => {
+    expect(step("B", "down")).toMatchObject({
+      [cellId("ASH-1", 1)]: ["A"],
+      [cellId(null, 1)]: ["B", "C"],
+    });
+    expect(step("D", "up")).toMatchObject({
+      [cellId("ASH-1", 2)]: ["D"],
+      [cellId(null, 2)]: [],
+    });
+  });
+
+  it("steps left and right within its row, keeping its place where it can", () => {
+    expect(step("B", "right")).toMatchObject({
+      [cellId("ASH-1", 1)]: ["A"],
+      [cellId("ASH-1", 2)]: ["B"],
+    });
+    expect(step("D", "left")?.[cellId(null, 1)]).toEqual(["D", "C"]);
+  });
+
+  it("stops at the board's edges", () => {
+    expect(step("A", "up")).toBeNull();
+    expect(step("C", "down")).toBeNull();
+    expect(step("A", "left")).toBeNull();
+    expect(step("D", "right")).toBeNull();
   });
 });

@@ -139,3 +139,44 @@ export function dropMove(view: BoardView, cells: Cells, key: string): Move | nul
     : `Moved ${card.key} within its cell.`;
   return { card, patch, undo: placementOf(view, card, epic), done };
 }
+
+/** An arrow key's direction while a card is carried by keyboard. */
+export type Step = "up" | "down" | "left" | "right";
+
+/**
+ * Where an arrow key carries card `key` on the board's grid of cells: up and
+ * down pass the cards in its cell, then step to the same column of the row
+ * above (to its end) or below (to its start); left and right step to the next
+ * column in the same row, at the same place. `rows` lists the open rows (epic
+ * keys, null for No epic) in order, `columns` the column ids. Null at an edge.
+ */
+export function keyStep(
+  cells: Cells,
+  rows: (string | null)[],
+  columns: number[],
+  key: string,
+  step: Step,
+): Cells | null {
+  const at = locate(cells, key);
+  if (!at) return null;
+  const { epic, columnId } = parseCell(at.cell);
+  const without = at.keys.filter((k) => k !== key);
+  const put = (cell: string, index: number) => {
+    const keys = cell === at.cell ? without : (cells[cell] ?? []);
+    const next = { ...cells, [at.cell]: without };
+    next[cell] = [...keys.slice(0, index), key, ...keys.slice(index)];
+    return next;
+  };
+  if (step === "up" && at.index > 0) return put(at.cell, at.index - 1);
+  if (step === "down" && at.index < without.length) return put(at.cell, at.index + 1);
+  if (step === "up" || step === "down") {
+    const row = rows[rows.indexOf(epic) + (step === "up" ? -1 : 1)];
+    if (row === undefined) return null;
+    const cell = cellId(row, columnId);
+    return put(cell, step === "up" ? (cells[cell]?.length ?? 0) : 0);
+  }
+  const column = columns[columns.indexOf(columnId) + (step === "left" ? -1 : 1)];
+  if (column === undefined) return null;
+  const cell = cellId(epic, column);
+  return put(cell, Math.min(at.index, cells[cell]?.length ?? 0));
+}

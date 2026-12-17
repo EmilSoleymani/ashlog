@@ -1,15 +1,21 @@
 import { pointerIntersection } from "@dnd-kit/collision";
 import { move as reorder } from "@dnd-kit/helpers";
-import { DragDropProvider, type DragEndEvent, useDroppable } from "@dnd-kit/react";
-import { useSortable } from "@dnd-kit/react/sortable";
+import {
+  type DragDropManager,
+  DragDropProvider,
+  type DragEndEvent,
+  type DragMoveEvent,
+  useDroppable,
+} from "@dnd-kit/react";
+import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Bot, ChevronDown, ChevronRight, CircleHelp, GripVertical, User } from "lucide-react";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { TypeIcon } from "@/components/issue-badges.tsx";
 import { READINESS } from "@/components/issue-view.tsx";
 import { type Move, MoveMenu, useBoardMoves } from "@/components/move-menu.tsx";
-import { type Cells, cellId, cellsOf, dropMove } from "@/lib/board-moves.ts";
+import { type Cells, cellId, cellsOf, dropMove, keyStep, type Step } from "@/lib/board-moves.ts";
 import { type BoardCard, type BoardRow, type BoardView, boardViewQuery } from "@/lib/queries.ts";
 import { stored, useStored } from "@/lib/stored.ts";
 import { duration } from "@/lib/time.ts";
@@ -292,6 +298,18 @@ function Lane(props: LaneProps) {
   );
 }
 
+/** The arrow key behind a keyboard drag's move, or null for any other move. */
+function stepOf(event: DragMoveEvent): Step | null {
+  const key = event.nativeEvent instanceof KeyboardEvent ? event.nativeEvent.code : "";
+  const steps: Record<string, Step> = {
+    ArrowUp: "up",
+    ArrowDown: "down",
+    ArrowLeft: "left",
+    ArrowRight: "right",
+  };
+  return steps[key] ?? null;
+}
+
 /** Every card on the board by key. */
 function cards(view: BoardView) {
   return new Map(view.rows.flatMap((row) => row.cards.map((card) => [card.key, card] as const)));
@@ -326,6 +344,41 @@ export function BoardPage({ boardKey, issue }: { boardKey: string; issue: string
     else show(null);
   };
 
+  // Arrow keys walk the grid of cells in board order (see keyStep) instead of
+  // dnd-kit's nearest-shape guess, which jumps rows when rows differ in height.
+  const onDragMove = (event: DragMoveEvent, manager: DragDropManager) => {
+    const step = stepOf(event);
+    const source = event.operation.source;
+    if (!step || !view.data || !latest.current || !isSortable(source)) return;
+    event.preventDefault(); // Neither the sensor nor dnd-kit's sortable keys move it.
+    const rows = view.data.rows.map((r) => r.epic?.key ?? null);
+    const open = rows.filter((r) => !collapsed(r ?? NO_EPIC));
+    const columns = view.data.columns.map((c) => c.id);
+    const next = keyStep(latest.current, open, columns, String(source.id), step);
+    if (!next) return;
+    manager.collisionObserver.disable();
+    align.current = () => {
+      // dnd-kit keeps a hidden copy of the carried card in its place in the list.
+      const slot = document.querySelector("[data-dnd-placeholder]")?.getBoundingClientRect();
+      const shape = manager.dragOperation.shape?.current.boundingRectangle;
+      if (slot && shape) {
+        manager.actions.move({ by: { x: slot.left - shape.left, y: slot.top - shape.top } });
+      }
+      manager.actions.setDropTarget(source.id).then(() => manager.collisionObserver.enable());
+    };
+    show(next);
+  };
+  // After React moves a keyboard-carried card, and dnd-kit its hidden copy
+  // after it, bring the carried card over its new slot.
+  const align = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    const run = align.current;
+    align.current = null;
+    if (!run || !dragged) return;
+    const frame = requestAnimationFrame(run);
+    return () => cancelAnimationFrame(frame);
+  }, [dragged]);
+
   return (
     <section className="flex min-w-0 flex-col gap-4">
       <h1 className="text-xl font-semibold">Board</h1>
@@ -344,6 +397,7 @@ export function BoardPage({ boardKey, issue }: { boardKey: string; issue: string
           onDragOver={(event) => {
             if (latest.current) show(reorder(latest.current, event));
           }}
+          onDragMove={onDragMove}
           onDragEnd={onDragEnd}
         >
           <div className="overflow-x-auto pb-2">

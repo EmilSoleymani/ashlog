@@ -58,38 +58,48 @@ test("dragging sets rank, column and epic, and they persist", async ({ page, boa
   expect(moved.parentKey).toBe(board.epic);
 });
 
-test("keyboard dragging moves a card between cells and rows", async ({ page, board }) => {
-  const story = board.issues[0] as string;
+test("keyboard dragging walks cells and rows in order", async ({ page, board, ashlog }) => {
+  const [story, task] = board.issues as [string, string, string];
+  // An empty epic between the full one and No epic, and a claimed card in In progress,
+  // so the rows differ in height.
+  const { key: lighting } = await ashlog.api<{ key: string }>(
+    "POST",
+    `/boards/${board.key}/issues`,
+    { type: "epic", title: "Lighting" },
+  );
+  await ashlog.api("PATCH", `/issues/${task}`, { readiness: "ready_for_agent" });
+  await startRun(ashlog, "night-loop", { claim: board.key });
   await page.goto(`/b/${board.key}/board`);
-  const epicLane = page.getByRole("region", { name: `${board.epic} Sign-in flow` });
-  const noEpic = page.getByRole("region", { name: "No epic" });
-  const grip = page.getByRole("button", { name: `Drag ${story}` });
+  await expect(page.getByRole("region", { name: `${lighting} Lighting` })).toBeVisible();
   const toast = page.getByRole("status").filter({ hasText: /^Moved / });
-  const columnOf = async () =>
-    (await epicLane
-      .getByRole("listitem", { name: new RegExp(story) })
-      .locator("..")
-      .getAttribute("aria-label")) ?? "";
-  const before = await columnOf();
+  const cellOf = () =>
+    page.locator(`li[aria-label^="${story} "]`).first().locator("..").getAttribute("aria-label");
+  const press = async (key: string, cell: string) => {
+    await page.keyboard.press(key);
+    await expect.poll(cellOf).toBe(cell);
+  };
+  const epic = `${board.epic} Sign-in flow`;
 
-  // One column to the right.
-  await grip.focus();
-  await page.keyboard.press("Space");
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("Space");
-  await expect(toast).toContainText(`Moved ${story} to`);
-  await expect.poll(columnOf).not.toBe(before);
-
-  // Down into No epic.
-  await settled(page);
+  // Left and right stay in the row; up and down step one row at a time, empty rows included.
   await page.getByRole("button", { name: `Drag ${story}` }).focus();
   await page.keyboard.press("Space");
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowDown");
+  await press("ArrowRight", `${epic}, In progress`);
+  await press("ArrowLeft", `${epic}, Todo`);
+  await press("ArrowLeft", `${epic}, Backlog`);
+  await press("ArrowRight", `${epic}, Todo`);
+  await press("ArrowDown", `${lighting} Lighting, Todo`);
+  await press("ArrowRight", `${lighting} Lighting, In progress`);
+  await press("ArrowDown", "No epic, In progress");
+  await press("ArrowUp", `${lighting} Lighting, In progress`);
+  await press("ArrowDown", "No epic, In progress");
   await page.keyboard.press("Space");
-  await expect(toast).toContainText("No epic.");
+  await expect(toast).toContainText(`Moved ${story} to In progress in No epic.`);
   await page.reload();
-  await expect(noEpic.getByRole("listitem", { name: new RegExp(story) })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "No epic" })
+      .getByRole("listitem", { name: new RegExp(story) }),
+  ).toBeVisible();
 
   // Escape cancels: nothing is sent and the card stays.
   await settled(page);
@@ -99,10 +109,10 @@ test("keyboard dragging moves a card between cells and rows", async ({ page, boa
   });
   await page.getByRole("button", { name: `Drag ${story}` }).focus();
   await page.keyboard.press("Space");
-  await page.keyboard.press("ArrowUp");
+  await press("ArrowUp", `${lighting} Lighting, In progress`);
   await page.keyboard.press("Escape");
   await settled(page);
-  await expect(noEpic.getByRole("listitem", { name: new RegExp(story) })).toBeVisible();
+  await expect.poll(cellOf).toBe("No epic, In progress");
   expect(sent).toBe(0);
 });
 
