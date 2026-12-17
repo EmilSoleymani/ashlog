@@ -14,6 +14,7 @@ import {
   issueRowsQuery,
   type RowFilters,
 } from "@/lib/queries.ts";
+import { isTyping } from "@/lib/shortcuts.ts";
 import { cn } from "@/lib/utils.ts";
 
 /** Waits for typing to pause before searching. */
@@ -224,11 +225,6 @@ function GroupSection(props: GroupProps) {
 }
 
 /** True when a key press is meant for a text field, not a shortcut. */
-function typing(event: KeyboardEvent): boolean {
-  const el = event.target as HTMLElement | null;
-  return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
-}
-
 interface IssueListProps {
   boardKey: string;
   /** The issue open in the issue view, if any. */
@@ -296,7 +292,7 @@ export function IssueList({ boardKey, issue, modal, filters }: IssueListProps) {
         show(undefined);
         return;
       }
-      if (!modal || typing(event) || (event.key !== "j" && event.key !== "k")) return;
+      if (!modal || isTyping(event.target) || (event.key !== "j" && event.key !== "k")) return;
       const at = order.indexOf(issue);
       const next = at === -1 ? undefined : order[at + (event.key === "j" ? 1 : -1)];
       if (next) show(next, true);

@@ -29,6 +29,7 @@ import { toggleTheme, useTheme } from "@/lib/theme.ts";
 import { cn } from "@/lib/utils.ts";
 import { BoardBadge, BoardSwitcher } from "./board-switcher.tsx";
 import { NewIssue } from "./new-issue.tsx";
+import { runCommand, ShortcutHelp, useShortcuts } from "./shortcuts.tsx";
 
 const sidebar = stored("ashlog-sidebar", ["expanded", "collapsed"] as const);
 const lastBoard = stored<string>("ashlog-board");
@@ -233,7 +234,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
           {session.data?.readOnly && " (read-only)"}
         </button>
       )}
-      <IconButton label="Keyboard shortcuts" icon={CircleHelp} />
+      <IconButton label="Keyboard shortcuts" icon={CircleHelp} onClick={() => runCommand("help")} />
       <IconButton
         label={`Switch to ${nextTheme} theme`}
         icon={theme === "dark" ? Sun : Moon}
@@ -283,6 +284,7 @@ export function AppShell() {
   const boards = useQuery(boardsQuery);
   const collapsed = useStored(sidebar) === "collapsed";
   const list = boards.data ?? [];
+  useShortcuts({ boards: list, current: useCurrentBoard(list), sidebar });
   return (
     <div className="flex h-svh">
       <aside
@@ -302,6 +304,7 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+      <ShortcutHelp />
     </div>
   );
 }

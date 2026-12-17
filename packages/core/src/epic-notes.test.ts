@@ -3,15 +3,20 @@ import {
   type Actor,
   AshlogError,
   addEpicNote,
+  claimNext,
   countWords,
   createBoard,
   createIssue,
   createTestDatabase,
+  createToken,
   DEFAULT_PERSON,
   EPIC_NOTE_PAGE_SIZE,
   editEpicNote,
   listEpicNotes,
   listIssueActivity,
+  setParent,
+  startRun,
+  updateIssue,
 } from "./index.ts";
 
 const person = DEFAULT_PERSON;
@@ -43,6 +48,31 @@ function setup() {
 const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(" ");
 
 describe("epic notes", () => {
+  it("carries the harness and session link of the agent run that wrote it", () => {
+    const db = setup();
+    createToken(db, person, { kind: "agent", name: "night", agent: "night-loop" });
+    setParent(db, person, "ASH-2", { parent: "ASH-1" }, t0);
+    updateIssue(db, person, "ASH-2", { readiness: "ready_for_agent" }, t0);
+    const agent = { kind: "agent" as const, id: "night-loop" };
+    const run = startRun(
+      db,
+      agent,
+      { harness: "Claude Code", host: "cloud", sessionLink: "https://s/1" },
+      t1,
+    );
+    const actor: Actor = { ...agent, runId: run.id };
+    claimNext(db, actor, { boards: ["ASH"] }, t1);
+    const note = addEpicNote(db, actor, "ASH-1", { kind: "learning", title: "L", body: "b" }, t1);
+    expect(note).toMatchObject({ harness: "Claude Code", sessionLink: "https://s/1" });
+    const edited = editEpicNote(db, actor, "ASH-1", note.id, { body: "c" }, t2);
+    expect(edited).toMatchObject({ harness: "Claude Code", sessionLink: "https://s/1" });
+    expect(listEpicNotes(db, "ASH-1").notes[0]).toMatchObject({
+      actor: agent,
+      harness: "Claude Code",
+      sessionLink: "https://s/1",
+    });
+  });
+
   it("adds each of the four kinds with its author, time, defaults and related issues", () => {
     const db = setup();
     const decision = addEpicNote(
@@ -69,6 +99,8 @@ describe("epic notes", () => {
       state: "proposed",
       relatedIssues: ["ASH-2", "GAME-1"],
       actor: person,
+      harness: null,
+      sessionLink: null,
       createdAt: t1.toISOString(),
       editedAt: null,
     });

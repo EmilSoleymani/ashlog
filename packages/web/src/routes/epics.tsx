@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { EpicNotes } from "@/components/epic-notes.tsx";
 import { EpicProgressBar } from "@/components/epic-progress.tsx";
 import { EpicTickets } from "@/components/epic-tickets.tsx";
 import { EpicUpdates, LatestUpdate } from "@/components/epic-updates.tsx";
@@ -12,8 +13,8 @@ import { cn } from "@/lib/utils.ts";
 import { IssueModal } from "./issue-list.tsx";
 
 // The Epics view and the epic page (docs/ui/epic-page.md). The Tickets view is
-// epic-tickets.tsx and the Updates view epic-updates.tsx; Risks, Decisions and
-// Learnings come with their own ticket.
+// epic-tickets.tsx, the Updates view epic-updates.tsx, and Decisions, Risks and
+// Learnings are epic-notes.tsx.
 
 export const EPIC_TABS = ["tickets", "updates", "risks", "decisions", "learnings"] as const;
 export type EpicTab = (typeof EPIC_TABS)[number];
@@ -25,6 +26,8 @@ const TAB_LABELS: Record<EpicTab, string> = {
   decisions: "Decisions",
   learnings: "Learnings",
 };
+
+const NOTE_KIND = { risks: "risk", decisions: "decision", learnings: "learning" } as const;
 
 /** The board's epics by rank, each with its progress, linking to its page. */
 export function EpicsPage({ boardKey }: { boardKey: string }) {
@@ -117,9 +120,13 @@ export function EpicPage(props: {
     );
   }
 
+  const noteCount = (kind: string) => notes.data?.filter((n) => n.kind === kind).length;
   const counts: Partial<Record<EpicTab, number | undefined>> = {
     tickets: tree.data?.children.length,
-    updates: notes.data?.filter((n) => n.kind === "update").length,
+    updates: noteCount("update"),
+    risks: noteCount("risk"),
+    decisions: noteCount("decision"),
+    learnings: noteCount("learning"),
   };
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_17rem]">
@@ -156,9 +163,7 @@ export function EpicPage(props: {
           ) : tab === "updates" ? (
             <EpicUpdates boardKey={boardKey} epicKey={epic.key} />
           ) : (
-            <p className="text-sm text-muted-foreground">
-              {TAB_LABELS[tab]} arrive in a later update.
-            </p>
+            <EpicNotes key={tab} boardKey={boardKey} epicKey={epic.key} kind={NOTE_KIND[tab]} />
           )}
         </div>
       </div>

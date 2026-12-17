@@ -6,6 +6,7 @@ import { ApiError, api, ok } from "@/lib/api.ts";
 import { TICKET_TYPES } from "@/lib/list-search.ts";
 import type { Board, Issue, TicketType } from "@/lib/queries.ts";
 import { cn } from "@/lib/utils.ts";
+import { useCommand } from "./shortcuts.tsx";
 
 type Field = "board" | "type" | "title";
 
@@ -224,6 +225,9 @@ export function NewIssue(props: {
   const [open, setOpen] = useState(false);
   const [created, setCreated] = useState<Issue>();
   const dismiss = useCallback(() => setCreated(undefined), []);
+  useCommand("new-issue", () => {
+    if (props.boards.length > 0) setOpen(true);
+  });
   return (
     <>
       <button
