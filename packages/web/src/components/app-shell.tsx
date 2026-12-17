@@ -15,7 +15,7 @@ import {
   Sun,
   Users,
 } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   type Board,
   boardsQuery,
@@ -28,6 +28,7 @@ import { stored, useStored } from "@/lib/stored.ts";
 import { toggleTheme, useTheme } from "@/lib/theme.ts";
 import { cn } from "@/lib/utils.ts";
 import { BoardBadge, BoardSwitcher } from "./board-switcher.tsx";
+import { CommandPalette } from "./command-palette.tsx";
 import { NewIssue } from "./new-issue.tsx";
 import { runCommand, ShortcutHelp, useShortcuts } from "./shortcuts.tsx";
 
@@ -117,7 +118,8 @@ function IconButton(props: {
   );
 }
 
-function SidebarContent({ boards, collapsed }: { boards: Board[]; collapsed: boolean }) {
+function SidebarContent(props: { boards: Board[]; collapsed: boolean; onSearch: () => void }) {
+  const { boards, collapsed } = props;
   const current = useCurrentBoard(boards);
   const epics = useQuery({ ...epicsQuery(current?.key ?? ""), enabled: !!current && !collapsed });
   const questions = useQuery(openQuestionsQuery);
@@ -148,7 +150,12 @@ function SidebarContent({ boards, collapsed }: { boards: Board[]; collapsed: boo
         <BoardSwitcher boards={boards} current={current} />
       )}
       <NewIssue boards={boards} current={current} collapsed={collapsed} />
-      <IconButton label="Search" icon={Search} text={collapsed ? undefined : "Search"} />
+      <IconButton
+        label="Search"
+        icon={Search}
+        text={collapsed ? undefined : "Search"}
+        onClick={props.onSearch}
+      />
       {key && (
         <nav aria-label="Board views" className="flex flex-col gap-0.5">
           {section(current.name)}
@@ -284,7 +291,9 @@ export function AppShell() {
   const boards = useQuery(boardsQuery);
   const collapsed = useStored(sidebar) === "collapsed";
   const list = boards.data ?? [];
-  useShortcuts({ boards: list, current: useCurrentBoard(list), sidebar });
+  const current = useCurrentBoard(list);
+  const [palette, setPalette] = useState(false);
+  useShortcuts({ boards: list, current, sidebar });
   return (
     <div className="flex h-svh">
       <aside
@@ -295,7 +304,7 @@ export function AppShell() {
           collapsed ? "w-14" : "w-64",
         )}
       >
-        <SidebarContent boards={list} collapsed={collapsed} />
+        <SidebarContent boards={list} collapsed={collapsed} onSearch={() => setPalette(true)} />
         <SidebarFooter collapsed={collapsed} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -304,6 +313,7 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+      <CommandPalette boards={list} current={current} open={palette} onOpenChange={setPalette} />
       <ShortcutHelp />
     </div>
   );
