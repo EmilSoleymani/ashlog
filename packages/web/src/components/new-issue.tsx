@@ -6,6 +6,7 @@ import { ApiError, api, ok } from "@/lib/api.ts";
 import { TICKET_TYPES } from "@/lib/list-search.ts";
 import type { Board, Issue, TicketType } from "@/lib/queries.ts";
 import { cn } from "@/lib/utils.ts";
+import { useCommand } from "./shortcuts.tsx";
 
 type Field = "board" | "type" | "title";
 
@@ -215,13 +216,6 @@ function CreatedToast({ issue, onDismiss }: { issue: Issue; onDismiss: () => voi
   );
 }
 
-const newIssueOpeners = new Set<() => void>();
-
-/** Opens the New issue dialog from elsewhere, such as the command palette. */
-export function openNewIssue() {
-  for (const open of newIssueOpeners) open();
-}
-
 /** The sidebar's New issue button, its dialog and the toast after a create. */
 export function NewIssue(props: {
   boards: Board[];
@@ -231,15 +225,9 @@ export function NewIssue(props: {
   const [open, setOpen] = useState(false);
   const [created, setCreated] = useState<Issue>();
   const dismiss = useCallback(() => setCreated(undefined), []);
-  const hasBoards = props.boards.length > 0;
-  useEffect(() => {
-    if (!hasBoards) return;
-    const open = () => setOpen(true);
-    newIssueOpeners.add(open);
-    return () => {
-      newIssueOpeners.delete(open);
-    };
-  }, [hasBoards]);
+  useCommand("new-issue", () => {
+    if (props.boards.length > 0) setOpen(true);
+  });
   return (
     <>
       <button

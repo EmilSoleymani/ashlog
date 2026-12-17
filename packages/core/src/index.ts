@@ -198,6 +198,13 @@ export {
   RowEpicSchema,
 } from "./issue-rows.ts";
 export {
+  getIssueTree,
+  type IssueTree,
+  type IssueTreeRow,
+  IssueTreeRowSchema,
+  IssueTreeSchema,
+} from "./issue-tree.ts";
+export {
   type Claim,
   ClaimSchema,
   type CreateIssueInput,

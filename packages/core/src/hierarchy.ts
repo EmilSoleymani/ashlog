@@ -26,6 +26,8 @@ export const EpicProgressSchema = z.object({
   /** Direct children, canceled ones left out. */
   total: z.number().int(),
   done: z.number().int(),
+  /** Direct children that are Canceled, which total leaves out. */
+  canceled: z.number().int(),
   byCategory: z.object(
     Object.fromEntries(COUNTED.map((c) => [c, z.number().int()])) as Record<
       (typeof COUNTED)[number],
@@ -70,7 +72,8 @@ export function getIssueDetail(db: Database, ref: string | number): IssueDetail 
       if (child.statusCategory !== "canceled") byCategory[child.statusCategory] += 1;
     }
     const total = COUNTED.reduce((sum, c) => sum + byCategory[c], 0);
-    epicProgress = { total, done: byCategory.done, byCategory };
+    const canceled = children.filter((c) => c.statusCategory === "canceled").length;
+    epicProgress = { total, done: byCategory.done, canceled, byCategory };
   }
   return {
     ...issue,

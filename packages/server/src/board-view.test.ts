@@ -40,4 +40,35 @@ describe("the Board view over HTTP", () => {
 
     expect((await send("GET", "/boards/NOPE/board-view")).status).toBe(404);
   });
+
+  it("GET /issues/{ref}/tree answers the children with their sub-issues", async () => {
+    const app = testApp();
+    const send = (method: string, path: string, body?: unknown) =>
+      app.request(
+        path,
+        body === undefined
+          ? { method }
+          : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
+      );
+    await send("POST", "/boards", { key: "ASH", name: "Ashlog" });
+    const add = async (body: object) =>
+      ((await (await send("POST", "/boards/ASH/issues", body)).json()) as { key: string }).key;
+    const epic = await add({ type: "epic", title: "Epic" });
+    const story = await add({ type: "story", title: "Story", parent: epic });
+    const sub = await add({ type: "task", title: "Sub", parent: story });
+
+    const res = await send("GET", `/issues/${epic.toLowerCase()}/tree`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      children: [
+        expect.objectContaining({
+          key: story,
+          open: true,
+          subIssues: { done: 0, total: 1 },
+          children: [expect.objectContaining({ key: sub, blockedBy: [], claim: null })],
+        }),
+      ],
+    });
+    expect((await send("GET", "/issues/ASH-99/tree")).status).toBe(404);
+  });
 });

@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils.ts";
 import { BoardBadge, BoardSwitcher } from "./board-switcher.tsx";
 import { CommandPalette } from "./command-palette.tsx";
 import { NewIssue } from "./new-issue.tsx";
+import { runCommand, ShortcutHelp, useShortcuts } from "./shortcuts.tsx";
 
 const sidebar = stored("ashlog-sidebar", ["expanded", "collapsed"] as const);
 const lastBoard = stored<string>("ashlog-board");
@@ -240,7 +241,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
           {session.data?.readOnly && " (read-only)"}
         </button>
       )}
-      <IconButton label="Keyboard shortcuts" icon={CircleHelp} />
+      <IconButton label="Keyboard shortcuts" icon={CircleHelp} onClick={() => runCommand("help")} />
       <IconButton
         label={`Switch to ${nextTheme} theme`}
         icon={theme === "dark" ? Sun : Moon}
@@ -292,6 +293,7 @@ export function AppShell() {
   const list = boards.data ?? [];
   const current = useCurrentBoard(list);
   const [palette, setPalette] = useState(false);
+  useShortcuts({ boards: list, current, sidebar });
   return (
     <div className="flex h-svh">
       <aside
@@ -312,6 +314,7 @@ export function AppShell() {
         </main>
       </div>
       <CommandPalette boards={list} current={current} open={palette} onOpenChange={setPalette} />
+      <ShortcutHelp />
     </div>
   );
 }

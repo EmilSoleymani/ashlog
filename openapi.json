@@ -1135,6 +1135,10 @@
           "done": {
             "type": "integer"
           },
+          "canceled": {
+            "type": "integer",
+            "description": "Direct children that are Canceled, which total leaves out"
+          },
           "byCategory": {
             "type": "object",
             "properties": {
@@ -1167,6 +1171,7 @@
         "required": [
           "total",
           "done",
+          "canceled",
           "byCategory"
         ],
         "description": "Epic progress for an epic; null for any other ticket type"
@@ -1988,6 +1993,162 @@
           "claimStale"
         ]
       },
+      "IssueTree": {
+        "type": "object",
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/IssueTreeRow"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "children": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/IssueTreeRow"
+                      }
+                    }
+                  },
+                  "required": [
+                    "children"
+                  ]
+                }
+              ]
+            },
+            "description": "Direct children in key order, each with its own children"
+          }
+        },
+        "required": [
+          "children"
+        ]
+      },
+      "IssueTreeRow": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "epic",
+              "story",
+              "task",
+              "bug",
+              "spike"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusCategory": {
+            "type": "string",
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "in_review",
+              "done",
+              "canceled"
+            ]
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "claim": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "agent"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "runId": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "sessionLink": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "since": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "runId",
+              "sessionLink",
+              "since"
+            ]
+          },
+          "open": {
+            "type": "boolean",
+            "description": "False once it is closed (Done or Canceled)"
+          },
+          "blockedBy": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "subIssues": {
+            "type": "object",
+            "properties": {
+              "done": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "done",
+              "total"
+            ],
+            "description": "Its direct children: done out of all but canceled"
+          },
+          "claimHarness": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "type",
+          "title",
+          "status",
+          "statusCategory",
+          "blocked",
+          "claim",
+          "open",
+          "blockedBy",
+          "subIssues",
+          "claimHarness"
+        ]
+      },
       "LabelColor": {
         "type": "object",
         "properties": {
@@ -2544,6 +2705,18 @@
                   "id"
                 ]
               },
+              "harness": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sessionLink": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "createdAt": {
                 "type": "string"
               },
@@ -2563,6 +2736,8 @@
               "epicKey",
               "relatedIssues",
               "actor",
+              "harness",
+              "sessionLink",
               "createdAt",
               "editedAt"
             ]
@@ -2650,6 +2825,18 @@
                   "id"
                 ]
               },
+              "harness": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sessionLink": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "createdAt": {
                 "type": "string"
               },
@@ -2670,6 +2857,8 @@
               "epicKey",
               "relatedIssues",
               "actor",
+              "harness",
+              "sessionLink",
               "createdAt",
               "editedAt"
             ]
@@ -2726,6 +2915,18 @@
                   "id"
                 ]
               },
+              "harness": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sessionLink": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "createdAt": {
                 "type": "string"
               },
@@ -2744,6 +2945,8 @@
               "epicKey",
               "relatedIssues",
               "actor",
+              "harness",
+              "sessionLink",
               "createdAt",
               "editedAt"
             ]
@@ -2804,6 +3007,18 @@
                   "id"
                 ]
               },
+              "harness": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sessionLink": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "createdAt": {
                 "type": "string"
               },
@@ -2822,6 +3037,8 @@
               "epicKey",
               "relatedIssues",
               "actor",
+              "harness",
+              "sessionLink",
               "createdAt",
               "editedAt"
             ]
@@ -7259,6 +7476,45 @@
           },
           "404": {
             "description": "No board has this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/tree": {
+      "get": {
+        "summary": "An issue's children and their children, as a tree",
+        "description": "Fills an epic page's Tickets view in one call: the issue's direct children, each with its own children, since the hierarchy stops at three levels. Archived issues stay hidden.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH-1"
+            },
+            "required": true,
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tree under the issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueTree"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No issue has this key or id",
             "content": {
               "application/json": {
                 "schema": {

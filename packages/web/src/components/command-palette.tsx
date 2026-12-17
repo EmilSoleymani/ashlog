@@ -5,7 +5,7 @@ import { Search } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { TypeIcon } from "@/components/issue-badges.tsx";
 import { useSettled } from "@/components/issue-links.tsx";
-import { openNewIssue } from "@/components/new-issue.tsx";
+import { runCommand } from "@/components/shortcuts.tsx";
 import { api, ok } from "@/lib/api.ts";
 import {
   boardOfIssue,
@@ -95,7 +95,7 @@ function PaletteDialog(props: {
     ref.current?.close();
     switch (target.kind) {
       case "new-issue":
-        return openNewIssue();
+        return runCommand("new-issue");
       case "toggle-theme":
         return toggleTheme();
       case "page":

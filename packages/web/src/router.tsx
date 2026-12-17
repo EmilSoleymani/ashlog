@@ -13,9 +13,11 @@ import { filtersOf, validateListSearch } from "./lib/list-search.ts";
 import { boardsQuery } from "./lib/queries.ts";
 import { safeRedirect, sessionQuery } from "./lib/session.ts";
 import { BoardPage } from "./routes/board.tsx";
+import { EPIC_TABS, EpicPage, EpicsPage, type EpicTab } from "./routes/epics.tsx";
 import { IssueList } from "./routes/issue-list.tsx";
 import { NotFound } from "./routes/not-found.tsx";
 import { BoardNotFound, NoBoards, Placeholder } from "./routes/placeholder.tsx";
+import { Questions } from "./routes/questions.tsx";
 import { Roster } from "./routes/roster.tsx";
 import { Settings } from "./routes/settings.tsx";
 import { SignIn } from "./routes/sign-in.tsx";
@@ -158,6 +160,48 @@ const boardViewRoute = createRoute({
   },
 });
 
+/** The question queue across boards; `issue` names the issue open in the modal over it. */
+const questionsRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "questions",
+  staticData: { crumb: "Questions" },
+  validateSearch: (search: Record<string, unknown>): { issue?: string } =>
+    typeof search.issue === "string" ? { issue: search.issue.toUpperCase() } : {},
+  component: function QuestionsPage() {
+    const { issue } = questionsRoute.useSearch();
+    const navigate = questionsRoute.useNavigate();
+    return <Questions issue={issue} onCloseIssue={() => navigate({ search: {} })} />;
+  },
+});
+
+const epicsRoute = createRoute({
+  getParentRoute: () => boardRoute,
+  path: "epics",
+  staticData: { crumb: "Epics" },
+  component: function EpicsView() {
+    const { key } = epicsRoute.useParams();
+    return <EpicsPage key={key} boardKey={key} />;
+  },
+});
+
+/** An epic's page; `tab` is the active view and `issue` names a ticket open in the modal. */
+const epicRoute = createRoute({
+  getParentRoute: () => boardRoute,
+  path: "epics/$epic",
+  staticData: { crumb: "Epics" },
+  validateSearch: (search: Record<string, unknown>): { tab?: EpicTab; issue?: string } => ({
+    ...(EPIC_TABS.includes(search.tab as EpicTab) ? { tab: search.tab as EpicTab } : {}),
+    ...(typeof search.issue === "string" ? { issue: search.issue.toUpperCase() } : {}),
+  }),
+  component: function EpicView() {
+    const { key, epic } = epicRoute.useParams();
+    const { tab, issue } = epicRoute.useSearch();
+    return (
+      <EpicPage key={epic} boardKey={key} epicKey={epic} tab={tab ?? "tickets"} issue={issue} />
+    );
+  },
+});
+
 const rosterRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "roster",
@@ -183,14 +227,8 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   shellRoute.addChildren([
     homeRoute,
-    boardRoute.addChildren([
-      boardIndexRoute,
-      listRoute,
-      boardViewRoute,
-      page(() => boardRoute, "epics", "Epics"),
-      page(() => boardRoute, "epics/$epic", "Epics"),
-    ]),
-    page(() => shellRoute, "questions", "Questions"),
+    boardRoute.addChildren([boardIndexRoute, listRoute, boardViewRoute, epicsRoute, epicRoute]),
+    questionsRoute,
     rosterRoute,
     settingsRoute,
   ]),

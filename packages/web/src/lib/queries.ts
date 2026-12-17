@@ -31,13 +31,22 @@ export const epicsQuery = (key: string) =>
     },
   });
 
+type QuestionPage = InferResponseType<typeof api.questions.$get, 200>;
+export type QueuedQuestion = QuestionPage["questions"][number];
+
 /** How many questions are open on every board, for the sidebar badge. */
 export const openQuestionsQuery = queryOptions({
   queryKey: ["questions", "total"],
-  queryFn: async () => {
-    type Page = InferResponseType<typeof api.questions.$get, 200>;
-    return (await ok<Page>(await api.questions.$get({ query: {} }))).total;
-  },
+  queryFn: async () => (await ok<QuestionPage>(await api.questions.$get({ query: {} }))).total,
+});
+
+/** The question queue across boards, page after page, in the core's order. */
+export const questionQueueQuery = infiniteQueryOptions({
+  queryKey: ["questions", "queue"],
+  initialPageParam: undefined as string | undefined,
+  queryFn: async ({ pageParam }) =>
+    ok<QuestionPage>(await api.questions.$get({ query: pageParam ? { cursor: pageParam } : {} })),
+  getNextPageParam: (last) => last.nextCursor ?? undefined,
 });
 
 export type Roster = InferResponseType<typeof api.roster.$get, 200>;
@@ -175,4 +184,43 @@ export const boardViewQuery = (key: string) =>
     queryKey: ["boards", key, "board-view"],
     queryFn: async () =>
       ok<BoardView>(await api.boards[":key"]["board-view"].$get({ param: { key } })),
+  });
+
+export type IssueTree = InferResponseType<(typeof api.issues)[":ref"]["tree"]["$get"], 200>;
+export type TreeRow = IssueTree["children"][number];
+
+/** The children of an issue, each with its own children: an epic page's Tickets view. */
+export const issueTreeQuery = (ref: string) =>
+  queryOptions({
+    queryKey: ["issues", ref.toUpperCase(), "tree"],
+    queryFn: async () =>
+      ok<IssueTree>(await api.issues[":ref"].tree.$get({ param: { ref: ref.toUpperCase() } })),
+  });
+
+type EpicNotePage = InferResponseType<(typeof api.issues)[":ref"]["notes"]["$get"], 200>;
+export type EpicNote = EpicNotePage["notes"][number];
+export type EpicNoteKind = EpicNote["kind"];
+
+/**
+ * Every note on an epic, newest first. All pages are fetched at once: the tab
+ * counts need them all, and an epic holds tens of notes, not thousands.
+ */
+export const epicNotesQuery = (ref: string) =>
+  queryOptions({
+    queryKey: ["issues", ref.toUpperCase(), "notes"],
+    queryFn: async () => {
+      const notes: EpicNote[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await ok<EpicNotePage>(
+          await api.issues[":ref"].notes.$get({
+            param: { ref: ref.toUpperCase() },
+            query: cursor ? { cursor } : {},
+          }),
+        );
+        notes.push(...page.notes);
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+      return notes;
+    },
   });

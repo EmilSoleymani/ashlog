@@ -102,7 +102,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Fields({ issue, modal }: { issue: IssueDetail; modal: boolean }) {
+export function Fields({ issue, modal }: { issue: IssueDetail; modal: boolean }) {
   const claim = issue.claim;
   return (
     <dl aria-label="Fields" className="flex flex-col gap-2.5">
