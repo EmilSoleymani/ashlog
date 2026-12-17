@@ -16,7 +16,7 @@ import { BoardPage } from "./routes/board.tsx";
 import { EPIC_TABS, EpicPage, EpicsPage, type EpicTab } from "./routes/epics.tsx";
 import { IssueList } from "./routes/issue-list.tsx";
 import { NotFound } from "./routes/not-found.tsx";
-import { BoardNotFound, NoBoards, Placeholder } from "./routes/placeholder.tsx";
+import { BoardNotFound, NoBoards } from "./routes/placeholder.tsx";
 import { Questions } from "./routes/questions.tsx";
 import { Roster } from "./routes/roster.tsx";
 import { Settings } from "./routes/settings.tsx";
@@ -105,20 +105,6 @@ const boardIndexRoute = createRoute({
     throw redirect({ to: "/b/$key/list", params });
   },
 });
-
-/** A page a later ticket fills in, named in the breadcrumbs by its crumb. */
-function page<P extends string>(
-  parent: () => typeof boardRoute | typeof shellRoute,
-  path: P,
-  crumb: string,
-) {
-  return createRoute({
-    getParentRoute: parent,
-    path,
-    staticData: { crumb },
-    component: () => <Placeholder title={crumb} />,
-  });
-}
 
 /**
  * The issue list. `issue` names the issue open in the issue view: in the side
