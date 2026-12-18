@@ -29,6 +29,8 @@ describe("AshlogError", () => {
       "destination_not_https",
       "destination_private",
       "destination_unresolvable",
+      "github_failed",
+      "github_read_only",
       "hierarchy_invalid",
       "internal",
       "issue_claimed",

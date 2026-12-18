@@ -1,0 +1,162 @@
+// The one GitHub client every GitHub feature uses (ADR 0006). It is read-only
+// in code: anything but GET throws unless write-back is on for the call's
+// connection. GETs send the last ETag for their URL and treat a 304 as "no
+// change"; GitHub's poll-interval and rate-limit headers delay the next
+// request instead of failing it.
+import { AshlogError } from "./errors.ts";
+
+export const DEFAULT_GITHUB_API_URL = "https://api.github.com";
+
+/** The GitHub API base URL: `ASHLOG_GITHUB_API_URL` (a fake GitHub in tests), else github.com. */
+export function githubApiUrl(env: Record<string, string | undefined> = process.env): string {
+  const url = env.ASHLOG_GITHUB_API_URL?.trim();
+  return (url || DEFAULT_GITHUB_API_URL).replace(/\/+$/, "");
+}
+
+export interface GitHubClientOptions {
+  /** The credential a connection hands the client: a token, or a function that fetches one. */
+  credential: string | (() => string | Promise<string>);
+  /** The API base URL; defaults to `githubApiUrl()`. */
+  baseUrl?: string;
+  /** Write-back is on for this connection; only then may a request be anything but GET. */
+  writeBack?: boolean;
+  /** How many times a rate-limited request is retried after waiting; default 3. */
+  maxRetries?: number;
+  fetch?: typeof fetch;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+export interface GitHubResponse<T> {
+  /** The body: the cached one when GitHub answered 304. */
+  data: T;
+  /** False when GitHub answered 304 Not Modified to the stored ETag. */
+  changed: boolean;
+  status: number;
+}
+
+export interface GitHubClient {
+  get: <T = unknown>(path: string) => Promise<GitHubResponse<T>>;
+  request: <T = unknown>(
+    method: string,
+    path: string,
+    body?: unknown,
+  ) => Promise<GitHubResponse<T>>;
+  /** Requests sent to GitHub so far, retries included. */
+  readonly sent: number;
+}
+
+interface Cached {
+  etag: string;
+  data: unknown;
+}
+
+const RETRY_STATUSES = new Set([403, 429]);
+
+/** How long GitHub asks us to wait, in ms, from rate-limit headers; undefined when it does not. */
+function rateLimitWait(headers: Headers, now: number): number | undefined {
+  const retryAfter = headers.get("retry-after");
+  if (retryAfter !== null && Number.isFinite(Number(retryAfter))) {
+    return Math.max(0, Number(retryAfter) * 1000);
+  }
+  if (headers.get("x-ratelimit-remaining") === "0") {
+    const reset = Number(headers.get("x-ratelimit-reset"));
+    // Without a reset time, GitHub says to wait at least a minute.
+    return Number.isFinite(reset) && reset > 0 ? Math.max(0, reset * 1000 - now) : 60_000;
+  }
+  return undefined;
+}
+
+export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
+  const baseUrl = (options.baseUrl ?? githubApiUrl()).replace(/\/+$/, "");
+  const doFetch = options.fetch ?? fetch;
+  const now = options.now ?? Date.now;
+  const sleep =
+    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const maxRetries = options.maxRetries ?? 3;
+  const cache = new Map<string, Cached>();
+  /** No request at all before this time (rate limits apply to the whole credential). */
+  let pausedUntil = 0;
+  /** Per URL: no request before this time (x-poll-interval). */
+  const pollAfter = new Map<string, number>();
+  let sent = 0;
+
+  async function waitFor(url: string): Promise<void> {
+    const until = Math.max(pausedUntil, pollAfter.get(url) ?? 0);
+    const wait = until - now();
+    if (wait > 0) await sleep(wait);
+  }
+
+  async function credential(): Promise<string> {
+    return typeof options.credential === "function"
+      ? await options.credential()
+      : options.credential;
+  }
+
+  async function request<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<GitHubResponse<T>> {
+    const verb = method.toUpperCase();
+    if (verb !== "GET" && !options.writeBack) {
+      throw new AshlogError(
+        "github_read_only",
+        `Ashlog is read-only on GitHub: refused ${verb} ${path}.`,
+        "Turn on write-back for this GitHub connection to let Ashlog write to GitHub.",
+      );
+    }
+    const url = `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
+    const cached = verb === "GET" ? cache.get(url) : undefined;
+    for (let attempt = 0; ; attempt++) {
+      await waitFor(url);
+      const headers: Record<string, string> = {
+        accept: "application/vnd.github+json",
+        authorization: `Bearer ${await credential()}`,
+        "x-github-api-version": "2022-11-28",
+      };
+      if (cached) headers["if-none-match"] = cached.etag;
+      if (body !== undefined) headers["content-type"] = "application/json";
+      sent++;
+      const res = await doFetch(url, {
+        method: verb,
+        headers,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      const wait = rateLimitWait(res.headers, now());
+      if (wait !== undefined) pausedUntil = now() + wait;
+      const pollInterval = Number(res.headers.get("x-poll-interval"));
+      if (pollInterval > 0) pollAfter.set(url, now() + pollInterval * 1000);
+
+      if (wait !== undefined && RETRY_STATUSES.has(res.status) && attempt < maxRetries) {
+        await res.body?.cancel();
+        continue;
+      }
+      if (res.status === 304 && cached) {
+        return { data: cached.data as T, changed: false, status: 304 };
+      }
+      if (!res.ok) {
+        const text = await res.text();
+        throw new AshlogError(
+          "github_failed",
+          `GitHub answered ${res.status} to ${verb} ${path}: ${text.slice(0, 200)}`,
+          res.status === 401
+            ? "The connection's credential was refused; check or replace it."
+            : "Check the connection and that it can reach this repository.",
+        );
+      }
+      const data = (res.status === 204 ? undefined : await res.json()) as T;
+      const etag = res.headers.get("etag");
+      if (verb === "GET" && etag) cache.set(url, { etag, data });
+      return { data, changed: true, status: res.status };
+    }
+  }
+
+  return {
+    get: (path) => request("GET", path),
+    request,
+    get sent() {
+      return sent;
+    },
+  };
+}

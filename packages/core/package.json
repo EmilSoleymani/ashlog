@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./board-key": "./src/board-key.ts",
+    "./github-fake": "./src/github-fake.ts",
     "./update-text": "./src/update-text.ts"
   },
   "scripts": {

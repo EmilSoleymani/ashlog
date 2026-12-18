@@ -38,6 +38,8 @@ export const ERROR_CODES = {
   run_required: { status: 403 },
   origin_not_allowed: { status: 403 },
   rate_limited: { status: 429 },
+  github_read_only: { status: 403 },
+  github_failed: { status: 502 },
   internal: { status: 500 },
 } as const satisfies Record<string, { status: number }>;
 
