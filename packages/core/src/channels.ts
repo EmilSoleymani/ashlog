@@ -168,12 +168,16 @@ async function checkValue(
   await checkDestination(url, board.allowPrivateDestinations, resolve);
 }
 
-/** Checks a secret and turns it into what is stored: sealed, or an env reference. */
-async function storeSecret(ctx: ChannelContext, kind: ChannelKind, raw: string, board: BoardRow) {
-  if (!raw.startsWith(ENV_PREFIX)) {
-    await checkValue(kind, raw, board, ctx.resolve);
-    return { secretBox: ctx.box.seal(raw), secretEnv: null };
-  }
+/**
+ * Reads an `env:ASHLOG_SECRET_*` reference: its variable name and value, or
+ * undefined when `raw` is not a reference. Throws when the name is not allowed
+ * or the variable is not set. GitHub connection tokens use it too.
+ */
+export function readEnvSecret(
+  raw: string,
+  env: Record<string, string | undefined> = process.env,
+): { envName: string; value: string } | undefined {
+  if (!raw.startsWith(ENV_PREFIX)) return undefined;
   const envName = raw.slice(ENV_PREFIX.length);
   if (!ENV_NAME.test(envName)) {
     throw new AshlogError(
@@ -182,7 +186,7 @@ async function storeSecret(ctx: ChannelContext, kind: ChannelKind, raw: string, 
       "Name a variable starting with ASHLOG_SECRET_ (capitals, digits, _), such as env:ASHLOG_SECRET_DISCORD.",
     );
   }
-  const value = (ctx.env ?? process.env)[envName];
+  const value = env[envName]?.trim();
   if (!value) {
     throw new AshlogError(
       "secret_env_missing",
@@ -190,8 +194,16 @@ async function storeSecret(ctx: ChannelContext, kind: ChannelKind, raw: string, 
       "Set it in the server's environment and restart Ashlog, then save again.",
     );
   }
-  await checkValue(kind, value.trim(), board, ctx.resolve);
-  return { secretBox: null, secretEnv: envName };
+  return { envName, value };
+}
+
+/** Checks a secret and turns it into what is stored: sealed, or an env reference. */
+async function storeSecret(ctx: ChannelContext, kind: ChannelKind, raw: string, board: BoardRow) {
+  const ref = readEnvSecret(raw, ctx.env);
+  await checkValue(kind, ref?.value ?? raw, board, ctx.resolve);
+  return ref
+    ? { secretBox: null, secretEnv: ref.envName }
+    : { secretBox: ctx.box.seal(raw), secretEnv: null };
 }
 
 function checkChat(kind: ChannelKind, chat: string | undefined, required: boolean): void {

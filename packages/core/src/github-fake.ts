@@ -18,6 +18,17 @@ interface FakeRepo {
   statuses: Map<string, Json[]>;
 }
 
+/** A personal access token the fake knows: whose it is, its expiry and what it reaches. */
+export interface FakeToken {
+  login: string;
+  /** Sent as GitHub's github-authentication-token-expiration header; null never expires. */
+  expiresAt?: Date | null;
+  /** Repos (`owner/name`) the token reaches; each must be added with addRepo. */
+  repos?: string[];
+  /** The `permissions` GitHub reports on each repo for this token; default read only. */
+  permissions?: { admin?: boolean; maintain?: boolean; push?: boolean };
+}
+
 export interface CannedResponse {
   status: number;
   headers?: Record<string, string>;
@@ -36,6 +47,8 @@ export interface FakeGitHub {
   addReview: (fullName: string, pull: number, review: Json) => void;
   addCheckRun: (fullName: string, sha: string, run: Json) => void;
   addStatus: (fullName: string, sha: string, status: Json) => void;
+  /** Lets GET /user and GET /user/repos answer for this token (others get 401). */
+  addToken: (token: string, info: FakeToken) => void;
   /** The next request (whatever it is) gets this answer instead. */
   respondOnce: (response: CannedResponse) => void;
   /** Headers added to every normal answer, such as `x-poll-interval`. */
@@ -49,6 +62,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   const canned: CannedResponse[] = [];
   const requests: FakeGitHub["requests"] = [];
   const headers: Record<string, string> = {};
+  const tokens = new Map<string, FakeToken>();
   let nextId = 1;
 
   function repoOf(fullName: string): FakeRepo {
@@ -99,6 +113,27 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     return undefined;
   }
 
+  /** GitHub's expiry header text, such as "2027-01-15 12:00:00 UTC". */
+  const expiryHeader = (at: Date) => `${at.toISOString().slice(0, 19).replace("T", " ")} UTC`;
+
+  /** GET /user and /user/repos, which answer for the token that calls them. */
+  function userRoute(path: string, query: URLSearchParams, auth?: string): CannedResponse {
+    const token = tokens.get(auth?.replace(/^(Bearer|token) /i, "") ?? "");
+    if (!token) return { status: 401, headers, body: { message: "Bad credentials" } };
+    const extra = token.expiresAt
+      ? { ...headers, "github-authentication-token-expiration": expiryHeader(token.expiresAt) }
+      : headers;
+    if (path === "/user")
+      return { status: 200, headers: extra, body: { login: token.login, id: 1 } };
+    const perPage = Number(query.get("per_page") ?? 30);
+    const page = Number(query.get("page") ?? 1);
+    const all = (token.repos ?? []).map((name) => ({
+      ...repoOf(name).repo,
+      permissions: { pull: true, push: false, admin: false, maintain: false, ...token.permissions },
+    }));
+    return { status: 200, headers: extra, body: all.slice((page - 1) * perPage, page * perPage) };
+  }
+
   function send(
     res: ServerResponse,
     status: number,
@@ -123,6 +158,9 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       send(res, next.status, next.headers ?? {}, next.body);
     } else if (req.method !== "GET") {
       send(res, 405, headers, { message: "The fake GitHub only answers GET." });
+    } else if (url.pathname === "/user" || url.pathname === "/user/repos") {
+      const answer = userRoute(url.pathname, url.searchParams, req.headers.authorization);
+      send(res, answer.status, answer.headers ?? {}, answer.body);
     } else {
       const body = route(url.pathname, url.searchParams);
       const text = JSON.stringify(body ?? null);
@@ -173,6 +211,9 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     },
     addStatus(fullName, sha, status) {
       list(repoOf(fullName).statuses, sha).push({ id: nextId++, ...status });
+    },
+    addToken(token, info) {
+      tokens.set(token, info);
     },
     respondOnce(response) {
       canned.push(response);

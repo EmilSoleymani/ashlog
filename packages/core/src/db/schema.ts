@@ -518,6 +518,28 @@ export const notificationAttempts = sqliteTable(
   (t) => [index("notification_attempts_channel_id").on(t.channelId, t.id)],
 );
 
+export const GITHUB_CONNECTION_KINDS = ["token"] as const;
+export const GITHUB_TOKEN_TYPES = ["fine_grained", "classic"] as const;
+
+// One link between Ashlog and one GitHub account (CONTEXT.md: GitHub
+// connection, ADR 0006). Install-wide, not per board. A token connection's
+// personal access token is a channel-style secret: `token_box` (sealed) or
+// `token_env` (an ASHLOG_SECRET_* variable); exactly one is set. `account`,
+// `token_type`, `expires_at` and `repos` (a JSON array of owner/name) are what
+// GitHub said about the token when it was last saved.
+export const githubConnections = sqliteTable("github_connections", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind", { enum: GITHUB_CONNECTION_KINDS }).notNull(),
+  account: text("account").notNull(),
+  tokenType: text("token_type", { enum: GITHUB_TOKEN_TYPES }).notNull(),
+  tokenBox: text("token_box"),
+  tokenEnv: text("token_env"),
+  expiresAt: text("expires_at"),
+  repos: text("repos").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
 // Where a question stands (CONTEXT.md: Question, Answer, Withdrawn).
 export const QUESTION_STATES = ["open", "answered", "withdrawn"] as const;
 

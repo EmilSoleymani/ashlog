@@ -33,6 +33,19 @@ export interface GitHubResponse<T> {
   /** False when GitHub answered 304 Not Modified to the stored ETag. */
   changed: boolean;
   status: number;
+  /** GitHub's response headers (on a 304, those of the 304). */
+  headers: Headers;
+}
+
+/** A failed GitHub request (code github_failed), with GitHub's own status. */
+export class GitHubError extends AshlogError {
+  readonly githubStatus: number;
+
+  constructor(githubStatus: number, message: string, hint: string) {
+    super("github_failed", message, hint);
+    this.name = "GitHubError";
+    this.githubStatus = githubStatus;
+  }
 }
 
 export interface GitHubClient {
@@ -133,12 +146,12 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
         continue;
       }
       if (res.status === 304 && cached) {
-        return { data: cached.data as T, changed: false, status: 304 };
+        return { data: cached.data as T, changed: false, status: 304, headers: res.headers };
       }
       if (!res.ok) {
         const text = await res.text();
-        throw new AshlogError(
-          "github_failed",
+        throw new GitHubError(
+          res.status,
           `GitHub answered ${res.status} to ${verb} ${path}: ${text.slice(0, 200)}`,
           res.status === 401
             ? "The connection's credential was refused; check or replace it."
@@ -148,7 +161,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
       const data = (res.status === 204 ? undefined : await res.json()) as T;
       const etag = res.headers.get("etag");
       if (verb === "GET" && etag) cache.set(url, { etag, data });
-      return { data, changed: true, status: res.status };
+      return { data, changed: true, status: res.status, headers: res.headers };
     }
   }
 

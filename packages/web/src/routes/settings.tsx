@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ApiTokens } from "@/components/api-tokens.tsx";
 import { BoardDetails, ColumnSettings, NewBoardForm } from "@/components/board-settings.tsx";
 import { ChannelSettings } from "@/components/channel-settings.tsx";
+import { GitHubConnections } from "@/components/github-connections.tsx";
 import { LabelSettings } from "@/components/label-settings.tsx";
 import { inputClass } from "@/components/settings-ui.tsx";
 import { boardsQuery } from "@/lib/queries.ts";
@@ -10,7 +11,7 @@ import { boardsQuery } from "@/lib/queries.ts";
 /**
  * Settings for the whole install. `board` picks the board whose name, columns
  * and labels are shown (else the last board visited); `new` focuses New board,
- * as the board switcher's New board does. Notification channels follow them, then API tokens.
+ * as the board switcher's New board does. Notification channels follow them, then GitHub connections and API tokens.
  */
 export function Settings(props: { board: string | undefined; focusNew: boolean }) {
   const { board: wanted, focusNew } = props;
@@ -51,6 +52,7 @@ export function Settings(props: { board: string | undefined; focusNew: boolean }
           </div>
         </>
       )}
+      <GitHubConnections />
       <ApiTokens />
     </div>
   );

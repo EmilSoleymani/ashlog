@@ -28,6 +28,7 @@ import { boardRoutes } from "./routes/boards.ts";
 import { channelRoutes } from "./routes/channels.ts";
 import { commentRoutes } from "./routes/comments.ts";
 import { epicNoteRoutes } from "./routes/epic-notes.ts";
+import { githubConnectionRoutes } from "./routes/github-connections.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { issueRoutes } from "./routes/issues.ts";
 import { labelRoutes } from "./routes/labels.ts";
@@ -73,6 +74,8 @@ export interface AppOptions {
    * X-Forwarded-Host when setting and checking the browser session cookie.
    */
   trustProxy?: boolean;
+  /** The GitHub API base URL; left out, ASHLOG_GITHUB_API_URL from the channels' env, else github.com. */
+  githubApiUrl?: string;
   /** How often live update streams send their keep-alive comment; tests shorten it. */
   heartbeatMs?: number;
 }
@@ -115,6 +118,7 @@ export function createApp({
   webRoot,
   trustProxy = false,
   heartbeatMs,
+  githubApiUrl,
 }: AppOptions) {
   const app = newRouter();
   const mcp = mcpHandler(db, notifier);
@@ -206,7 +210,15 @@ export function createApp({
     .openapi(agentProtocolRoute, (c) =>
       c.text(agentProtocol(), 200, { "content-type": "text/markdown; charset=utf-8" }),
     )
-    .route("/", channelRoutes(db, channels, notifier));
+    .route("/", channelRoutes(db, channels, notifier))
+    .route(
+      "/",
+      githubConnectionRoutes(db, {
+        box: channels.box,
+        ...(channels.env ? { env: channels.env } : {}),
+        ...(githubApiUrl ? { apiUrl: githubApiUrl } : {}),
+      }),
+    );
   app.doc31("/openapi.json", OPENAPI_CONFIG);
   return routes;
 }
