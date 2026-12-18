@@ -5,7 +5,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { TYPES, TypeIcon } from "@/components/issue-badges.tsx";
 import { FieldError, useIssueEdit, useSaving } from "@/components/issue-edit.tsx";
 import { api, ok } from "@/lib/api.ts";
-import { boardsQuery, type Issue, type IssueDetail } from "@/lib/queries.ts";
+import type { Issue, IssueDetail } from "@/lib/queries.ts";
 import { cn } from "@/lib/utils.ts";
 import { buttonClass, inputClass, primaryClass } from "./settings-ui.tsx";
 
