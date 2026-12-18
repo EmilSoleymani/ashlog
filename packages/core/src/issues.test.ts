@@ -13,6 +13,7 @@ import {
   getIssue,
   listColumns,
   openDatabase,
+  removeColumn,
   TICKET_TYPES,
   updateColumn,
   updateIssue,
@@ -39,9 +40,9 @@ function setup() {
 }
 
 describe("issues", () => {
-  it("creates an issue with a key, at Needs triage, in the first Todo column", () => {
+  it("creates an issue with a key, at Needs triage, in the first Backlog column", () => {
     const db = setup();
-    const todo = listColumns(db, "ASH").find((c) => c.category === "todo");
+    const backlog = listColumns(db, "ASH").find((c) => c.category === "backlog");
     const issue = createIssue(
       db,
       person,
@@ -57,7 +58,7 @@ describe("issues", () => {
       title: "Board view",
       description: "**Bold**",
       readiness: "needs_triage",
-      columnId: todo?.id,
+      columnId: backlog?.id,
       version: 1,
       createdAt: t1.toISOString(),
       updatedAt: t1.toISOString(),
@@ -65,11 +66,31 @@ describe("issues", () => {
     expect(createIssue(db, person, "ASH", { type: "bug", title: "B" }).description).toBe("");
   });
 
-  it("uses the leftmost Todo column when a board has several", () => {
+  it("lands at the bottom of the leftmost Backlog column when a board has several", () => {
     const db = setup();
+    const ideas = addColumn(db, person, "ASH", { name: "Ideas", category: "backlog" });
+    updateColumn(db, person, "ASH", ideas.id, { position: 0 });
+    const first = createIssue(db, person, "ASH", { type: "task", title: "A" });
+    const second = createIssue(db, person, "ASH", { type: "task", title: "B" });
+    expect(first.columnId).toBe(ideas.id);
+    expect(second.columnId).toBe(ideas.id);
+    expect(second.rank < first.rank).toBe(true);
+  });
+
+  it("uses the leftmost Todo column when the board has no Backlog column", () => {
+    const db = setup();
+    const backlog = listColumns(db, "ASH").find((c) => c.category === "backlog");
+    if (backlog) removeColumn(db, person, "ASH", backlog.id);
     const ready = addColumn(db, person, "ASH", { name: "Ready", category: "todo" });
     updateColumn(db, person, "ASH", ready.id, { position: 0 });
     expect(createIssue(db, person, "ASH", { type: "task", title: "T" }).columnId).toBe(ready.id);
+  });
+
+  it("puts the issue in the column the caller names over the Backlog default", () => {
+    const db = setup();
+    const todo = listColumns(db, "ASH").find((c) => c.category === "todo");
+    const issue = createIssue(db, person, "ASH", { type: "task", title: "T", columnId: todo?.id });
+    expect(issue.columnId).toBe(todo?.id);
   });
 
   it("creates at the bottom of a chosen column on the board", () => {

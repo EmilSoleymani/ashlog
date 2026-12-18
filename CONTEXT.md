@@ -19,7 +19,7 @@ Hidden from normal views but kept, restorable and still linked. The only way to 
 _Avoid_: Deleted, trashed
 
 **Issue**:
-A unit of tracked work on a board, of one ticket type.
+A unit of tracked work on a board, of one ticket type. A new issue starts at the bottom of the board's first Backlog column, or its first Todo column when it has none, unless the caller names a column.
 _Avoid_: Ticket, task, card, work item
 
 **Issue key**:

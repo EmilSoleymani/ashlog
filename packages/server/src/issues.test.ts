@@ -25,6 +25,8 @@ describe("issues over HTTP", () => {
       title: "Board view",
       description: "",
       readiness: "needs_triage",
+      status: "Backlog",
+      statusCategory: "backlog",
       version: 1,
     });
     const second = await send("POST", "/boards/ASH/issues", { type: "bug", title: "Crash" });
@@ -36,14 +38,14 @@ describe("issues over HTTP", () => {
     const columns = (await (await send("GET", "/boards/ASH/columns")).json()) as {
       columns: { id: number; category: string }[];
     };
-    const backlog = columns.columns.find((c) => c.category === "backlog");
+    const todo = columns.columns.find((c) => c.category === "todo");
     const res = await send("POST", "/boards/ASH/issues", {
       type: "task",
-      title: "Later",
-      columnId: backlog?.id,
+      title: "Now",
+      columnId: todo?.id,
     });
     expect(res.status).toBe(201);
-    expect(await res.json()).toMatchObject({ columnId: backlog?.id, status: "Backlog" });
+    expect(await res.json()).toMatchObject({ columnId: todo?.id, status: "Todo" });
     const bad = await send("POST", "/boards/ASH/issues", {
       type: "task",
       title: "x",
@@ -100,13 +102,16 @@ describe("listing and moving issues over HTTP", () => {
     expect(res.status).toBe(200);
     const page = (await res.json()) as { issues: { key: string }[]; nextCursor: string };
     expect(page.issues).toEqual([
-      expect.objectContaining({ key: "ASH-1", status: "Todo", readiness: "needs_triage" }),
+      expect.objectContaining({ key: "ASH-1", status: "Backlog", readiness: "needs_triage" }),
       expect.objectContaining({ key: "ASH-2" }),
     ]);
     expect(page.issues[0]).not.toHaveProperty("description");
     const next = await send("GET", `/boards/ASH/issues?limit=2&cursor=${page.nextCursor}`);
     expect(await next.json()).toMatchObject({ issues: [{ key: "ASH-3" }], nextCursor: null });
-    const bugs = await send("GET", "/boards/ASH/issues?type=bug&statusCategory=todo&detail=full");
+    const bugs = await send(
+      "GET",
+      "/boards/ASH/issues?type=bug&statusCategory=backlog&detail=full",
+    );
     expect(await bugs.json()).toMatchObject({ issues: [{ key: "ASH-3", description: "" }] });
     const bad = await send("GET", "/boards/ASH/issues?statusCategory=later");
     expect(bad.status).toBe(400);
@@ -204,12 +209,12 @@ describe("parents and epic progress over HTTP", () => {
     expect(set.status).toBe(200);
     expect(await set.json()).toMatchObject({ key: "ASH-2", parentKey: "ASH-1", version: 2 });
     expect(await (await send("GET", "/issues/ASH-1")).json()).toMatchObject({
-      children: [{ key: "ASH-2", title: "S", status: "Todo" }],
+      children: [{ key: "ASH-2", title: "S", status: "Backlog" }],
       epicProgress: {
         total: 1,
         done: 0,
         canceled: 0,
-        byCategory: { backlog: 0, todo: 1, in_progress: 0, in_review: 0, done: 0 },
+        byCategory: { backlog: 1, todo: 0, in_progress: 0, in_review: 0, done: 0 },
       },
     });
     const cleared = await send("PUT", "/issues/ASH-2/parent", { parent: null });

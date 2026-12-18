@@ -8,6 +8,7 @@ import {
   createToken,
   DEFAULT_PERSON,
   endRun,
+  firstColumnId,
   getRoster,
   heartbeat,
   startRun,
@@ -28,7 +29,13 @@ function setup() {
   createToken(db, DEFAULT_PERSON, { kind: "agent", name: "night", agent: "night-loop" });
   createToken(db, DEFAULT_PERSON, { kind: "agent", name: "day", agent: "day-loop" });
   createBoard(db, DEFAULT_PERSON, { key: "ASH", name: "Ashlog" }, t0);
-  createIssue(db, DEFAULT_PERSON, "ASH", { type: "task", title: "Build it" }, t0);
+  createIssue(
+    db,
+    DEFAULT_PERSON,
+    "ASH",
+    { type: "task", title: "Build it", columnId: firstColumnId(db, "ASH", "todo") },
+    t0,
+  );
   updateIssue(db, DEFAULT_PERSON, "ASH-1", { readiness: "ready_for_agent" }, t0);
   const run = (agent: Actor, input: object = RUN): Actor => ({
     ...agent,

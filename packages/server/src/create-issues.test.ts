@@ -1,4 +1,4 @@
-import { createTestDatabase, createToken, DEFAULT_PERSON } from "@ashlog/core";
+import { createTestDatabase, createToken, DEFAULT_PERSON, firstColumnId } from "@ashlog/core";
 import { describe, expect, it } from "vitest";
 import { testApp } from "./test-app.ts";
 
@@ -65,7 +65,11 @@ describe("POST /boards/{key}/issues/bulk", () => {
 
   it("holds an agent to its held issue", async () => {
     const { db, app, post } = await setup();
-    await post("/boards/ASH/issues", { type: "task", title: "Held" });
+    await post("/boards/ASH/issues", {
+      type: "task",
+      title: "Held",
+      columnId: firstColumnId(db, "ASH", "todo"),
+    });
     await app.request("/issues/ASH-1", {
       method: "PATCH",
       headers: H,

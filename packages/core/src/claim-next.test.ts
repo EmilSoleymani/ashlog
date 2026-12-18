@@ -21,6 +21,7 @@ import {
   type Database,
   DEFAULT_PERSON,
   endRun,
+  firstColumnId,
   getIssue,
   listColumns,
   listIssueActivity,
@@ -50,8 +51,9 @@ function codeOf(fn: () => unknown): string | undefined {
 /** A board ASH with `count` issues, all Ready for agent; ASH-1 ranks highest. */
 function seed(db: Database, count: number, board = "ASH") {
   createBoard(db, DEFAULT_PERSON, { key: board, name: board }, t0);
+  const columnId = firstColumnId(db, board, "todo");
   for (let i = 1; i <= count; i++) {
-    createIssue(db, DEFAULT_PERSON, board, { type: "task", title: `Issue ${i}` }, t0);
+    createIssue(db, DEFAULT_PERSON, board, { type: "task", title: `Issue ${i}`, columnId }, t0);
     updateIssue(db, DEFAULT_PERSON, `${board}-${i}`, { readiness: "ready_for_agent" }, t0);
   }
 }

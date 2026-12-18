@@ -102,7 +102,7 @@ export const CreateIssueSchema = z.object({
   description: description.optional(),
   /** The parent to create it under (key or id). An agent must name its held issue or a sub-issue of its own under it. */
   parent: z.union([z.string().min(1), z.number().int()]).optional(),
-  /** The column (status) it starts in, on the same board; the board's first Todo column when left out. */
+  /** The column (status) it starts in, on the same board; when left out, the board's first Backlog column, or its first Todo column when it has no Backlog. */
   columnId: z.number().int().optional(),
 });
 export type CreateIssueInput = z.input<typeof CreateIssueSchema>;
@@ -310,7 +310,7 @@ export function edgeRank(
 /**
  * Creates an issue on a board. It takes the board's next number, starts at
  * readiness Needs triage, and sits at the bottom of the column it names, else the
- * board's first Todo column.
+ * board's first Backlog column, or its first Todo column when it has no Backlog.
  */
 export function createIssue(
   db: Database,
@@ -329,7 +329,11 @@ export function createIssue(
   return getIssue(db, id);
 }
 
-/** The column a new issue starts in: the one named, on this board, else the first Todo column. */
+/**
+ * The column a new issue starts in: the one named, on this board, else the
+ * leftmost Backlog column (new issues are Needs triage, and Backlog is where
+ * triage happens), else the leftmost Todo column.
+ */
 function startColumn(db: Database, board: BoardRow, columnId: number | undefined): number {
   if (columnId !== undefined) {
     const named = db
@@ -340,21 +344,23 @@ function startColumn(db: Database, board: BoardRow, columnId: number | undefined
     if (!named) {
       throw validationFailed(
         `Invalid request at columnId: board ${board.key} has no column ${columnId}.`,
-        `Leave columnId out for the first Todo column, or list the board's columns with GET /boards/${board.key}/columns.`,
+        `Leave columnId out for the first Backlog column (or Todo, without one), or list the board's columns with GET /boards/${board.key}/columns.`,
       );
     }
     return named.id;
   }
-  const todo = db
-    .select({ id: columns.id })
-    .from(columns)
-    .where(and(eq(columns.boardId, board.id), eq(columns.category, "todo")))
-    .orderBy(asc(columns.position))
-    .get();
-  if (!todo) {
+  const leftmost = (category: "backlog" | "todo") =>
+    db
+      .select({ id: columns.id })
+      .from(columns)
+      .where(and(eq(columns.boardId, board.id), eq(columns.category, category)))
+      .orderBy(asc(columns.position))
+      .get();
+  const start = leftmost("backlog") ?? leftmost("todo");
+  if (!start) {
     throw new AshlogError("internal", `Board ${board.key} has no Todo column.`, "Add one.");
   }
-  return todo.id;
+  return start.id;
 }
 
 /**

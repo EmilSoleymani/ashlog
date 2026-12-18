@@ -1,4 +1,4 @@
-import { createTestDatabase, createToken, DEFAULT_PERSON } from "@ashlog/core";
+import { createTestDatabase, createToken, DEFAULT_PERSON, firstColumnId } from "@ashlog/core";
 import { describe, expect, it } from "vitest";
 import { testApp } from "./test-app.ts";
 
@@ -16,7 +16,11 @@ async function setup() {
       body: JSON.stringify(body),
     });
   await person("POST", "/boards", { key: "ASH", name: "Ashlog" });
-  await person("POST", "/boards/ASH/issues", { type: "task", title: "Held" });
+  await person("POST", "/boards/ASH/issues", {
+    type: "task",
+    title: "Held",
+    columnId: firstColumnId(db, "ASH", "todo"),
+  });
   await person("POST", "/boards/ASH/issues", { type: "task", title: "Other" });
   await person("PATCH", "/issues/ASH-1", { readiness: "ready_for_agent" });
   const auth = { ...H, authorization: `Bearer ${token.secret}` };

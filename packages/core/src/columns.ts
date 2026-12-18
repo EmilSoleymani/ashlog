@@ -107,6 +107,18 @@ export function listColumns(db: Database, boardKey: string): Column[] {
   return columnsByBoard(db, [board.id]).get(board.id) ?? [];
 }
 
+/** The id of a board's leftmost column of a status category. */
+export function firstColumnId(db: Database, boardKey: string, category: StatusCategory): number {
+  const column = listColumns(db, boardKey).find((c) => c.category === category);
+  if (!column) {
+    throw notFound(
+      `Board ${boardKey} has no ${DEFAULT_NAMES[category]} column.`,
+      `List its columns with GET /boards/${boardKey}/columns.`,
+    );
+  }
+  return column.id;
+}
+
 function getColumn(db: Database, board: BoardRow, columnId: number): Column {
   const column = db
     .select(columnFields)

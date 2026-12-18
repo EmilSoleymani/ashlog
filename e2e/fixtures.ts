@@ -29,6 +29,8 @@ export interface SeededBoard {
   epic: string;
   /** Issue keys: the two under the epic first, then the loose one. */
   issues: string[];
+  /** The board's Todo column, where the seeded issues sit (a create without a column lands in Backlog). */
+  todo: number;
 }
 
 /** Starts the CLI on the worker's database and waits for its address (and setup code). */
@@ -122,15 +124,24 @@ export async function seedBoard(ashlog: Ashlog): Promise<SeededBoard> {
   const key = `E${boardCount}`;
   const name = `E2E board ${boardCount}`;
   await ashlog.api("POST", "/boards", { key, name });
+  // Seeded issues sit in Todo, where agents can claim them; a create without a
+  // column would start in Backlog.
+  const { columns } = await ashlog.api<{ columns: { id: number; category: string }[] }>(
+    "GET",
+    `/boards/${key}/columns`,
+  );
+  const columnId = columns.find((c) => c.category === "todo")?.id ?? 0;
   const create = (body: object) =>
-    ashlog.api<{ key: string }>("POST", `/boards/${key}/issues`, body).then((i) => i.key);
+    ashlog
+      .api<{ key: string }>("POST", `/boards/${key}/issues`, { ...body, columnId })
+      .then((i) => i.key);
   const epic = await create({ type: "epic", title: "Sign-in flow" });
   const issues = [
     await create({ type: "story", title: "Sign in with a token", parent: epic }),
     await create({ type: "task", title: "Remember the session", parent: epic }),
     await create({ type: "bug", title: "Footer overlaps on small screens" }),
   ];
-  return { key, name, epic, issues };
+  return { key, name, epic, issues, todo: columnId };
 }
 
 /** A live run of an agent, started through the API with its own agent token. */

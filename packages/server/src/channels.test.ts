@@ -4,6 +4,7 @@ import {
   createToken,
   DEFAULT_PERSON,
   ephemeralSecretBox,
+  firstColumnId,
   SIGNATURE_HEADER,
   signPayload,
   TIMESTAMP_HEADER,
@@ -189,7 +190,11 @@ describe("sending notifications over HTTP", () => {
       events: ["question_asked"],
       secret: DISCORD,
     });
-    await send("POST", "/boards/ASH/issues", { type: "task", title: "Build it" });
+    await send("POST", "/boards/ASH/issues", {
+      type: "task",
+      title: "Build it",
+      columnId: firstColumnId(db, "ASH", "todo"),
+    });
     await send("PATCH", "/issues/ASH-1", { readiness: "ready_for_agent" });
     const { secret } = createToken(db, DEFAULT_PERSON, {
       kind: "agent",

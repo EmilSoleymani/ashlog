@@ -18,17 +18,6 @@ function fieldOf(err: ApiError): Field | undefined {
   return undefined;
 }
 
-/**
- * A person's new issue starts in the board's first Backlog column (docs/ui/app-shell.md
- * decision 4); a board without one gets the core default, its first Todo column.
- * Tech debt #169: this placement rule belongs in the core.
- */
-export function backlogColumn(board: Board): number | undefined {
-  return [...board.columns]
-    .sort((a, b) => a.position - b.position)
-    .find((c) => c.category === "backlog")?.id;
-}
-
 const inputClass =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive";
 
@@ -55,12 +44,12 @@ function NewIssueDialog(props: {
   const queryClient = useQueryClient();
   const create = useMutation({
     mutationFn: async () => {
-      const board = props.boards.find((b) => b.key === boardKey);
-      const columnId = board && backlogColumn(board);
+      // No column: the core starts it in the board's first Backlog column, else
+      // its first Todo column (docs/ui/app-shell.md decision 4).
       return ok<Issue>(
         await api.boards[":key"].issues.$post({
           param: { key: boardKey },
-          json: { type, title, ...(columnId === undefined ? {} : { columnId }) },
+          json: { type, title },
         }),
       );
     },

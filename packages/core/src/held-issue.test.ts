@@ -16,6 +16,7 @@ import {
   createTestDatabase,
   createToken,
   DEFAULT_PERSON,
+  firstColumnId,
   getIssue,
   labelIssue,
   listColumns,
@@ -56,7 +57,12 @@ function setup() {
   createToken(db, person, { kind: "agent", name: "night", agent: "night-loop" });
   createBoard(db, person, { key: "ASH", name: "Ashlog" });
   createIssue(db, person, "ASH", { type: "epic", title: "Epic" });
-  createIssue(db, person, "ASH", { type: "task", title: "Held", parent: "ASH-1" });
+  createIssue(db, person, "ASH", {
+    type: "task",
+    title: "Held",
+    parent: "ASH-1",
+    columnId: firstColumnId(db, "ASH", "todo"),
+  });
   createIssue(db, person, "ASH", { type: "task", title: "Other", parent: "ASH-1" });
   createIssue(db, person, "ASH", { type: "epic", title: "Other epic" });
   createLabel(db, person, "ASH", { name: "ui" });

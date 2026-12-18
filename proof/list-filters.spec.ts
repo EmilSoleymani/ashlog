@@ -10,7 +10,9 @@ test("filter chips and quick create, in light and dark", async ({ page, board },
   await page.goto(`/b/${board.key}/list`);
   const rows = page.getByRole("main").getByRole("list").getByRole("listitem");
   await expect(rows).toHaveCount(3);
-  await expect(page.getByText("In Backlog", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("In Backlog (Todo if the board has none)", { exact: true }),
+  ).toBeVisible();
   await shot(page, testInfo, "01-unfiltered-with-quick-create");
 
   await page.getByRole("button", { name: "Type", exact: true }).click();

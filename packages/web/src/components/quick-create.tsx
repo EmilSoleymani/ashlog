@@ -1,26 +1,24 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { backlogColumn } from "@/components/new-issue.tsx";
 import { api, ok } from "@/lib/api.ts";
 import { TICKET_TYPES } from "@/lib/list-search.ts";
 import type { Board, Issue, RowFilters, TicketType } from "@/lib/queries.ts";
 
 /**
  * Where a quick-created issue lands: the status and epic of the active filters
- * when exactly one of each is picked, else the first Backlog column and no epic.
+ * when exactly one of each is picked. With no single status it sends no column,
+ * and the core puts the issue in the board's first Backlog column (or Todo).
  */
 export function quickCreateTarget(board: Board | undefined, filters: RowFilters) {
   const [status] = filters.status.length === 1 ? filters.status : [];
   const column = status === undefined ? undefined : board?.columns.find((c) => c.id === status);
-  const columnId = column?.id ?? (board && backlogColumn(board));
   const [epic] = filters.epic.length === 1 ? filters.epic : [];
-  return {
-    columnId,
-    columnName: board?.columns.find((c) => c.id === columnId)?.name,
-    epic,
-  };
+  return { columnId: column?.id, columnName: column?.name, epic };
 }
+
+/** The hint when no single status is filtered: the core's default placement. */
+export const DEFAULT_PLACE = "In Backlog (Todo if the board has none)";
 
 /**
  * The create row at the top of the List view (docs/ui/issue-list.md decision 2):
@@ -96,7 +94,7 @@ export function QuickCreate(props: {
           className="min-w-0 flex-1 bg-transparent py-1 outline-none placeholder:text-muted-foreground"
         />
         <span id="quick-create-where" className="shrink-0 text-xs text-muted-foreground">
-          {target.columnName ? `In ${target.columnName}` : "In the first Todo column"}
+          {target.columnName ? `In ${target.columnName}` : DEFAULT_PLACE}
           {target.epic ? ` · under ${target.epic}` : ""}
         </span>
       </div>

@@ -36,14 +36,14 @@ function codeOf(fn: () => unknown): string {
 }
 
 describe("listing issues", () => {
-  it("lists concise issues column by column, new issues at the bottom of Todo", () => {
+  it("lists concise issues column by column, new issues at the bottom of Backlog", () => {
     const { db, columnId, add } = setup();
     add("One");
     add("Two");
     moveIssue(db, person, "ASH-1", { columnId: columnId("In progress") });
     const page = listIssues(db, "ASH");
     expect(page.issues).toEqual([
-      expect.objectContaining({ key: "ASH-2", status: "Todo" }),
+      expect.objectContaining({ key: "ASH-2", status: "Backlog" }),
       expect.objectContaining({ key: "ASH-1", status: "In progress" }),
     ]);
     expect(Object.keys(page.issues[0] ?? {}).sort()).toEqual(
@@ -66,7 +66,7 @@ describe("listing issues", () => {
     const review = addColumn(db, person, "ASH", { name: "QA", category: "in_review" });
     moveIssue(db, person, "ASH-2", { columnId: columnId("In review") });
     moveIssue(db, person, "ASH-3", { columnId: review.id });
-    expect(keys({ status: columnId("Todo") })).toEqual(["ASH-1"]);
+    expect(keys({ status: columnId("Backlog") })).toEqual(["ASH-1"]);
     expect(keys({ status: String(review.id) })).toEqual(["ASH-3"]);
     expect(keys({ statusCategory: "in_review" })).toEqual(["ASH-2", "ASH-3"]);
     expect(keys({ type: "bug" })).toEqual(["ASH-2", "ASH-3"]);
@@ -115,16 +115,16 @@ describe("moving issues", () => {
   it("moves to a column and a position; rank orders the column, highest first", () => {
     const { db, columnId, add, keys } = setup();
     for (const t of ["a", "b", "c", "d"]) add(t);
-    const todo = { status: columnId("Todo") };
-    expect(keys(todo)).toEqual(["ASH-1", "ASH-2", "ASH-3", "ASH-4"]);
+    const backlog = { status: columnId("Backlog") };
+    expect(keys(backlog)).toEqual(["ASH-1", "ASH-2", "ASH-3", "ASH-4"]);
     moveIssue(db, person, "ASH-4", { position: "top" });
-    expect(keys(todo)).toEqual(["ASH-4", "ASH-1", "ASH-2", "ASH-3"]);
+    expect(keys(backlog)).toEqual(["ASH-4", "ASH-1", "ASH-2", "ASH-3"]);
     moveIssue(db, person, "ASH-4", { position: "bottom" });
-    expect(keys(todo)).toEqual(["ASH-1", "ASH-2", "ASH-3", "ASH-4"]);
+    expect(keys(backlog)).toEqual(["ASH-1", "ASH-2", "ASH-3", "ASH-4"]);
     moveIssue(db, person, "ASH-1", { position: { after: "ASH-2" } });
-    expect(keys(todo)).toEqual(["ASH-2", "ASH-1", "ASH-3", "ASH-4"]);
+    expect(keys(backlog)).toEqual(["ASH-2", "ASH-1", "ASH-3", "ASH-4"]);
     moveIssue(db, person, "ASH-4", { position: { before: "ash-1" } });
-    expect(keys(todo)).toEqual(["ASH-2", "ASH-4", "ASH-1", "ASH-3"]);
+    expect(keys(backlog)).toEqual(["ASH-2", "ASH-4", "ASH-1", "ASH-3"]);
 
     const doing = columnId("In progress");
     moveIssue(db, person, "ASH-3", { columnId: doing });
@@ -163,10 +163,10 @@ describe("moving issues", () => {
       actor: person,
       changes: {
         columnId: { from: before.columnId, to: columnId("Done") },
-        status: { from: "Todo", to: "Done" },
+        status: { from: "Backlog", to: "Done" },
       },
     });
-    moveIssue(db, person, "ASH-1", { columnId: columnId("Todo"), position: { after: "ASH-2" } });
+    moveIssue(db, person, "ASH-1", { columnId: columnId("Backlog"), position: { after: "ASH-2" } });
     const [back] = listIssueActivity(db, "ASH-1").activity;
     expect(back?.changes.rank).toEqual({ from: moved.rank, to: getIssue(db, "ASH-1").rank });
   });

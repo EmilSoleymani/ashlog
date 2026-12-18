@@ -10,6 +10,7 @@ import {
   createToken,
   DEFAULT_PERSON,
   editIssue,
+  firstColumnId,
   getIssue,
   labelIssue,
   listColumns,
@@ -35,7 +36,12 @@ function setup() {
   const db = createTestDatabase();
   createBoard(db, person, { key: "ASH", name: "Ashlog" });
   createIssue(db, person, "ASH", { type: "epic", title: "Epic" });
-  createIssue(db, person, "ASH", { type: "task", title: "Two", parent: "ASH-1" });
+  createIssue(db, person, "ASH", {
+    type: "task",
+    title: "Two",
+    parent: "ASH-1",
+    columnId: firstColumnId(db, "ASH", "todo"),
+  });
   createIssue(db, person, "ASH", { type: "task", title: "Three", parent: "ASH-1" });
   createIssue(db, person, "ASH", { type: "task", title: "Four" });
   createLabel(db, person, "ASH", { name: "ui" });
