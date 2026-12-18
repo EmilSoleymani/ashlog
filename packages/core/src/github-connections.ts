@@ -1,0 +1,303 @@
+// GitHub connections backed by a personal access token (CONTEXT.md: GitHub
+// connection, ADR 0006). Install-wide and people only. The token is a
+// channel-style secret (ADR 0005): sealed or an env:ASHLOG_SECRET_* reference,
+// never shown again. On save, GitHub is asked whose token it is, its expiry and
+// the repos it reaches; fine-grained tokens must expire and must not write.
+import { asc, eq } from "drizzle-orm";
+import { z } from "zod";
+import { type Actor, checkActor } from "./actors.ts";
+import { readEnvSecret, SECRET_MASK } from "./channels.ts";
+import type { Database } from "./db/index.ts";
+import { GITHUB_CONNECTION_KINDS, GITHUB_TOKEN_TYPES, githubConnections } from "./db/schema.ts";
+import { AshlogError, notFound } from "./errors.ts";
+import { createGitHubClient, GitHubError, githubApiUrl } from "./github.ts";
+import { parse } from "./issues.ts";
+import type { SecretBox } from "./secrets.ts";
+
+const ENV_PREFIX = "env:";
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Every token warns from this many days before it expires. */
+export const EXPIRY_WARNING_DAYS = 7;
+/** How many pages of 100 repos are read from GitHub at most. */
+const MAX_REPO_PAGES = 10;
+const HINT =
+  "token is a GitHub personal access token (github_pat_... fine-grained, or ghp_... classic), " +
+  "or env:ASHLOG_SECRET_<NAME> to read it from that server variable.";
+
+export interface GitHubConnectionContext {
+  box: SecretBox;
+  /** Where `env:` references are looked up; defaults to process.env. */
+  env?: Record<string, string | undefined>;
+  /** The GitHub API base URL; defaults to githubApiUrl(env). */
+  apiUrl?: string;
+  fetch?: typeof fetch;
+}
+
+export const GITHUB_CONNECTION_WARNINGS = [
+  "classic_token",
+  "never_expires",
+  "expires_soon",
+  "expired",
+] as const;
+
+const WarningSchema = z.object({
+  code: z.enum(GITHUB_CONNECTION_WARNINGS),
+  /** `danger` is the red "not recommended" banner; `warning` is amber. */
+  severity: z.enum(["danger", "warning"]),
+  message: z.string(),
+});
+
+export const GitHubConnectionSchema = z.object({
+  id: z.number().int(),
+  kind: z.enum(GITHUB_CONNECTION_KINDS),
+  /** The GitHub account the token belongs to. */
+  account: z.string(),
+  tokenType: z.enum(GITHUB_TOKEN_TYPES),
+  /** SECRET_MASK for a sealed token, or the `env:` reference as saved. */
+  token: z.string(),
+  /** When the token expires; null when it never does. */
+  expiresAt: z.string().nullable(),
+  /** The repos (`owner/name`) the token reached when it was saved. */
+  repos: z.array(z.string()),
+  warnings: z.array(WarningSchema),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type GitHubConnection = z.infer<typeof GitHubConnectionSchema>;
+
+const token = z.string().trim().min(1);
+export const AddGitHubConnectionSchema = z.object({ token });
+export type AddGitHubConnectionInput = z.input<typeof AddGitHubConnectionSchema>;
+export const ReplaceGitHubTokenSchema = z.object({ token });
+export type ReplaceGitHubTokenInput = z.input<typeof ReplaceGitHubTokenSchema>;
+
+type Row = typeof githubConnections.$inferSelect;
+
+function requirePerson(actor: Actor): void {
+  if (checkActor(actor).kind !== "person") {
+    throw new AshlogError(
+      "person_only",
+      "Only a person can see or set up GitHub connections.",
+      "Ask a person to set them up in Settings or with a person token.",
+    );
+  }
+}
+
+const refused = (message: string, hint: string) =>
+  new AshlogError("github_token_refused", message, hint);
+
+/** What the warnings on a connection are at `now`. */
+function warningsOf(row: Row, now: Date): GitHubConnection["warnings"] {
+  const warnings: GitHubConnection["warnings"] = [];
+  if (row.tokenType === "classic") {
+    warnings.push({
+      code: "classic_token",
+      severity: "danger",
+      message:
+        "Not recommended: a classic token can write to every repo you can. " +
+        "Replace it with a read-only fine-grained token or use a GitHub App connection.",
+    });
+  }
+  if (row.expiresAt === null) {
+    warnings.push({
+      code: "never_expires",
+      severity: "warning",
+      message: "This token never expires. Give it an expiry date on GitHub.",
+    });
+    return warnings;
+  }
+  const left = Date.parse(row.expiresAt) - now.getTime();
+  if (left <= 0) {
+    warnings.push({
+      code: "expired",
+      severity: "warning",
+      message: "This token has expired. Replace it to keep syncing.",
+    });
+  } else if (left <= EXPIRY_WARNING_DAYS * DAY_MS) {
+    const days = Math.ceil(left / DAY_MS);
+    warnings.push({
+      code: "expires_soon",
+      severity: "warning",
+      message: `This token expires in ${days} day${days === 1 ? "" : "s"}. Replace it before then.`,
+    });
+  }
+  return warnings;
+}
+
+function toConnection(row: Row, now: Date): GitHubConnection {
+  return {
+    id: row.id,
+    kind: row.kind,
+    account: row.account,
+    tokenType: row.tokenType,
+    token: row.tokenEnv ? `${ENV_PREFIX}${row.tokenEnv}` : SECRET_MASK,
+    expiresAt: row.expiresAt,
+    repos: JSON.parse(row.repos),
+    warnings: warningsOf(row, now),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+/** GitHub's expiry header ("2027-01-15 12:00:00 UTC") as an ISO time; null when absent. */
+function parseExpiry(header: string | null): string | null {
+  if (!header) return null;
+  const at = Date.parse(header.replace(" UTC", "Z").replace(" ", "T"));
+  const parsed = Number.isNaN(at) ? Date.parse(header) : at;
+  return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
+}
+
+interface RepoInfo {
+  full_name: string;
+  permissions?: { admin?: boolean; maintain?: boolean; push?: boolean };
+}
+
+/** Asks GitHub about a token and applies the token rules; returns what is stored about it. */
+async function inspectToken(ctx: GitHubConnectionContext, value: string) {
+  const tokenType = value.startsWith("github_pat_")
+    ? "fine_grained"
+    : value.startsWith("ghp_")
+      ? "classic"
+      : undefined;
+  if (!tokenType) {
+    throw refused("That is not a GitHub personal access token.", HINT);
+  }
+  const client = createGitHubClient({
+    credential: value,
+    baseUrl: ctx.apiUrl ?? githubApiUrl(ctx.env ?? process.env),
+    ...(ctx.fetch ? { fetch: ctx.fetch } : {}),
+  });
+  let user: Awaited<ReturnType<typeof client.get<{ login: string }>>>;
+  try {
+    user = await client.get<{ login: string }>("/user");
+  } catch (err) {
+    if (err instanceof GitHubError && err.githubStatus === 401) {
+      throw refused(
+        "GitHub refused this token: it is wrong, revoked or expired.",
+        "Copy the token again from GitHub's developer settings, or make a new one.",
+      );
+    }
+    throw err;
+  }
+  const expiresAt = parseExpiry(user.headers.get("github-authentication-token-expiration"));
+  if (tokenType === "fine_grained" && expiresAt === null) {
+    throw refused(
+      "Fine-grained tokens must have an expiry date, and this one never expires.",
+      "Make a new fine-grained token with an expiry date (GitHub suggests 30-90 days).",
+    );
+  }
+  const repos: RepoInfo[] = [];
+  for (let page = 1; page <= MAX_REPO_PAGES; page++) {
+    const { data } = await client.get<RepoInfo[]>(`/user/repos?per_page=100&page=${page}`);
+    repos.push(...data);
+    if (data.length < 100) break;
+  }
+  if (tokenType === "fine_grained") {
+    const writes = repos.filter(
+      (r) => r.permissions?.push || r.permissions?.maintain || r.permissions?.admin,
+    );
+    if (writes.length > 0) {
+      throw refused(
+        `This token can write to ${writes.map((r) => r.full_name).join(", ")}, ` +
+          "and Ashlog only reads from GitHub.",
+        "Make a fine-grained token with read-only permissions (Metadata, Pull requests, " +
+          "Commit statuses and Issues: Read-only).",
+      );
+    }
+  }
+  return {
+    account: user.data.login,
+    tokenType,
+    expiresAt,
+    repos: JSON.stringify(repos.map((r) => r.full_name)),
+  } as const;
+}
+
+/** Checks a token with GitHub and turns it into what is stored: sealed, or an env reference. */
+async function storeToken(ctx: GitHubConnectionContext, raw: string) {
+  const ref = readEnvSecret(raw, ctx.env);
+  const info = await inspectToken(ctx, ref?.value ?? raw);
+  return {
+    ...info,
+    tokenBox: ref ? null : ctx.box.seal(raw),
+    tokenEnv: ref ? ref.envName : null,
+  };
+}
+
+function getRow(db: Database, id: number): Row {
+  const row = db.select().from(githubConnections).where(eq(githubConnections.id, id)).get();
+  if (!row) {
+    throw notFound(
+      `There is no GitHub connection ${id}.`,
+      "List them with GET /github/connections.",
+    );
+  }
+  return row;
+}
+
+/** Every GitHub connection, oldest first, tokens masked. People only. */
+export function listGitHubConnections(
+  db: Database,
+  actor: Actor,
+  now = new Date(),
+): GitHubConnection[] {
+  requirePerson(actor);
+  return db
+    .select()
+    .from(githubConnections)
+    .orderBy(asc(githubConnections.id))
+    .all()
+    .map((row) => toConnection(row, now));
+}
+
+/** Adds a token connection after checking the token with GitHub. People only. */
+export async function addGitHubConnection(
+  db: Database,
+  ctx: GitHubConnectionContext,
+  actor: Actor,
+  input: AddGitHubConnectionInput,
+  now = new Date(),
+): Promise<GitHubConnection> {
+  requirePerson(actor);
+  const fields = parse(AddGitHubConnectionSchema, input, HINT);
+  const stored = await storeToken(ctx, fields.token);
+  const at = now.toISOString();
+  const row = db
+    .insert(githubConnections)
+    .values({ kind: "token", ...stored, createdAt: at, updatedAt: at })
+    .returning()
+    .get();
+  return toConnection(row, now);
+}
+
+/** Replaces a connection's token; what GitHub says about the new one replaces the old. People only. */
+export async function replaceGitHubConnectionToken(
+  db: Database,
+  ctx: GitHubConnectionContext,
+  actor: Actor,
+  id: number,
+  input: ReplaceGitHubTokenInput,
+  now = new Date(),
+): Promise<GitHubConnection> {
+  requirePerson(actor);
+  const fields = parse(ReplaceGitHubTokenSchema, input, HINT);
+  getRow(db, id);
+  const stored = await storeToken(ctx, fields.token);
+  const row = db
+    .update(githubConnections)
+    .set({ ...stored, updatedAt: now.toISOString() })
+    .where(eq(githubConnections.id, id))
+    .returning()
+    .get() as Row;
+  return toConnection(row, now);
+}
+
+/**
+ * Removes a connection and its token for good. Links to pull requests are kept
+ * (ADR 0006): they are never deleted with a connection. People only.
+ */
+export function removeGitHubConnection(db: Database, actor: Actor, id: number): void {
+  requirePerson(actor);
+  getRow(db, id);
+  db.delete(githubConnections).where(eq(githubConnections.id, id)).run();
+}

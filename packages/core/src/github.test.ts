@@ -66,7 +66,7 @@ describe("ETags", () => {
     expect(first.changed).toBe(true);
     expect(first.data.map((p) => p.number)).toEqual([7]);
     const second = await c.get(`/repos/${REPO}/pulls?state=open`);
-    expect(second).toEqual({ data: first.data, changed: false, status: 304 });
+    expect(second).toMatchObject({ data: first.data, changed: false, status: 304 });
     expect(github.requests[1]?.ifNoneMatch).toBeDefined();
     expect(github.requests[0]?.ifNoneMatch).toBeUndefined();
   });

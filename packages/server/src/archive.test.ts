@@ -68,11 +68,12 @@ describe("archive and restore over HTTP", () => {
     const deletes = Object.entries(spec.paths)
       .filter(([, ops]) => "delete" in ops)
       .map(([path]) => path);
-    // Only a notification channel, a column, a label on an issue and a blocked-by link can be
-    // removed, plus your own browser session (sign-out).
+    // Only a notification channel, a column, a GitHub connection, a label on an issue and a
+    // blocked-by link can be removed, plus your own browser session (sign-out).
     expect(deletes.sort()).toEqual([
       "/boards/{key}/channels/{id}",
       "/boards/{key}/columns/{id}",
+      "/github/connections/{id}",
       "/issues/{ref}/blocked-by/{blocker}",
       "/issues/{ref}/labels/{label}",
       "/session",

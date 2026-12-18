@@ -303,6 +303,22 @@ describe("every core write is guarded", () => {
       call: (db, a) => core.updateChannel(db, channels, a, "ASH", 1, {}),
     },
     removeChannel: { code: "person_only", call: (db, a) => core.removeChannel(db, a, "ASH", 1) },
+    listGitHubConnections: {
+      code: "person_only",
+      call: (db, a) => core.listGitHubConnections(db, a),
+    },
+    addGitHubConnection: {
+      code: "person_only",
+      call: (db, a) => core.addGitHubConnection(db, channels, a, { token: "ghp_x" }),
+    },
+    replaceGitHubConnectionToken: {
+      code: "person_only",
+      call: (db, a) => core.replaceGitHubConnectionToken(db, channels, a, 1, { token: "ghp_x" }),
+    },
+    removeGitHubConnection: {
+      code: "person_only",
+      call: (db, a) => core.removeGitHubConnection(db, a, 1),
+    },
     createToken: {
       code: "person_only",
       call: (db, a) => core.createToken(db, a, { kind: "person", name: "x" }),

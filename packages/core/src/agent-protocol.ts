@@ -43,6 +43,8 @@ const MEANINGS: Record<ErrorCode, string> = {
   rate_limited: "Too many bad tokens from this client; wait and retry.",
   github_read_only: "Ashlog only reads from GitHub while write-back is off.",
   github_failed: "GitHub refused or failed a request; the message has its status.",
+  github_token_refused:
+    "A GitHub token was refused for a connection: not a personal access token, refused by GitHub, or a fine-grained token with write permissions or no expiry.",
   internal: "A server fault; retrying may help.",
 };
 

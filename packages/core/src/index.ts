@@ -165,9 +165,23 @@ export {
   DEFAULT_GITHUB_API_URL,
   type GitHubClient,
   type GitHubClientOptions,
+  GitHubError,
   type GitHubResponse,
   githubApiUrl,
 } from "./github.ts";
+export {
+  type AddGitHubConnectionInput,
+  AddGitHubConnectionSchema,
+  addGitHubConnection,
+  type GitHubConnection,
+  type GitHubConnectionContext,
+  GitHubConnectionSchema,
+  listGitHubConnections,
+  type ReplaceGitHubTokenInput,
+  ReplaceGitHubTokenSchema,
+  removeGitHubConnection,
+  replaceGitHubConnectionToken,
+} from "./github-connections.ts";
 export {
   HAND_BACK_OUTCOMES,
   type HandBackInput,

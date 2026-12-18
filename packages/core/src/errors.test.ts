@@ -31,6 +31,7 @@ describe("AshlogError", () => {
       "destination_unresolvable",
       "github_failed",
       "github_read_only",
+      "github_token_refused",
       "hierarchy_invalid",
       "internal",
       "issue_claimed",
