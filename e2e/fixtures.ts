@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { type BrowserContext, test as base } from "@playwright/test";
+import { type FakeGitHub, startFakeGitHub } from "../packages/core/src/github-fake.ts";
 
 const CLI = fileURLToPath(new URL("../packages/cli/src/index.ts", import.meta.url));
 
@@ -34,7 +35,7 @@ export interface SeededBoard {
 }
 
 /** Starts the CLI on the worker's database and waits for its address (and setup code). */
-async function spawnAshlog(dir: string, port: number, needsCode: boolean) {
+async function spawnAshlog(dir: string, port: number, needsCode: boolean, githubUrl: string) {
   const child = spawn(
     process.execPath,
     [
@@ -45,7 +46,10 @@ async function spawnAshlog(dir: string, port: number, needsCode: boolean) {
       "--db",
       join(dir, "e2e.db"),
     ],
-    { stdio: ["ignore", "pipe", "inherit"] },
+    {
+      stdio: ["ignore", "pipe", "inherit"],
+      env: { ...process.env, ASHLOG_GITHUB_API_URL: githubUrl },
+    },
   );
   let url: string | undefined;
   let code: string | undefined;
@@ -72,8 +76,11 @@ async function stopAshlog(child: ChildProcess): Promise<void> {
   await exited;
 }
 
-async function startAshlog(dir: string): Promise<{ stop: () => Promise<void>; ashlog: Ashlog }> {
-  const started = await spawnAshlog(dir, 0, true);
+async function startAshlog(
+  dir: string,
+  githubUrl: string,
+): Promise<{ stop: () => Promise<void>; ashlog: Ashlog }> {
+  const started = await spawnAshlog(dir, 0, true, githubUrl);
   let { child } = started;
   const { url, code } = started;
   const base = url;
@@ -98,7 +105,7 @@ async function startAshlog(dir: string): Promise<{ stop: () => Promise<void>; as
   };
   const restart = async () => {
     await stopAshlog(child);
-    ({ child } = await spawnAshlog(dir, Number(new URL(base).port), false));
+    ({ child } = await spawnAshlog(dir, Number(new URL(base).port), false, githubUrl));
   };
   return { stop: () => stopAshlog(child), ashlog: { url: base, token, api, restart } };
 }
@@ -190,12 +197,24 @@ export async function startRun(
   return { id: run.id, api };
 }
 
-export const test = base.extend<{ board: SeededBoard }, { ashlog: Ashlog }>({
-  ashlog: [
+export const test = base.extend<{ board: SeededBoard }, { ashlog: Ashlog; github: FakeGitHub }>({
+  // The worker's fake GitHub; its server reaches it through ASHLOG_GITHUB_API_URL.
+  github: [
     // biome-ignore lint/correctness/noEmptyPattern: Playwright needs the destructuring.
     async ({}, use) => {
+      const github = await startFakeGitHub();
+      try {
+        await use(github);
+      } finally {
+        await github.close();
+      }
+    },
+    { scope: "worker" },
+  ],
+  ashlog: [
+    async ({ github }, use) => {
       const dir = mkdtempSync(join(tmpdir(), "ashlog-e2e-"));
-      const { stop, ashlog } = await startAshlog(dir);
+      const { stop, ashlog } = await startAshlog(dir, github.url);
       try {
         await use(ashlog);
       } finally {

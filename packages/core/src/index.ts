@@ -161,6 +161,14 @@ export {
   validationFailed,
 } from "./errors.ts";
 export {
+  createGitHubClient,
+  DEFAULT_GITHUB_API_URL,
+  type GitHubClient,
+  type GitHubClientOptions,
+  type GitHubResponse,
+  githubApiUrl,
+} from "./github.ts";
+export {
   HAND_BACK_OUTCOMES,
   type HandBackInput,
   type HandBackResult,

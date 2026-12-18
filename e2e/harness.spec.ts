@@ -20,3 +20,11 @@ test("a context that did not sign in is refused by the API", async ({ browser, b
   expect(res.status()).toBe(401);
   await anonymous.close();
 });
+
+test("the worker has a fake GitHub to seed", async ({ github }) => {
+  github.addRepo("acme/app");
+  github.addPull("acme/app", { number: 1, title: "ASH-1 First" });
+  const res = await fetch(`${github.url}/repos/acme/app/pulls`);
+  expect(res.status).toBe(200);
+  expect(((await res.json()) as { number: number }[]).map((p) => p.number)).toEqual([1]);
+});
