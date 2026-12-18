@@ -32,6 +32,7 @@ export const ERROR_CODES = {
   unauthorized: { status: 401 },
   token_read_only: { status: 403 },
   person_only: { status: 403 },
+  last_person_token: { status: 409 },
   agent_only: { status: 403 },
   outside_held_issue: { status: 403 },
   run_required: { status: 403 },

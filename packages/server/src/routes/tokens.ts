@@ -61,6 +61,9 @@ const revokeTokenRoute = createRoute({
   method: "post",
   path: "/tokens/{id}/revoke",
   summary: "Revoke a token; the next request carrying it fails",
+  description:
+    "Your last full-access person token (not read-only, not expired) cannot be revoked: " +
+    "make another person token first. Its `lastPersonToken` is true in GET /tokens.",
   request: {
     params: z.object({
       id: z.coerce
@@ -72,6 +75,7 @@ const revokeTokenRoute = createRoute({
   responses: {
     204: { description: "The token is revoked" },
     404: error("No such token, or it is already revoked"),
+    409: error("It is your last full-access person token; make another first (last_person_token)"),
   },
 });
 

@@ -12,3 +12,4 @@ MCP is served as Streamable HTTP at `/mcp` in the Ashlog server (see the MCP res
 - The token list in the UI shows each token's kind, agent, expiry and last use, and warns 7 days before expiry like GitHub connections.
 - The docs give a "connect your harness" page with the `claude mcp add` command, a `.mcp.json` example with `${ASHLOG_TOKEN}`, the tunnel setup for cloud loops and the stdio shim.
 - Who may create and revoke tokens joins the RBAC wishlist (#27).
+- A person's last full person token (a person token that is not read-only, revoked or expired) cannot be revoked: the core refuses with `last_person_token` (409) until they make another, and the UI disables its Revoke button (#176). Read-only person tokens do not count, because they cannot make a new token. Expiry can still leave a person with none; the recovery path is a restart, which prints a setup code while no full person token exists install-wide.

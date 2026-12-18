@@ -37,6 +37,7 @@ describe("AshlogError", () => {
       "label_archived",
       "label_name_taken",
       "label_other_board",
+      "last_person_token",
       "link_cycle",
       "link_invalid",
       "not_an_epic",

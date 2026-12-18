@@ -61,6 +61,7 @@ describe("API tokens", () => {
       NOW,
     );
     createToken(db, DEFAULT_PERSON, { kind: "agent", name: "night", agent: "night-loop-2" }, NOW);
+    createToken(db, DEFAULT_PERSON, { kind: "person", name: "laptop" }, NOW);
     const gone = createToken(db, DEFAULT_PERSON, { kind: "person", name: "old" }, NOW);
     revokeToken(db, DEFAULT_PERSON, gone.id, NOW);
     authenticate(db, p.secret, later(1));
@@ -73,6 +74,7 @@ describe("API tokens", () => {
         lastUsedAt: later(1).toISOString(),
       },
       { name: "night", kind: "agent", agent: "night-loop-2", readOnly: false, lastUsedAt: null },
+      { name: "laptop", kind: "person", lastPersonToken: true },
     ]);
   });
 
@@ -104,6 +106,64 @@ describe("API tokens", () => {
   });
 });
 
+describe("the last full person token", () => {
+  const make = (
+    db: ReturnType<typeof createTestDatabase>,
+    input: { name: string; readOnly?: boolean; expiresInDays?: number },
+  ) => createToken(db, DEFAULT_PERSON, { kind: "person", ...input }, NOW);
+
+  it("cannot be revoked until another full person token exists", () => {
+    const db = createTestDatabase();
+    const only = make(db, { name: "laptop" });
+    expect(only.lastPersonToken).toBe(true);
+    expect(() => revokeToken(db, DEFAULT_PERSON, only.id, NOW)).toThrow(
+      expect.objectContaining({
+        code: "last_person_token",
+        status: 409,
+        message: expect.stringContaining('"laptop"'),
+        hint: "Make another person token first, then revoke this one.",
+      }),
+    );
+    const other = make(db, { name: "desktop" });
+    expect(other.lastPersonToken).toBe(false);
+    expect(listTokens(db, DEFAULT_PERSON, NOW).map((t) => t.lastPersonToken)).toEqual([
+      false,
+      false,
+    ]);
+    revokeToken(db, DEFAULT_PERSON, only.id, NOW);
+    expect(listTokens(db, DEFAULT_PERSON, NOW)).toMatchObject([
+      { name: "desktop", lastPersonToken: true },
+    ]);
+    fails(() => revokeToken(db, DEFAULT_PERSON, other.id, NOW), "last_person_token");
+  });
+
+  it("read-only, expired and agent tokens never count as the other one", () => {
+    const db = createTestDatabase();
+    const only = make(db, { name: "laptop" });
+    make(db, { name: "phone", readOnly: true });
+    make(db, { name: "short", expiresInDays: 1 });
+    createToken(db, DEFAULT_PERSON, { kind: "agent", name: "a", agent: "loop" }, NOW);
+    fails(() => revokeToken(db, DEFAULT_PERSON, only.id, later(2)), "last_person_token");
+  });
+
+  it("read-only, agent and expired tokens can always be revoked", () => {
+    const db = createTestDatabase();
+    const ro = make(db, { name: "phone", readOnly: true });
+    const agent = createToken(db, DEFAULT_PERSON, { kind: "agent", name: "a", agent: "loop" }, NOW);
+    const expired = make(db, { name: "short", expiresInDays: 1 });
+    expect(ro.lastPersonToken).toBe(false);
+    revokeToken(db, DEFAULT_PERSON, ro.id, NOW);
+    revokeToken(db, DEFAULT_PERSON, agent.id, NOW);
+    revokeToken(db, DEFAULT_PERSON, expired.id, later(2));
+    expect(listTokens(db, DEFAULT_PERSON, later(2))).toEqual([]);
+  });
+
+  it("an unknown or already revoked token is still not_found", () => {
+    const db = createTestDatabase();
+    fails(() => revokeToken(db, DEFAULT_PERSON, 99, NOW), "not_found");
+  });
+});
+
 describe("setup code", () => {
   it("trades once for the first person token while none exists", () => {
     const db = createTestDatabase();
@@ -123,6 +183,16 @@ describe("setup code", () => {
     fails(() => exchangeSetupCode(db, { code: old }, NOW), "unauthorized");
     createToken(db, DEFAULT_PERSON, { kind: "person", name: "made" }, NOW);
     fails(() => exchangeSetupCode(db, { code: fresh }, NOW), "unauthorized");
+    expect(issueSetupCode(db, NOW)).toBeUndefined();
+  });
+
+  it("read-only person tokens alone do not stop the setup code", () => {
+    const db = createTestDatabase();
+    createToken(db, DEFAULT_PERSON, { kind: "person", name: "ro", readOnly: true }, NOW);
+    const code = issueSetupCode(db, NOW);
+    expect(code).toEqual(expect.any(String));
+    const full = exchangeSetupCode(db, { code: code as string }, NOW);
+    expect(full).toMatchObject({ kind: "person", readOnly: false, lastPersonToken: true });
     expect(issueSetupCode(db, NOW)).toBeUndefined();
   });
 

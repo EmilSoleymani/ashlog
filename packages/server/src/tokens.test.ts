@@ -52,6 +52,20 @@ describe("tokens over HTTP", () => {
     });
   });
 
+  it("POST /tokens/{id}/revoke refuses the last full person token with 409", async () => {
+    const { send } = setup();
+    const { tokens } = (await (await send("GET", "/tokens")).json()) as {
+      tokens: { id: number; lastPersonToken: boolean }[];
+    };
+    expect(tokens).toMatchObject([{ lastPersonToken: true }]);
+    const res = await send("POST", `/tokens/${tokens[0]?.id}/revoke`);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      code: "last_person_token",
+      hint: "Make another person token first, then revoke this one.",
+    });
+  });
+
   it("POST /setup/token trades the setup code once, with no token", async () => {
     const { db, send } = setup(false);
     const code = issueSetupCode(db) as string;

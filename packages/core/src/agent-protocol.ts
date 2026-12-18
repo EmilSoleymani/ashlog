@@ -26,6 +26,7 @@ const MEANINGS: Record<ErrorCode, string> = {
   unauthorized: "Send a live API token as `Authorization: Bearer`.",
   token_read_only: "The token is read-only; use one that may write.",
   person_only: "Only a person token may do this.",
+  last_person_token: "That is your last full-access person token; make another before revoking it.",
   agent_only: "Only an agent token may do this.",
   outside_held_issue:
     "An agent changes only its held issue, its own sub-issues under it, links involving it and its epic's notes; comment instead.",
