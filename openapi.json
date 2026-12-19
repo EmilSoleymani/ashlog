@@ -5322,6 +5322,126 @@
             "description": "Generic webhooks: true replaces the signing secret; the response shows it once"
           }
         }
+      },
+      "GitHubConnection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "token"
+            ]
+          },
+          "account": {
+            "type": "string"
+          },
+          "tokenType": {
+            "type": "string",
+            "enum": [
+              "fine_grained",
+              "classic"
+            ]
+          },
+          "token": {
+            "type": "string",
+            "description": "******** for a stored token, or the env: reference as saved",
+            "example": "********"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "classic_token",
+                    "never_expires",
+                    "expires_soon",
+                    "expired"
+                  ]
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "danger",
+                    "warning"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "severity",
+                "message"
+              ]
+            },
+            "description": "classic_token (danger: the red 'not recommended' banner), never_expires, expires_soon (from 7 days before) or expired"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "account",
+          "tokenType",
+          "token",
+          "expiresAt",
+          "repos",
+          "warnings",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "AddGitHubConnection": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A GitHub personal access token: fine-grained (github_pat_..., read-only and with an expiry) or classic (ghp_..., not recommended), or env:ASHLOG_SECRET_<NAME> to read it from that server variable. Never shown again after saving.",
+            "example": "github_pat_11A..."
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "ReplaceGitHubToken": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Replaces the token. A GitHub personal access token: fine-grained (github_pat_..., read-only and with an expiry) or classic (ghp_..., not recommended), or env:ASHLOG_SECRET_<NAME> to read it from that server variable. Never shown again after saving.",
+            "example": "github_pat_11A..."
+          }
+        },
+        "required": [
+          "token"
+        ]
       }
     },
     "parameters": {}
@@ -9798,6 +9918,223 @@
           },
           "404": {
             "description": "No such board, or no such channel on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github/connections": {
+      "get": {
+        "summary": "List GitHub connections, tokens masked (people only)",
+        "responses": {
+          "200": {
+            "description": "Oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "connections": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/GitHubConnection"
+                      }
+                    }
+                  },
+                  "required": [
+                    "connections"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot see or set up GitHub connections (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a GitHub connection with a personal access token (people only)",
+        "description": "Asks GitHub whose token it is, its expiry and the repos it reaches.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddGitHubConnection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new connection, its token masked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields (validation_failed); a token GitHub refuses, that is not a personal access token, or a fine-grained one that can write or never expires (github_token_refused); an env: name not starting with ASHLOG_SECRET_ (secret_env_invalid) or not set (secret_env_missing)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot see or set up GitHub connections (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub could not be reached or failed (github_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github/connections/{id}": {
+      "patch": {
+        "summary": "Replace a GitHub connection's token (people only)",
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 1
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceGitHubToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The connection with what GitHub says about the new token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields (validation_failed); a token GitHub refuses, that is not a personal access token, or a fine-grained one that can write or never expires (github_token_refused); an env: name not starting with ASHLOG_SECRET_ (secret_env_invalid) or not set (secret_env_missing)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot see or set up GitHub connections (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub could not be reached or failed (github_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a GitHub connection and its token; links are kept (people only)",
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 1
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The connection is removed"
+          },
+          "403": {
+            "description": "Agent tokens cannot see or set up GitHub connections (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connection",
             "content": {
               "application/json": {
                 "schema": {

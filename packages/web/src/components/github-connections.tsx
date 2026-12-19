@@ -1,0 +1,233 @@
+import { queryOptions, useQuery } from "@tanstack/react-query";
+import type { InferResponseType } from "hono/client";
+import { ShieldAlert, TriangleAlert } from "lucide-react";
+import { type FormEvent, useState } from "react";
+import { api, ok } from "@/lib/api.ts";
+import {
+  buttonClass,
+  InlineError,
+  inputClass,
+  primaryClass,
+  Section,
+  useSettingsWrite,
+} from "./settings-ui.tsx";
+
+type Connection = InferResponseType<typeof api.github.connections.$get, 200>["connections"][number];
+
+const TOKEN_HINT =
+  "A fine-grained token (github_pat_...) with read-only permissions and an expiry, or " +
+  "env:ASHLOG_SECRET_<NAME> to read it from the server. Never shown again.";
+
+const connectionsQuery = queryOptions({
+  queryKey: ["github", "connections"],
+  queryFn: async () =>
+    (await ok<{ connections: Connection[] }>(await api.github.connections.$get())).connections,
+});
+
+const dateOf = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+
+/** The token field and its hint, shared by Add and Replace. */
+function TokenField(props: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <label className="flex flex-col gap-1">
+        {props.label}
+        <input
+          required
+          type="password"
+          autoComplete="off"
+          value={props.value}
+          onChange={(e) => props.onChange(e.target.value)}
+          placeholder="github_pat_..."
+          aria-describedby={`${props.id}-hint`}
+          className={inputClass}
+        />
+      </label>
+      <span id={`${props.id}-hint`} className="text-xs text-muted-foreground">
+        {TOKEN_HINT}
+      </span>
+    </div>
+  );
+}
+
+/** Add a token connection; Ashlog checks the token with GitHub before saving it. */
+function AddConnectionForm(props: { onDone: () => void }) {
+  const [token, setToken] = useState("");
+  const add = useSettingsWrite(async () =>
+    ok<Connection>(await api.github.connections.$post({ json: { token } })),
+  );
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    add.mutate(undefined, { onSuccess: props.onDone });
+  };
+  return (
+    <form onSubmit={submit} aria-label="New GitHub connection" className="flex flex-col gap-3">
+      <TokenField
+        id="new-github-token"
+        label="Personal access token"
+        value={token}
+        onChange={setToken}
+      />
+      <InlineError error={add.error} />
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={props.onDone} className={buttonClass}>
+          Cancel
+        </button>
+        <button type="submit" disabled={add.isPending} className={primaryClass}>
+          {add.isPending ? "Checking with GitHub..." : "Add connection"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ConnectionRow({ connection }: { connection: Connection }) {
+  const param = { id: String(connection.id) };
+  const [replacing, setReplacing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [token, setToken] = useState("");
+  const replace = useSettingsWrite(async () =>
+    ok<Connection>(await api.github.connections[":id"].$patch({ param, json: { token } })),
+  );
+  const remove = useSettingsWrite(async () => {
+    const res = await api.github.connections[":id"].$delete({ param });
+    if (!res.ok) await ok(res);
+  });
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    replace.mutate(undefined, {
+      onSuccess: () => {
+        setReplacing(false);
+        setToken("");
+      },
+    });
+  };
+  const name = `${connection.account} token`;
+  return (
+    <li aria-label={name} className="flex flex-col gap-2 py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">{connection.account}</span>
+        <span className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">
+          {connection.tokenType === "classic" ? "Classic token" : "Fine-grained token"}
+        </span>
+        <span className="text-xs text-muted-foreground">
+          {connection.expiresAt ? `Expires ${dateOf(connection.expiresAt)}` : "Never expires"} ·{" "}
+          {connection.repos.length} repo{connection.repos.length === 1 ? "" : "s"} ·{" "}
+          <span className="font-mono">{connection.token}</span>
+        </span>
+      </div>
+      {connection.warnings.map((w) =>
+        w.severity === "danger" ? (
+          <p
+            key={w.code}
+            role="alert"
+            className="flex gap-2 rounded-md border border-red-300 bg-red-50 p-2 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200"
+          >
+            <ShieldAlert className="size-4 shrink-0" aria-hidden />
+            {w.message}
+          </p>
+        ) : (
+          <p key={w.code} className="flex gap-2 text-sm text-amber-900 dark:text-amber-200">
+            <TriangleAlert className="size-4 shrink-0" aria-hidden />
+            {w.message}
+          </p>
+        ),
+      )}
+      {connection.repos.length > 0 && (
+        <p className="text-xs text-muted-foreground">{connection.repos.join(", ")}</p>
+      )}
+      {replacing ? (
+        <form onSubmit={submit} aria-label={`Replace ${name}`} className="flex flex-col gap-3">
+          <TokenField
+            id={`replace-${connection.id}`}
+            label="New token"
+            value={token}
+            onChange={setToken}
+          />
+          <InlineError error={replace.error} />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setReplacing(false)} className={buttonClass}>
+              Cancel
+            </button>
+            <button type="submit" disabled={replace.isPending} className={primaryClass}>
+              {replace.isPending ? "Checking with GitHub..." : "Replace token"}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setReplacing(true)} className={buttonClass}>
+            Replace token
+          </button>
+          {removing ? (
+            <span className="flex items-center gap-2 text-sm">
+              Remove this connection and its token? Links are kept.
+              <button
+                type="button"
+                disabled={remove.isPending}
+                onClick={() => remove.mutate()}
+                className="rounded-md bg-destructive px-2.5 py-1.5 text-sm font-medium text-white"
+              >
+                Remove
+              </button>
+              <button type="button" onClick={() => setRemoving(false)} className={buttonClass}>
+                Keep
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setRemoving(true)}
+              className={`${buttonClass} text-destructive`}
+            >
+              Remove...
+            </button>
+          )}
+          <InlineError error={remove.error} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** The install's GitHub connections (ADR 0006): token connections for now. */
+export function GitHubConnections() {
+  const connections = useQuery(connectionsQuery);
+  const [adding, setAdding] = useState(false);
+  const list = connections.data ?? [];
+  return (
+    <Section title="GitHub connections">
+      <p className="text-sm text-muted-foreground">
+        Ashlog reads pull requests and CI from GitHub through these. It never writes to GitHub.
+      </p>
+      <InlineError error={connections.error} />
+      {connections.isSuccess && list.length === 0 && !adding && (
+        <p className="text-sm text-muted-foreground">No GitHub connections yet.</p>
+      )}
+      {list.length > 0 && (
+        <ul aria-label="GitHub connections" className="divide-y">
+          {list.map((c) => (
+            <ConnectionRow key={c.id} connection={c} />
+          ))}
+        </ul>
+      )}
+      {adding ? (
+        <AddConnectionForm onDone={() => setAdding(false)} />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className={`${buttonClass} self-start`}
+        >
+          Add token connection
+        </button>
+      )}
+    </Section>
+  );
+}
