@@ -24,6 +24,7 @@ import {
   handBack,
   heartbeat,
   listBoards,
+  listWatchedRepos,
   type Notifier,
   QuestionResultSchema,
   RunSchema,
@@ -35,6 +36,7 @@ import {
   searchIssues,
   startRun,
   VERSION,
+  WatchedRepoSchema,
 } from "@ashlog/core";
 import {
   type CallToolResult,
@@ -246,6 +248,18 @@ export const WORKFLOW_TOOLS: readonly AnyTool[] = [
     kinds: EVERYONE,
     annotations: READ,
     run: (db, _actor, args) => getBoard(db, args.key),
+  }),
+  tool({
+    name: "list_watched_repos",
+    title: "List a board's watched repos",
+    description:
+      "List the GitHub repos (owner/name) a board watches, oldest first; isDefault marks its " +
+      "default repo. People change them in board settings.",
+    input: z.object({ key: z.string().describe("The board key, such as ASH") }),
+    output: z.object({ repos: z.array(WatchedRepoSchema) }),
+    kinds: EVERYONE,
+    annotations: READ,
+    run: (db, actor, args) => ({ repos: listWatchedRepos(db, actor, args.key) }),
   }),
   tool({
     name: "search_issues",

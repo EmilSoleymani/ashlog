@@ -18,7 +18,7 @@ const TOKEN_HINT =
   "A fine-grained token (github_pat_...) with read-only permissions and an expiry, or " +
   "env:ASHLOG_SECRET_<NAME> to read it from the server. Never shown again.";
 
-const connectionsQuery = queryOptions({
+export const connectionsQuery = queryOptions({
   queryKey: ["github", "connections"],
   queryFn: async () =>
     (await ok<{ connections: Connection[] }>(await api.github.connections.$get())).connections,

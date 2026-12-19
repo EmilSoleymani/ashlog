@@ -52,6 +52,7 @@ describe("AshlogError", () => {
       "question_closed",
       "questions_open",
       "rate_limited",
+      "repo_not_reachable",
       "run_holds_claim",
       "run_required",
       "secret_env_invalid",

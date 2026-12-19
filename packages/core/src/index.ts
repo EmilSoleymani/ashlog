@@ -420,3 +420,16 @@ export {
   TokenSchema,
 } from "./tokens.ts";
 export { VERSION } from "./version.ts";
+export {
+  listWatchedRepos,
+  reachableRepos,
+  type UpdateWatchedRepoInput,
+  UpdateWatchedRepoSchema,
+  unwatchRepo,
+  updateWatchedRepo,
+  type WatchedRepo,
+  WatchedRepoSchema,
+  type WatchRepoInput,
+  WatchRepoSchema,
+  watchRepo,
+} from "./watched-repos.ts";
