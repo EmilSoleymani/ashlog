@@ -170,6 +170,23 @@ export {
   githubApiUrl,
 } from "./github.ts";
 export {
+  appJwt,
+  type ConvertGitHubAppInput,
+  ConvertGitHubAppSchema,
+  checkGitHubAppInstall,
+  convertGitHubApp,
+  GITHUB_APP_PERMISSIONS,
+  GITHUB_APP_RETURN_PATH,
+  type GitHubAppManifest,
+  GitHubAppManifestSchema,
+  githubWebUrl,
+  installationToken,
+  MANIFEST_TTL_MS,
+  type StartGitHubAppInput,
+  StartGitHubAppSchema,
+  startGitHubApp,
+} from "./github-apps.ts";
+export {
   type AddGitHubConnectionInput,
   AddGitHubConnectionSchema,
   addGitHubConnection,

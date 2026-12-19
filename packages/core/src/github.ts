@@ -14,7 +14,7 @@ export function githubApiUrl(env: Record<string, string | undefined> = process.e
 }
 
 export interface GitHubClientOptions {
-  /** The credential a connection hands the client: a token, or a function that fetches one. */
+  /** The credential a connection hands the client: a token, or a function that fetches one; "" sends none. */
   credential: string | (() => string | Promise<string>);
   /** The API base URL; defaults to `githubApiUrl()`. */
   baseUrl?: string;
@@ -66,6 +66,19 @@ interface Cached {
 
 const RETRY_STATUSES = new Set([403, 429]);
 
+/**
+ * POSTs that only trade credentials and change nothing on GitHub: the App
+ * manifest conversion and installation tokens. They are allowed while
+ * write-back is off.
+ */
+const AUTH_POSTS = [
+  /^\/app-manifests\/[^/]+\/conversions$/,
+  /^\/app\/installations\/\d+\/access_tokens$/,
+];
+
+const isAuthPost = (verb: string, path: string) =>
+  verb === "POST" && AUTH_POSTS.some((re) => re.test(path.split("?")[0] ?? ""));
+
 /** How long GitHub asks us to wait, in ms, from rate-limit headers; undefined when it does not. */
 function rateLimitWait(headers: Headers, now: number): number | undefined {
   const retryAfter = headers.get("retry-after");
@@ -112,7 +125,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
     body?: unknown,
   ): Promise<GitHubResponse<T>> {
     const verb = method.toUpperCase();
-    if (verb !== "GET" && !options.writeBack) {
+    if (verb !== "GET" && !options.writeBack && !isAuthPost(verb, path)) {
       throw new AshlogError(
         "github_read_only",
         `Ashlog is read-only on GitHub: refused ${verb} ${path}.`,
@@ -125,9 +138,10 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
       await waitFor(url);
       const headers: Record<string, string> = {
         accept: "application/vnd.github+json",
-        authorization: `Bearer ${await credential()}`,
         "x-github-api-version": "2022-11-28",
       };
+      const secret = await credential();
+      if (secret) headers.authorization = `Bearer ${secret}`;
       if (cached) headers["if-none-match"] = cached.etag;
       if (body !== undefined) headers["content-type"] = "application/json";
       sent++;

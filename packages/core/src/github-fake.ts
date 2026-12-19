@@ -4,7 +4,12 @@
 // ETag, and can be told to answer the next request with any status and
 // headers (rate limits, poll intervals). Every GitHub test runs against it,
 // never github.com. Point Ashlog at it with ASHLOG_GITHUB_API_URL.
-import { createHash } from "node:crypto";
+//
+// It also plays GitHub's App pages: posting a manifest to /settings/apps/new
+// creates the App at once (as if the person clicked "Create GitHub App") and
+// redirects back with a code; /apps/{slug}/installations/new installs it on
+// every repo of its owner. JWTs and installation tokens are checked for real.
+import { createHash, generateKeyPairSync, randomBytes, verify } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -35,9 +40,25 @@ export interface CannedResponse {
   body?: unknown;
 }
 
+/** A GitHub App the fake made from a manifest. */
+interface FakeApp {
+  id: number;
+  slug: string;
+  owner: string;
+  manifest: Json;
+  pem: string;
+  publicKey: string;
+  webhookSecret: string;
+  installations: { id: number; account: string; repos: string[] }[];
+}
+
 export interface FakeGitHub {
   /** The API base URL, for ASHLOG_GITHUB_API_URL or a client's `baseUrl`. */
   url: string;
+  /** Who is signed in to the fake's web pages: the owner of an App made for a personal account. */
+  login: string;
+  /** The Apps made from manifests, by id. */
+  apps: Map<number, FakeApp>;
   /** Every request received, in order (method and path with query). */
   requests: { method: string; path: string; authorization?: string; ifNoneMatch?: string }[];
   /** Adds a repo, `owner/name`. */
@@ -63,6 +84,11 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   const requests: FakeGitHub["requests"] = [];
   const headers: Record<string, string> = {};
   const tokens = new Map<string, FakeToken>();
+  const apps = new Map<number, FakeApp>();
+  /** Manifest codes not yet converted, and the App each one makes. */
+  const codes = new Map<string, number>();
+  /** Installation tokens handed out, and their installation and expiry. */
+  const installTokens = new Map<string, { installation: number; expires: number }>();
   let nextId = 1;
 
   function repoOf(fullName: string): FakeRepo {
@@ -144,8 +170,122 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     res.end(body === undefined ? undefined : JSON.stringify(body));
   }
 
-  function handle(req: IncomingMessage, res: ServerResponse): void {
+  const bearer = (auth?: string) => auth?.replace(/^(Bearer|token) /i, "") ?? "";
+
+  /** The App a JWT was signed for, if its signature, issuer and expiry hold. */
+  function appOfJwt(auth?: string): FakeApp | undefined {
+    const [head, payload, sig] = bearer(auth).split(".");
+    if (!head || !payload || !sig) return undefined;
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString()) as Json;
+    const app = apps.get(Number(claims.iss));
+    if (!app || Number(claims.exp) * 1000 < Date.now()) return undefined;
+    const data = Buffer.from(`${head}.${payload}`);
+    const ok = verify("RSA-SHA256", data, app.publicKey, Buffer.from(sig, "base64url"));
+    return ok ? app : undefined;
+  }
+
+  const installationOf = (id: number) =>
+    [...apps.values()].flatMap((a) => a.installations).find((i) => i.id === id);
+
+  const redirect = (res: ServerResponse, location: string) => {
+    res.writeHead(302, { location });
+    res.end();
+  };
+
+  /** The App pages and App API; undefined when the request is not one of them. */
+  function appRoute(req: IncomingMessage, url: URL, body: string): CannedResponse | undefined {
+    const path = url.pathname;
+    const created = path.match(/^(?:\/organizations\/([^/]+))?\/settings\/apps\/new$/);
+    if (req.method === "POST" && created) {
+      const manifest = JSON.parse(new URLSearchParams(body).get("manifest") ?? "{}") as Json;
+      const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+      const id = nextId++;
+      const slug = `${String(manifest.name ?? "app")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")}-${id}`;
+      apps.set(id, {
+        id,
+        slug,
+        owner: created[1] ?? fake.login,
+        manifest,
+        pem: privateKey.export({ type: "pkcs1", format: "pem" }).toString(),
+        publicKey: publicKey.export({ type: "spki", format: "pem" }).toString(),
+        webhookSecret: randomBytes(20).toString("hex"),
+        installations: [],
+      });
+      const code = randomBytes(10).toString("hex");
+      codes.set(code, id);
+      const state = url.searchParams.get("state") ?? "";
+      const back = `${manifest.redirect_url}?code=${code}&state=${encodeURIComponent(state)}`;
+      return { status: 302, headers: { location: back } };
+    }
+    const conversion = path.match(/^\/app-manifests\/([^/]+)\/conversions$/);
+    if (req.method === "POST" && conversion) {
+      const app = apps.get(codes.get(conversion[1] ?? "") ?? 0);
+      if (!app) return { status: 404, headers, body: { message: "Not Found" } };
+      codes.delete(conversion[1] ?? "");
+      const { pem, webhookSecret, id, slug, owner } = app;
+      const htmlUrl = `${fake.url}/apps/${slug}`;
+      const answer = { id, slug, name: app.manifest.name, owner: { login: owner } };
+      return {
+        status: 201,
+        headers,
+        body: { ...answer, html_url: htmlUrl, pem, webhook_secret: webhookSecret },
+      };
+    }
+    const install = path.match(/^\/apps\/([^/]+)\/installations\/new$/);
+    if (req.method === "GET" && install) {
+      const app = [...apps.values()].find((a) => a.slug === install[1]);
+      if (!app) return { status: 404, headers, body: { message: "Not Found" } };
+      const owned = [...repos.values()]
+        .map((r) => String(r.repo.full_name))
+        .filter((name) => name.toLowerCase().startsWith(`${app.owner.toLowerCase()}/`));
+      const installation = { id: nextId++, account: app.owner, repos: owned };
+      app.installations = [installation];
+      const setup = app.manifest.setup_url;
+      const to = setup ? `${setup}?installation_id=${installation.id}&setup_action=install` : "/";
+      return { status: 302, headers: { location: to } };
+    }
+    if (req.method === "GET" && path === "/app/installations") {
+      const app = appOfJwt(req.headers.authorization);
+      if (!app)
+        return { status: 401, headers, body: { message: "A JSON web token could not be decoded" } };
+      const body = app.installations.map((i) => ({
+        id: i.id,
+        app_id: app.id,
+        account: { login: i.account },
+      }));
+      return { status: 200, headers, body };
+    }
+    const access = path.match(/^\/app\/installations\/(\d+)\/access_tokens$/);
+    if (req.method === "POST" && access) {
+      const app = appOfJwt(req.headers.authorization);
+      const id = Number(access[1]);
+      if (!app?.installations.some((i) => i.id === id)) {
+        return { status: 401, headers, body: { message: "Bad credentials" } };
+      }
+      const token = `ghs_${randomBytes(12).toString("hex")}`;
+      const expires = Date.now() + 60 * 60 * 1000;
+      installTokens.set(token, { installation: id, expires });
+      return { status: 201, headers, body: { token, expires_at: new Date(expires).toISOString() } };
+    }
+    if (req.method === "GET" && path === "/installation/repositories") {
+      const held = installTokens.get(bearer(req.headers.authorization));
+      const installation = held && held.expires > Date.now() && installationOf(held.installation);
+      if (!installation) return { status: 401, headers, body: { message: "Bad credentials" } };
+      const perPage = Number(url.searchParams.get("per_page") ?? 30);
+      const page = Number(url.searchParams.get("page") ?? 1);
+      const all = installation.repos.map((name) => repoOf(name).repo);
+      const repositories = all.slice((page - 1) * perPage, page * perPage);
+      return { status: 200, headers, body: { total_count: all.length, repositories } };
+    }
+    return undefined;
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? "/", "http://fake.github");
+    let body = "";
+    for await (const chunk of req) body += chunk;
     const ifNoneMatch = req.headers["if-none-match"];
     requests.push({
       method: req.method ?? "GET",
@@ -154,8 +294,13 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       ...(typeof ifNoneMatch === "string" ? { ifNoneMatch } : {}),
     });
     const next = canned.shift();
+    const app = next ? undefined : appRoute(req, url, body);
     if (next) {
       send(res, next.status, next.headers ?? {}, next.body);
+    } else if (app?.status === 302) {
+      redirect(res, app.headers?.location ?? "/");
+    } else if (app) {
+      send(res, app.status, app.headers ?? {}, app.body);
     } else if (req.method !== "GET") {
       send(res, 405, headers, { message: "The fake GitHub only answers GET." });
     } else if (url.pathname === "/user" || url.pathname === "/user/repos") {
@@ -171,12 +316,14 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     }
   }
 
-  const server = createServer(handle);
+  const server = createServer((req, res) => void handle(req, res));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
 
-  return {
+  const fake: FakeGitHub = {
     url: `http://127.0.0.1:${port}`,
+    login: "octo",
+    apps,
     requests,
     headers,
     addRepo(fullName, fields = {}) {
@@ -224,4 +371,5 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         server.close((err) => (err ? reject(err) : resolve()));
       }),
   };
+  return fake;
 }

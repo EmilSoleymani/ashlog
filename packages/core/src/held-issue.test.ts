@@ -319,6 +319,18 @@ describe("every core write is guarded", () => {
       code: "person_only",
       call: (db, a) => core.removeGitHubConnection(db, a, 1),
     },
+    startGitHubApp: {
+      code: "person_only",
+      call: (db, a) => core.startGitHubApp(db, channels, a, { origin: "http://127.0.0.1:3000" }),
+    },
+    convertGitHubApp: {
+      code: "person_only",
+      call: (db, a) => core.convertGitHubApp(db, channels, a, "state", { code: "x" }),
+    },
+    checkGitHubAppInstall: {
+      code: "person_only",
+      call: (db, a) => core.checkGitHubAppInstall(db, channels, a, 1),
+    },
     createToken: {
       code: "person_only",
       call: (db, a) => core.createToken(db, a, { kind: "person", name: "x" }),

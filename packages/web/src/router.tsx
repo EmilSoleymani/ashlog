@@ -8,6 +8,7 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { AppShell } from "./components/app-shell.tsx";
+import { GitHubAppReturn } from "./components/github-app.tsx";
 import { isSignedOut } from "./lib/api.ts";
 import { filtersOf, validateListSearch } from "./lib/list-search.ts";
 import { boardsQuery } from "./lib/queries.ts";
@@ -209,6 +210,32 @@ const settingsRoute = createRoute({
   },
 });
 
+/** Where GitHub sends the browser back after creating or installing a GitHub App. */
+const githubAppRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "settings/github-app",
+  staticData: { crumb: "Settings" },
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { code?: string; state?: string; installation_id?: string } => ({
+    ...(typeof search.code === "string" ? { code: search.code } : {}),
+    ...(typeof search.state === "string" ? { state: search.state } : {}),
+    ...(search.installation_id !== undefined
+      ? { installation_id: String(search.installation_id) }
+      : {}),
+  }),
+  component: function GitHubAppPage() {
+    const { code, state, installation_id } = githubAppRoute.useSearch();
+    return (
+      <GitHubAppReturn
+        {...(code ? { code } : {})}
+        {...(state ? { state } : {})}
+        installed={installation_id !== undefined}
+      />
+    );
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   signInRoute,
   shellRoute.addChildren([
@@ -217,6 +244,7 @@ const routeTree = rootRoute.addChildren([
     questionsRoute,
     rosterRoute,
     settingsRoute,
+    githubAppRoute,
   ]),
 ]);
 

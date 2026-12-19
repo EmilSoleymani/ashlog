@@ -518,7 +518,7 @@ export const notificationAttempts = sqliteTable(
   (t) => [index("notification_attempts_channel_id").on(t.channelId, t.id)],
 );
 
-export const GITHUB_CONNECTION_KINDS = ["token"] as const;
+export const GITHUB_CONNECTION_KINDS = ["token", "app"] as const;
 export const GITHUB_TOKEN_TYPES = ["fine_grained", "classic"] as const;
 
 // One link between Ashlog and one GitHub account (CONTEXT.md: GitHub
@@ -526,18 +526,37 @@ export const GITHUB_TOKEN_TYPES = ["fine_grained", "classic"] as const;
 // personal access token is a channel-style secret: `token_box` (sealed) or
 // `token_env` (an ASHLOG_SECRET_* variable); exactly one is set. `account`,
 // `token_type`, `expires_at` and `repos` (a JSON array of owner/name) are what
-// GitHub said about the token when it was last saved.
+// GitHub said about the token when it was last saved. An app connection (made
+// with the manifest flow) has no token: it keeps the App's id, slug and page,
+// its private key and webhook secret sealed, and once installed the
+// installation id; `account` and `repos` are then the installation's.
 export const githubConnections = sqliteTable("github_connections", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   kind: text("kind", { enum: GITHUB_CONNECTION_KINDS }).notNull(),
   account: text("account").notNull(),
-  tokenType: text("token_type", { enum: GITHUB_TOKEN_TYPES }).notNull(),
+  tokenType: text("token_type", { enum: GITHUB_TOKEN_TYPES }),
   tokenBox: text("token_box"),
   tokenEnv: text("token_env"),
   expiresAt: text("expires_at"),
   repos: text("repos").notNull(),
+  appId: integer("app_id"),
+  appSlug: text("app_slug"),
+  appUrl: text("app_url"),
+  keyBox: text("key_box"),
+  webhookSecretBox: text("webhook_secret_box"),
+  installationId: integer("installation_id"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
+});
+
+// A GitHub App manifest sent to GitHub and not yet converted (ADR 0006). The
+// person's browser brings `state` back with GitHub's code; a state works once
+// and only until `expires_at` (GitHub's codes last an hour).
+export const githubAppManifests = sqliteTable("github_app_manifests", {
+  state: text("state").primaryKey(),
+  organization: text("organization"),
+  createdAt: text("created_at").notNull(),
+  expiresAt: text("expires_at").notNull(),
 });
 
 // Where a question stands (CONTEXT.md: Question, Answer, Withdrawn).
