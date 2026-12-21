@@ -34,6 +34,8 @@ export const ActivitySchema = z.object({
   channelId: z.number().int().nullable(),
   /** The question, when one was asked. */
   questionId: z.number().int().nullable(),
+  /** The pull request, when one was linked to the issue or changed on GitHub. */
+  pullRequestId: z.number().int().nullable(),
   changes: z.record(z.string(), ChangeSchema),
   actor: ActorSchema,
   createdAt: z.string(),
@@ -71,6 +73,7 @@ interface ActivityEntry {
   noteId?: number;
   channelId?: number;
   questionId?: number;
+  pullRequestId?: number;
   action: ActivityAction;
   changes: Changes;
   at: string;
@@ -88,6 +91,7 @@ export function recordActivity(db: Database, actor: Actor, entry: ActivityEntry)
       noteId: entry.noteId ?? null,
       channelId: entry.channelId ?? null,
       questionId: entry.questionId ?? null,
+      pullRequestId: entry.pullRequestId ?? null,
       action: entry.action,
       changes: JSON.stringify(entry.changes),
       actorKind: actor.kind,
@@ -140,6 +144,7 @@ function page(db: Database, where: SQL | undefined, cursor: string | undefined):
       noteId: activity.noteId,
       channelId: activity.channelId,
       questionId: activity.questionId,
+      pullRequestId: activity.pullRequestId,
       changes: activity.changes,
       actorKind: activity.actorKind,
       actorId: activity.actorId,
@@ -164,6 +169,7 @@ function page(db: Database, where: SQL | undefined, cursor: string | undefined):
     noteId: r.noteId,
     channelId: r.channelId,
     questionId: r.questionId,
+    pullRequestId: r.pullRequestId,
     changes: JSON.parse(r.changes) as Changes,
     actor: toActor(r),
     createdAt: r.createdAt,

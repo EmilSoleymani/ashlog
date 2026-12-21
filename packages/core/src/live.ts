@@ -61,6 +61,8 @@ function feedOf(db: Database): Feed {
 export function liveEventFor(action: ActivityAction): LiveEventName {
   if (action === "comment.added") return "comment.added";
   if (action === "comment.edited") return "comment.changed";
+  // A pull request shows on its issues, so their pages refetch.
+  if (action.startsWith("pull_request.")) return "issue.changed";
   const kind = action.slice(0, action.indexOf("."));
   return `${kind}.changed` as LiveEventName;
 }

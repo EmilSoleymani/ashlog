@@ -20,6 +20,9 @@ export const DEFAULT_OWNER_ID = "default";
 /** The default owner acting as a person: the actor of every request until tokens land. */
 export const DEFAULT_PERSON: Actor = Object.freeze({ kind: "person", id: DEFAULT_OWNER_ID });
 
+/** GitHub itself: the actor of changes the pull request poller records (ADR 0007). */
+export const GITHUB_ACTOR: Actor = Object.freeze({ kind: "github", id: "GitHub" });
+
 /** Every write calls this first, so no write path can run without an actor. */
 export function checkActor(actor: unknown): Actor {
   const result = ActorSchema.safeParse(actor);

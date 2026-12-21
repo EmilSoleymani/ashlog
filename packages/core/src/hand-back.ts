@@ -6,10 +6,11 @@ import { getBoardRow } from "./board-rows.ts";
 import { claimChanges, placeIn, sendBack } from "./claims.ts";
 import { CommentSchema, commentBody, insertComment } from "./comments.ts";
 import type { Database } from "./db/index.ts";
-import { issuePullRequests, issues } from "./db/schema.ts";
+import { issues } from "./db/schema.ts";
 import { AshlogError, validationFailed } from "./errors.ts";
 import { getIssue, type Issue, IssueSchema, parse } from "./issues.ts";
 import type { Notifier } from "./notifications.ts";
+import { ensurePullRequest, linkPullRequest } from "./pull-requests.ts";
 import { AskQuestionSchema } from "./question-rows.ts";
 import { insertQuestions, QUESTION_HINT } from "./questions.ts";
 import { requireAgent, requireRun } from "./runs.ts";
@@ -18,8 +19,8 @@ import { requireAgent, requireRun } from "./runs.ts";
 // ends its claim, always with a summary posted as the run's comment: done moves
 // the issue to In review with the pull requests it opened, needs a person sets
 // Needs info when it asks questions (ADR 0004) and Ready for human when the
-// work itself needs a person, gave up is a send-back. Until GitHub connections arrive
-// (phase 5) the pull requests are stored as plain links on the issue.
+// work itself needs a person, gave up is a send-back. Each pull request becomes a
+// linked pull request record, which the poller keeps in sync.
 
 export const HAND_BACK_OUTCOMES = ["done", "needs_person", "gave_up"] as const;
 const PULL_REQUESTS_MAX = 20;
@@ -145,10 +146,10 @@ export function handBack(
       .where(eq(issues.id, issue.id))
       .run();
     if (done) {
-      db.insert(issuePullRequests)
-        .values(pulls.map((url) => ({ issueId: issue.id, url, runId, createdAt: at })))
-        .onConflictDoNothing()
-        .run();
+      for (const url of pulls) {
+        const pullRequestId = ensurePullRequest(db, url, at);
+        linkPullRequest(db, { issueId: issue.id, pullRequestId, source: "hand_back", runId }, at);
+      }
     }
     const questionIds = insertQuestions(db, run, issue, asked, at);
     if (questionIds.length > 0) {

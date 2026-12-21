@@ -9,7 +9,7 @@ export {
   listBoardActivity,
   listIssueActivity,
 } from "./activity.ts";
-export { type Actor, ActorSchema, DEFAULT_PERSON } from "./actors.ts";
+export { type Actor, ActorSchema, DEFAULT_PERSON, GITHUB_ACTOR } from "./actors.ts";
 export { agentProtocol } from "./agent-protocol.ts";
 export { archiveBoard, archiveIssue, restoreBoard, restoreIssue } from "./archive.ts";
 export {
@@ -321,6 +321,23 @@ export {
   TestSendResultSchema,
   TIMESTAMP_HEADER,
 } from "./notifications.ts";
+export {
+  CLOSED_POLL_MS,
+  createPullRequestPoller,
+  OPEN_POLL_MS,
+  type PollResult,
+  type PullRequestPoller,
+  startPullRequestPoller,
+} from "./pull-request-poller.ts";
+export {
+  type GitHubPull,
+  issueKeysIn,
+  type PullRequestState,
+  pullRequestState,
+  runIdInTrailer,
+  type SyncedPullRequest,
+  syncPullRequest,
+} from "./pull-requests.ts";
 export {
   QUESTION_PAGE_SIZE,
   type QuestionQueuePage,

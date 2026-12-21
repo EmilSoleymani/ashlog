@@ -87,7 +87,8 @@ export const columns = sqliteTable(
 export const TICKET_TYPES = ["epic", "story", "task", "bug", "spike"] as const;
 
 // The kinds of actor (CONTEXT.md: Actor). An agent actor's id is its agent name.
-export const ACTOR_KINDS = ["person", "agent"] as const;
+// "github" is GitHub itself, for changes the pull request poller makes (ADR 0007).
+export const ACTOR_KINDS = ["person", "agent", "github"] as const;
 
 // Whether and by whom an open issue can be picked up (CONTEXT.md: Readiness).
 export const READINESS = [
@@ -208,20 +209,58 @@ export const issueKeyAliases = sqliteTable(
   ],
 );
 
-// The pull requests a run listed when it handed an issue back done (CONTEXT.md:
-// Hand back), kept as plain links until GitHub connections arrive (phase 5).
-// `run_id` is the run that listed it. A link is listed once per issue.
-export const issuePullRequests = sqliteTable(
-  "issue_pull_requests",
+// The states a pull request can be in on GitHub, merged told apart from closed.
+export const PULL_REQUEST_STATES = ["draft", "open", "merged", "closed"] as const;
+
+// Ashlog's record of a GitHub pull request (CONTEXT.md: Linked pull request,
+// ADR 0007), kept up to date by the poller. `repo` is owner/name. A pull request
+// first known from a done hand-back has a null `state` until the poller sees it.
+// `run_id` is the run its `Ashlog-Run` trailer names, and so its agent.
+export const pullRequests = sqliteTable(
+  "pull_requests",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    repo: text("repo").notNull(),
+    number: integer("number").notNull(),
+    url: text("url").notNull(),
+    state: text("state", { enum: PULL_REQUEST_STATES }),
+    title: text("title"),
+    branch: text("branch"),
+    headSha: text("head_sha"),
+    author: text("author"),
+    runId: integer("run_id").references((): AnySQLiteColumn => runs.id),
+    openedAt: text("opened_at"),
+    closedAt: text("closed_at"),
+    mergedAt: text("merged_at"),
+    githubUpdatedAt: text("github_updated_at"),
+    syncedAt: text("synced_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("pull_requests_repo_number").on(sql`lower(${t.repo})`, t.number)],
+);
+
+// How a pull request came to be linked to an issue (ADR 0007).
+export const PULL_REQUEST_LINK_SOURCES = ["key", "hand_back", "hand"] as const;
+
+// Links between issues and pull requests; many-to-many. `run_id` is the run
+// whose done hand-back listed it.
+export const pullRequestLinks = sqliteTable(
+  "pull_request_links",
   {
     issueId: integer("issue_id")
       .notNull()
       .references(() => issues.id),
-    url: text("url").notNull(),
+    pullRequestId: integer("pull_request_id")
+      .notNull()
+      .references(() => pullRequests.id),
+    source: text("source", { enum: PULL_REQUEST_LINK_SOURCES }).notNull(),
     runId: integer("run_id").references((): AnySQLiteColumn => runs.id),
     createdAt: text("created_at").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.issueId, t.url] })],
+  (t) => [
+    primaryKey({ columns: [t.issueId, t.pullRequestId] }),
+    index("pull_request_links_pull_request").on(t.pullRequestId),
+  ],
 );
 
 // Blocked-by links (CONTEXT.md: Blocked by): `issue_id` is blocked by
@@ -285,6 +324,9 @@ export const ACTIVITY_ACTIONS = [
   "question.asked",
   "question.answered",
   "question.withdrawn",
+  "pull_request.linked",
+  "pull_request.updated",
+  "pull_request.merged",
 ] as const;
 
 // One change to a board or issue (CONTEXT.md: Activity). Append-only: the core
@@ -294,7 +336,8 @@ export const ACTIVITY_ACTIONS = [
 // `comment_id` the comment of a comment.* change, and `note_id` the epic note
 // of an epic_note.* change. `channel_id` names the notification channel of a
 // channel.* change; no foreign key, because removed channels keep their activity.
-// `question_id` names the question of a question.* change.
+// `question_id` names the question of a question.* change, and
+// `pull_request_id` the pull request of a pull_request.* change.
 export const activity = sqliteTable(
   "activity",
   {
@@ -309,6 +352,7 @@ export const activity = sqliteTable(
     noteId: integer("note_id"),
     channelId: integer("channel_id"),
     questionId: integer("question_id"),
+    pullRequestId: integer("pull_request_id"),
     action: text("action", { enum: ACTIVITY_ACTIONS }).notNull(),
     changes: text("changes").notNull(),
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
