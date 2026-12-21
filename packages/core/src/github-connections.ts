@@ -38,6 +38,7 @@ export const GITHUB_CONNECTION_WARNINGS = [
   "never_expires",
   "expires_soon",
   "expired",
+  "not_installed",
 ] as const;
 
 const WarningSchema = z.object({
@@ -47,14 +48,28 @@ const WarningSchema = z.object({
   message: z.string(),
 });
 
+const AppSchema = z.object({
+  /** The App's id on GitHub. */
+  id: z.number().int(),
+  slug: z.string(),
+  /** The App's page on GitHub. */
+  url: z.string(),
+  /** Where the person installs the App and picks its repos. */
+  installUrl: z.string(),
+  installed: z.boolean(),
+});
+
 export const GitHubConnectionSchema = z.object({
   id: z.number().int(),
   kind: z.enum(GITHUB_CONNECTION_KINDS),
-  /** The GitHub account the token belongs to. */
+  /** The GitHub account the token belongs to, or the one the App is installed on (else its owner). */
   account: z.string(),
-  tokenType: z.enum(GITHUB_TOKEN_TYPES),
-  /** SECRET_MASK for a sealed token, or the `env:` reference as saved. */
-  token: z.string(),
+  /** A token connection's token type; null for an App. */
+  tokenType: z.enum(GITHUB_TOKEN_TYPES).nullable(),
+  /** SECRET_MASK for a sealed token, or the `env:` reference as saved; null for an App. */
+  token: z.string().nullable(),
+  /** An App connection's App; its private key and webhook secret are never returned. */
+  app: AppSchema.nullable(),
   /** When the token expires; null when it never does. */
   expiresAt: z.string().nullable(),
   /** The repos (`owner/name`) the token reached when it was saved. */
@@ -71,9 +86,9 @@ export type AddGitHubConnectionInput = z.input<typeof AddGitHubConnectionSchema>
 export const ReplaceGitHubTokenSchema = z.object({ token });
 export type ReplaceGitHubTokenInput = z.input<typeof ReplaceGitHubTokenSchema>;
 
-type Row = typeof githubConnections.$inferSelect;
+export type Row = typeof githubConnections.$inferSelect;
 
-function requirePerson(actor: Actor): void {
+export function requirePerson(actor: Actor): void {
   if (checkActor(actor).kind !== "person") {
     throw new AshlogError(
       "person_only",
@@ -89,6 +104,16 @@ const refused = (message: string, hint: string) =>
 /** What the warnings on a connection are at `now`. */
 function warningsOf(row: Row, now: Date): GitHubConnection["warnings"] {
   const warnings: GitHubConnection["warnings"] = [];
+  if (row.kind === "app") {
+    if (row.installationId === null) {
+      warnings.push({
+        code: "not_installed",
+        severity: "warning",
+        message: "Install the App on GitHub and pick its repos, then check the install.",
+      });
+    }
+    return warnings;
+  }
   if (row.tokenType === "classic") {
     warnings.push({
       code: "classic_token",
@@ -124,13 +149,24 @@ function warningsOf(row: Row, now: Date): GitHubConnection["warnings"] {
   return warnings;
 }
 
-function toConnection(row: Row, now: Date): GitHubConnection {
+export function toConnection(row: Row, now: Date): GitHubConnection {
+  const app =
+    row.kind === "app" && row.appId !== null && row.appSlug && row.appUrl
+      ? {
+          id: row.appId,
+          slug: row.appSlug,
+          url: row.appUrl,
+          installUrl: `${row.appUrl}/installations/new`,
+          installed: row.installationId !== null,
+        }
+      : null;
   return {
     id: row.id,
     kind: row.kind,
     account: row.account,
     tokenType: row.tokenType,
-    token: row.tokenEnv ? `${ENV_PREFIX}${row.tokenEnv}` : SECRET_MASK,
+    token: row.kind === "app" ? null : row.tokenEnv ? `${ENV_PREFIX}${row.tokenEnv}` : SECRET_MASK,
+    app,
     expiresAt: row.expiresAt,
     repos: JSON.parse(row.repos),
     warnings: warningsOf(row, now),
@@ -224,7 +260,7 @@ async function storeToken(ctx: GitHubConnectionContext, raw: string) {
   };
 }
 
-function getRow(db: Database, id: number): Row {
+export function getRow(db: Database, id: number): Row {
   const row = db.select().from(githubConnections).where(eq(githubConnections.id, id)).get();
   if (!row) {
     throw notFound(
@@ -281,7 +317,12 @@ export async function replaceGitHubConnectionToken(
 ): Promise<GitHubConnection> {
   requirePerson(actor);
   const fields = parse(ReplaceGitHubTokenSchema, input, HINT);
-  getRow(db, id);
+  if (getRow(db, id).kind === "app") {
+    throw refused(
+      "This is a GitHub App connection: it has no token to replace.",
+      "Change an App's repos on GitHub, then check the install again.",
+    );
+  }
   const stored = await storeToken(ctx, fields.token);
   const row = db
     .update(githubConnections)

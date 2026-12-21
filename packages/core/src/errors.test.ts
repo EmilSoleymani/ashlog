@@ -29,6 +29,7 @@ describe("AshlogError", () => {
       "destination_not_https",
       "destination_private",
       "destination_unresolvable",
+      "github_app_refused",
       "github_failed",
       "github_read_only",
       "github_token_refused",

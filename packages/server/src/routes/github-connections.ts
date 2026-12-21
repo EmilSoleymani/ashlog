@@ -2,12 +2,18 @@ import {
   addGitHubConnection,
   AddGitHubConnectionSchema as CoreAddSchema,
   GitHubConnectionSchema as CoreConnectionSchema,
+  ConvertGitHubAppSchema as CoreConvertSchema,
+  GitHubAppManifestSchema as CoreManifestSchema,
   ReplaceGitHubTokenSchema as CoreReplaceSchema,
+  StartGitHubAppSchema as CoreStartSchema,
+  checkGitHubAppInstall,
+  convertGitHubApp,
   type Database,
   type GitHubConnectionContext,
   listGitHubConnections,
   removeGitHubConnection,
   replaceGitHubConnectionToken,
+  startGitHubApp,
 } from "@ashlog/core";
 import { createRoute, z } from "@hono/zod-openapi";
 import { ErrorSchema, newRouter } from "../errors.ts";
@@ -20,13 +26,13 @@ const TOKEN_DOC =
 // Shapes come from the core; cloning picks up `.openapi()` (see routes/boards.ts).
 const ConnectionSchema = CoreConnectionSchema.extend({
   token: CoreConnectionSchema.shape.token.clone().openapi({
-    description: "******** for a stored token, or the env: reference as saved",
+    description: "******** for a stored token, or the env: reference as saved; null for an App",
     example: "********",
   }),
   warnings: CoreConnectionSchema.shape.warnings.clone().openapi({
     description:
       "classic_token (danger: the red 'not recommended' banner), never_expires, " +
-      "expires_soon (from 7 days before) or expired",
+      "expires_soon (from 7 days before), expired, or not_installed (an App)",
   }),
 }).openapi("GitHubConnection");
 
@@ -111,6 +117,77 @@ const removeRoute = createRoute({
   },
 });
 
+const StartSchema = CoreStartSchema.extend({
+  origin: CoreStartSchema.shape.origin.clone().openapi({
+    description:
+      "Where the person's browser reaches Ashlog's web UI; GitHub sends it back there. " +
+      "Loopback and LAN addresses work.",
+    example: "http://127.0.0.1:3000",
+  }),
+  organization: CoreStartSchema.shape.organization.clone().openapi({
+    description: "Create the App in this organization; left out, in the person's own account",
+    example: "my-studio",
+  }),
+}).openapi("StartGitHubApp");
+const ManifestSchema = CoreManifestSchema.extend({}).openapi("GitHubAppManifest");
+const ConvertSchema = CoreConvertSchema.extend({
+  code: CoreConvertSchema.shape.code.clone().openapi({
+    description: "The code GitHub added to the redirect back to Ashlog",
+  }),
+}).openapi("ConvertGitHubApp");
+const StateParam = z.object({
+  state: z.string().openapi({ param: { name: "state", in: "path" } }),
+});
+const APP_REFUSED =
+  "A setup link that expired (an hour), was used or is unknown, or a code GitHub refused " +
+  "(github_app_refused); no connection is made";
+
+const startAppRoute = createRoute({
+  method: "post",
+  path: "/github/app-manifests",
+  summary: "Start creating a GitHub App connection with the manifest flow (people only)",
+  description:
+    "Returns a read-only App manifest and where to post it: the browser posts it to GitHub " +
+    "as the form field `manifest`, and GitHub sends it back to /settings/github-app with a " +
+    "code and this state. Valid for an hour.",
+  request: { body: body(StartSchema) },
+  responses: {
+    201: json(ManifestSchema, "The manifest, its state and GitHub's page to post it to"),
+    400: error("Invalid fields (validation_failed)"),
+    403: error(PERSON_ONLY),
+  },
+});
+
+const convertAppRoute = createRoute({
+  method: "post",
+  path: "/github/app-manifests/{state}/conversion",
+  summary: "Finish a GitHub App connection with the code GitHub gave back (people only)",
+  description:
+    "Trades the code for the App's id, private key and webhook secret; the key and secret " +
+    "are sealed and never returned. The state works once.",
+  request: { params: StateParam, body: body(ConvertSchema) },
+  responses: {
+    201: json(ConnectionSchema, "The new App connection, not installed yet"),
+    400: error(APP_REFUSED),
+    403: error(PERSON_ONLY),
+    502: error("GitHub could not be reached or failed (github_failed)"),
+  },
+});
+
+const checkInstallRoute = createRoute({
+  method: "post",
+  path: "/github/connections/{id}/check-install",
+  summary: "Read where a GitHub App connection is installed and the repos it reaches (people only)",
+  request: { params: IdParam },
+  responses: {
+    200: json(ConnectionSchema, "The connection with its install and repos"),
+    400: error("A token connection, which has no install (github_app_refused)"),
+    403: error(PERSON_ONLY),
+    404: error("No such connection"),
+    502: error("GitHub could not be reached or failed (github_failed)"),
+  },
+});
+
 export function githubConnectionRoutes(db: Database, ctx: GitHubConnectionContext) {
   return newRouter()
     .openapi(listRoute, (c) =>
@@ -126,6 +203,19 @@ export function githubConnectionRoutes(db: Database, ctx: GitHubConnectionContex
         200,
       );
     })
+    .openapi(startAppRoute, (c) =>
+      c.json(startGitHubApp(db, ctx, c.get("actor"), c.req.valid("json")), 201),
+    )
+    .openapi(convertAppRoute, async (c) => {
+      const { state } = c.req.valid("param");
+      return c.json(
+        await convertGitHubApp(db, ctx, c.get("actor"), state, c.req.valid("json")),
+        201,
+      );
+    })
+    .openapi(checkInstallRoute, async (c) =>
+      c.json(await checkGitHubAppInstall(db, ctx, c.get("actor"), c.req.valid("param").id), 200),
+    )
     .openapi(removeRoute, (c) => {
       removeGitHubConnection(db, c.get("actor"), c.req.valid("param").id);
       return c.body(null, 204);

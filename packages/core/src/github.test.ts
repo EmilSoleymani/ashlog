@@ -50,6 +50,20 @@ describe("read-only", () => {
     expect(c.sent).toBe(0);
   });
 
+  it("allows only the credential-trading POSTs without write-back", async () => {
+    const c = client({ credential: "" });
+    github.respondOnce({ status: 201, body: { id: 1 } });
+    github.respondOnce({ status: 201, body: { token: "ghs_x" } });
+    await c.request("POST", "/app-manifests/abc/conversions");
+    await c.request("POST", "/app/installations/9/access_tokens");
+    expect(github.requests.map((r) => [r.method, r.path, r.authorization])).toEqual([
+      ["POST", "/app-manifests/abc/conversions", undefined],
+      ["POST", "/app/installations/9/access_tokens", undefined],
+    ]);
+    const err = await c.request("POST", "/app/installations/9/suspended").catch((e) => e);
+    expect((err as AshlogError).code).toBe("github_read_only");
+  });
+
   it("lets a write through when write-back is on for the connection", async () => {
     github.respondOnce({ status: 201, body: { id: 1 } });
     const c = client({ writeBack: true });

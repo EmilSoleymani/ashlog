@@ -3,6 +3,7 @@ import type { InferResponseType } from "hono/client";
 import { ShieldAlert, TriangleAlert } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { api, ok } from "@/lib/api.ts";
+import { AppActions, CreateAppForm } from "./github-app.tsx";
 import {
   buttonClass,
   InlineError,
@@ -108,19 +109,33 @@ function ConnectionRow({ connection }: { connection: Connection }) {
       },
     });
   };
-  const name = `${connection.account} token`;
+  const app = connection.app;
+  const name = `${connection.account} ${app ? "app" : "token"}`;
+  const repos = `${connection.repos.length} repo${connection.repos.length === 1 ? "" : "s"}`;
   return (
     <li aria-label={name} className="flex flex-col gap-2 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{connection.account}</span>
         <span className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">
-          {connection.tokenType === "classic" ? "Classic token" : "Fine-grained token"}
+          {app
+            ? "GitHub App"
+            : connection.tokenType === "classic"
+              ? "Classic token"
+              : "Fine-grained token"}
         </span>
-        <span className="text-xs text-muted-foreground">
-          {connection.expiresAt ? `Expires ${dateOf(connection.expiresAt)}` : "Never expires"} ·{" "}
-          {connection.repos.length} repo{connection.repos.length === 1 ? "" : "s"} ·{" "}
-          <span className="font-mono">{connection.token}</span>
-        </span>
+        {app ? (
+          <span className="text-xs text-muted-foreground">
+            <a href={app.url} className="font-mono underline-offset-2 hover:underline">
+              {app.slug}
+            </a>{" "}
+            · {app.installed ? repos : "Not installed"}
+          </span>
+        ) : (
+          <span className="text-xs text-muted-foreground">
+            {connection.expiresAt ? `Expires ${dateOf(connection.expiresAt)}` : "Never expires"} ·{" "}
+            {repos} · <span className="font-mono">{connection.token}</span>
+          </span>
+        )}
       </div>
       {connection.warnings.map((w) =>
         w.severity === "danger" ? (
@@ -161,13 +176,17 @@ function ConnectionRow({ connection }: { connection: Connection }) {
           </div>
         </form>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setReplacing(true)} className={buttonClass}>
-            Replace token
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {app ? (
+            <AppActions connection={connection} />
+          ) : (
+            <button type="button" onClick={() => setReplacing(true)} className={buttonClass}>
+              Replace token
+            </button>
+          )}
           {removing ? (
             <span className="flex items-center gap-2 text-sm">
-              Remove this connection and its token? Links are kept.
+              Remove this connection{app ? "" : " and its token"}? Links are kept.
               <button
                 type="button"
                 disabled={remove.isPending}
@@ -196,10 +215,10 @@ function ConnectionRow({ connection }: { connection: Connection }) {
   );
 }
 
-/** The install's GitHub connections (ADR 0006): token connections for now. */
+/** The install's GitHub connections (ADR 0006): GitHub Apps and tokens. */
 export function GitHubConnections() {
   const connections = useQuery(connectionsQuery);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<"app" | "token" | null>(null);
   const list = connections.data ?? [];
   return (
     <Section title="GitHub connections">
@@ -217,16 +236,17 @@ export function GitHubConnections() {
           ))}
         </ul>
       )}
-      {adding ? (
-        <AddConnectionForm onDone={() => setAdding(false)} />
-      ) : (
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className={`${buttonClass} self-start`}
-        >
-          Add token connection
-        </button>
+      {adding === "app" && <CreateAppForm onDone={() => setAdding(null)} />}
+      {adding === "token" && <AddConnectionForm onDone={() => setAdding(null)} />}
+      {adding === null && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setAdding("app")} className={primaryClass}>
+            Create GitHub App
+          </button>
+          <button type="button" onClick={() => setAdding("token")} className={buttonClass}>
+            Add token connection
+          </button>
+        </div>
       )}
     </Section>
   );

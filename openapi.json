@@ -5387,23 +5387,61 @@
           "kind": {
             "type": "string",
             "enum": [
-              "token"
+              "token",
+              "app"
             ]
           },
           "account": {
             "type": "string"
           },
           "tokenType": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "enum": [
               "fine_grained",
-              "classic"
+              "classic",
+              null
             ]
           },
           "token": {
-            "type": "string",
-            "description": "******** for a stored token, or the env: reference as saved",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "******** for a stored token, or the env: reference as saved; null for an App",
             "example": "********"
+          },
+          "app": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "slug": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "installUrl": {
+                "type": "string"
+              },
+              "installed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "slug",
+              "url",
+              "installUrl",
+              "installed"
+            ]
           },
           "expiresAt": {
             "type": [
@@ -5428,7 +5466,8 @@
                     "classic_token",
                     "never_expires",
                     "expires_soon",
-                    "expired"
+                    "expired",
+                    "not_installed"
                   ]
                 },
                 "severity": {
@@ -5448,7 +5487,7 @@
                 "message"
               ]
             },
-            "description": "classic_token (danger: the red 'not recommended' banner), never_expires, expires_soon (from 7 days before) or expired"
+            "description": "classic_token (danger: the red 'not recommended' banner), never_expires, expires_soon (from 7 days before), expired, or not_installed (an App)"
           },
           "createdAt": {
             "type": "string"
@@ -5463,6 +5502,7 @@
           "account",
           "tokenType",
           "token",
+          "app",
           "expiresAt",
           "repos",
           "warnings",
@@ -5496,6 +5536,65 @@
         },
         "required": [
           "token"
+        ]
+      },
+      "GitHubAppManifest": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "postUrl": {
+            "type": "string"
+          },
+          "manifest": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "postUrl",
+          "manifest",
+          "expiresAt"
+        ]
+      },
+      "StartGitHubApp": {
+        "type": "object",
+        "properties": {
+          "origin": {
+            "type": "string",
+            "description": "Where the person's browser reaches Ashlog's web UI; GitHub sends it back there. Loopback and LAN addresses work.",
+            "example": "http://127.0.0.1:3000"
+          },
+          "organization": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+            "description": "Create the App in this organization; left out, in the person's own account",
+            "example": "my-studio"
+          }
+        },
+        "required": [
+          "origin"
+        ]
+      },
+      "ConvertGitHubApp": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The code GitHub added to the redirect back to Ashlog"
+          }
+        },
+        "required": [
+          "code"
         ]
       }
     },
@@ -10459,6 +10558,193 @@
           },
           "404": {
             "description": "No such connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github/app-manifests": {
+      "post": {
+        "summary": "Start creating a GitHub App connection with the manifest flow (people only)",
+        "description": "Returns a read-only App manifest and where to post it: the browser posts it to GitHub as the form field `manifest`, and GitHub sends it back to /settings/github-app with a code and this state. Valid for an hour.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartGitHubApp"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The manifest, its state and GitHub's page to post it to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubAppManifest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot see or set up GitHub connections (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github/app-manifests/{state}/conversion": {
+      "post": {
+        "summary": "Finish a GitHub App connection with the code GitHub gave back (people only)",
+        "description": "Trades the code for the App's id, private key and webhook secret; the key and secret are sealed and never returned. The state works once.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "state",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConvertGitHubApp"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new App connection, not installed yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setup link that expired (an hour), was used or is unknown, or a code GitHub refused (github_app_refused); no connection is made",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot see or set up GitHub connections (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub could not be reached or failed (github_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github/connections/{id}/check-install": {
+      "post": {
+        "summary": "Read where a GitHub App connection is installed and the repos it reaches (people only)",
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 1
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The connection with its install and repos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A token connection, which has no install (github_app_refused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot see or set up GitHub connections (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub could not be reached or failed (github_failed)",
             "content": {
               "application/json": {
                 "schema": {

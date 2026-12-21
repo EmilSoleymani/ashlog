@@ -89,3 +89,53 @@ describe("GitHub connections over HTTP", () => {
     expect(await res.json()).toMatchObject({ code: "person_only" });
   });
 });
+
+describe("GitHub App connections over HTTP", () => {
+  it("creates, converts and checks the install of an App, keeping its secrets in", async () => {
+    const { send } = setup();
+    github.addRepo("octo/site");
+    const started = await send("POST", "/github/app-manifests", {
+      origin: "http://127.0.0.1:3000",
+    });
+    expect(started.status).toBe(201);
+    const { state, postUrl, manifest } = (await started.json()) as {
+      state: string;
+      postUrl: string;
+      manifest: Record<string, unknown>;
+    };
+    const onGitHub = await fetch(postUrl, {
+      method: "POST",
+      body: new URLSearchParams({ manifest: JSON.stringify(manifest) }),
+      redirect: "manual",
+    });
+    const code = new URL(onGitHub.headers.get("location") ?? "").searchParams.get("code");
+
+    // The conversion needs a person's token like every other route.
+    const anonymous = await send(
+      "POST",
+      `/github/app-manifests/${state}/conversion`,
+      { code },
+      {
+        authorization: "",
+      },
+    );
+    expect(anonymous.status).toBe(401);
+
+    const converted = await send("POST", `/github/app-manifests/${state}/conversion`, { code });
+    expect(converted.status).toBe(201);
+    const app = (await converted.json()) as { id: number; app: { installUrl: string } };
+    expect(app).toMatchObject({ kind: "app", token: null, app: { installed: false } });
+    const again = await send("POST", `/github/app-manifests/${state}/conversion`, { code });
+    expect(again.status).toBe(400);
+    expect(await again.json()).toMatchObject({ code: "github_app_refused" });
+
+    await fetch(app.app.installUrl, { redirect: "manual" });
+    const checked = await send("POST", `/github/connections/${app.id}/check-install`);
+    expect(checked.status).toBe(200);
+    const text = await checked.text();
+    expect(JSON.parse(text)).toMatchObject({ app: { installed: true } });
+    expect(JSON.parse(text).repos).toContain("octo/site");
+    expect(text).not.toContain("PRIVATE KEY");
+    expect(await (await send("GET", "/github/connections")).text()).not.toContain("PRIVATE KEY");
+  });
+});
