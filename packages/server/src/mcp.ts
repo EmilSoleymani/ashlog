@@ -254,7 +254,7 @@ export const WORKFLOW_TOOLS: readonly AnyTool[] = [
     title: "List a board's watched repos",
     description:
       "List the GitHub repos (owner/name) a board watches, oldest first; isDefault marks its " +
-      "default repo. People change them in board settings.",
+      "default repo; reportCi and ciIgnore show CI reporting. People change them in board settings.",
     input: z.object({ key: z.string().describe("The board key, such as ASH") }),
     output: z.object({ repos: z.array(WatchedRepoSchema) }),
     kinds: EVERYONE,

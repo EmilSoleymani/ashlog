@@ -20,6 +20,18 @@ const WatchedRepoSchema = CoreWatchedRepoSchema.extend({
   isDefault: CoreWatchedRepoSchema.shape.isDefault
     .clone()
     .openapi({ description: "The board's default repo; exactly one watched repo is" }),
+  reportCi: CoreWatchedRepoSchema.shape.reportCi.clone().openapi({
+    description:
+      "CI reporting: this board files the repo's CI failures; at most one board per repo",
+  }),
+  ciIgnore: CoreWatchedRepoSchema.shape.ciIgnore.clone().openapi({
+    description: "Check names CI reporting skips; * and ? are globs",
+    example: ["codecov/*"],
+  }),
+  ciWarning: CoreWatchedRepoSchema.shape.ciWarning.clone().openapi({
+    description:
+      "Set when every connection reaching the repo is a fine-grained token, which sees commit statuses but not check runs",
+  }),
 }).openapi("WatchedRepo");
 
 const WatchSchema = CoreWatchSchema.extend({
@@ -32,11 +44,12 @@ const WatchSchema = CoreWatchSchema.extend({
   }),
 }).openapi("WatchRepo");
 
-const UpdateSchema = CoreUpdateSchema.extend({
-  default: CoreUpdateSchema.shape.default
-    .clone()
-    .openapi({ description: "Only true: makes this the default repo in place of the old one" }),
-}).openapi("UpdateWatchedRepo");
+const UpdateSchema = CoreUpdateSchema.clone().openapi("UpdateWatchedRepo", {
+  description:
+    "Give at least one. default (only true) makes this the default repo in place of the old one; " +
+    "reportCi turns CI reporting on or off; ciIgnore replaces the list of check-name globs to skip.",
+  example: { reportCi: true, ciIgnore: ["codecov/*"] },
+});
 
 const KeyParam = z.object({
   key: z.string().openapi({ param: { name: "key", in: "path" }, example: "ASH" }),
@@ -85,13 +98,14 @@ const watchRoute = createRoute({
 const updateRoute = createRoute({
   method: "patch",
   path: "/boards/{key}/repos/{owner}/{name}",
-  summary: "Make a watched repo the board's default repo (people only)",
+  summary: "Make a watched repo the default, or set its CI reporting (people only)",
   request: { params: RepoParams, body: body(UpdateSchema) },
   responses: {
-    200: json(WatchedRepoSchema, "The new default repo"),
+    200: json(WatchedRepoSchema, "The watched repo after the change"),
     400: error("Invalid fields (validation_failed)"),
     403: error(PERSON_ONLY),
     404: error("No such board, or the board does not watch the repo"),
+    409: error("Another board already reports CI failures for the repo (ci_reporting_taken)"),
   },
 });
 

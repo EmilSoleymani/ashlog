@@ -4,6 +4,8 @@ import {
   type Actor,
   AshlogError,
   addGitHubConnection,
+  CI_STATUSES_ONLY_WARNING,
+  ciCheckIgnored,
   createBoard,
   createTestDatabase,
   DEFAULT_PERSON,
@@ -35,6 +37,7 @@ beforeAll(async () => {
     expiresAt,
     repos: ["acme/site", "octo/game"],
   });
+  github.addToken("ghp_classicacme", { login: "acme", expiresAt: null, repos: ["acme/site"] });
 });
 afterAll(() => github.close());
 
@@ -72,6 +75,9 @@ describe("watched repos", () => {
     expect(watchRepo(db, person, "ASH", { repo: "octo/game" }, NOW)).toEqual({
       repo: "octo/game",
       isDefault: true,
+      reportCi: false,
+      ciIgnore: [],
+      ciWarning: CI_STATUSES_ONLY_WARNING,
       createdAt: NOW.toISOString(),
     });
     watchRepo(db, person, "ASH", { repo: "octo/ashlog" });
@@ -150,5 +156,115 @@ describe("watched repos", () => {
       "person_only",
     );
     expect(codeOf(() => unwatchRepo(db, agent, "ASH", "octo/game"))).toBe("person_only");
+  });
+});
+
+describe("CI reporting", () => {
+  it("is off by default and turns on and off with an update", async () => {
+    const db = await setup();
+    watchRepo(db, person, "ASH", { repo: "octo/game" });
+    expect(listWatchedRepos(db, person, "ASH")[0]?.reportCi).toBe(false);
+    const on = updateWatchedRepo(db, person, "ASH", "octo/game", { reportCi: true });
+    expect(on).toMatchObject({ reportCi: true, isDefault: true });
+    expect(updateWatchedRepo(db, person, "ASH", "octo/game", { reportCi: false }).reportCi).toBe(
+      false,
+    );
+  });
+
+  it("sets the ignore list, trimmed and without repeats", async () => {
+    const db = await setup();
+    watchRepo(db, person, "ASH", { repo: "octo/game" });
+    const r = updateWatchedRepo(db, person, "ASH", "octo/game", {
+      ciIgnore: [" codecov/* ", "lint", "lint"],
+    });
+    expect(r.ciIgnore).toEqual(["codecov/*", "lint"]);
+    expect(r.reportCi).toBe(false);
+    expect(updateWatchedRepo(db, person, "ASH", "octo/game", { ciIgnore: [] }).ciIgnore).toEqual(
+      [],
+    );
+    expect(
+      codeOf(() => updateWatchedRepo(db, person, "ASH", "octo/game", { ciIgnore: [" "] })),
+    ).toBe("validation_failed");
+    expect(
+      codeOf(() =>
+        updateWatchedRepo(db, person, "ASH", "octo/game", {
+          ciIgnore: Array.from({ length: 51 }, (_, i) => `c${i}`),
+        }),
+      ),
+    ).toBe("validation_failed");
+    expect(codeOf(() => updateWatchedRepo(db, person, "ASH", "octo/game", {}))).toBe(
+      "validation_failed",
+    );
+  });
+
+  it("is on for one board per repo and names the first when a second asks", async () => {
+    const db = await setup();
+    watchRepo(db, person, "ASH", { repo: "octo/game" });
+    watchRepo(db, person, "GAME", { repo: "Octo/Game" });
+    updateWatchedRepo(db, person, "ASH", "octo/game", { reportCi: true });
+    let message = "";
+    try {
+      updateWatchedRepo(db, person, "GAME", "octo/game", { reportCi: true });
+    } catch (err) {
+      expect(err).toMatchObject({ code: "ci_reporting_taken" });
+      message = (err as Error).message;
+    }
+    expect(message).toBe("Board ASH already reports CI failures for octo/game.");
+    // Turning it on again where it is already on, and off elsewhere, are fine.
+    expect(updateWatchedRepo(db, person, "ASH", "octo/game", { reportCi: true }).reportCi).toBe(
+      true,
+    );
+    expect(updateWatchedRepo(db, person, "GAME", "octo/game", { reportCi: false }).reportCi).toBe(
+      false,
+    );
+    updateWatchedRepo(db, person, "ASH", "octo/game", { reportCi: false });
+    expect(updateWatchedRepo(db, person, "GAME", "octo/game", { reportCi: true }).reportCi).toBe(
+      true,
+    );
+  });
+
+  it("frees the repo for another board once the reporting board unwatches it", async () => {
+    const db = await setup();
+    watchRepo(db, person, "ASH", { repo: "octo/game" });
+    watchRepo(db, person, "GAME", { repo: "octo/game" });
+    updateWatchedRepo(db, person, "ASH", "octo/game", { reportCi: true });
+    unwatchRepo(db, person, "ASH", "octo/game");
+    expect(updateWatchedRepo(db, person, "GAME", "octo/game", { reportCi: true }).reportCi).toBe(
+      true,
+    );
+  });
+
+  it("warns only when every connection reaching the repo is a fine-grained token", async () => {
+    const db = await setup();
+    watchRepo(db, person, "ASH", { repo: "acme/site" });
+    expect(listWatchedRepos(db, person, "ASH")[0]?.ciWarning).toBe(CI_STATUSES_ONLY_WARNING);
+    const ctx = { box: ephemeralSecretBox(), apiUrl: github.url };
+    await addGitHubConnection(db, ctx, person, { token: "ghp_classicacme" }, NOW);
+    expect(listWatchedRepos(db, person, "ASH")[0]?.ciWarning).toBeNull();
+  });
+
+  it("lets agents read the setting but not change it", async () => {
+    const db = await setup();
+    watchRepo(db, person, "ASH", { repo: "octo/game" });
+    expect(codeOf(() => updateWatchedRepo(db, agent, "ASH", "octo/game", { reportCi: true }))).toBe(
+      "person_only",
+    );
+    expect(
+      codeOf(() => updateWatchedRepo(db, agent, "ASH", "octo/game", { ciIgnore: ["lint"] })),
+    ).toBe("person_only");
+    expect(listWatchedRepos(db, agent, "ASH")[0]?.reportCi).toBe(false);
+  });
+
+  it("matches check names against the ignore list's globs", () => {
+    const ignore = ["codecov/*", "lint", "e2e (?)", "a.b"];
+    expect(ciCheckIgnored(ignore, "codecov/patch")).toBe(true);
+    expect(ciCheckIgnored(ignore, "Codecov/project")).toBe(true);
+    expect(ciCheckIgnored(ignore, "codecov")).toBe(false);
+    expect(ciCheckIgnored(ignore, "lint")).toBe(true);
+    expect(ciCheckIgnored(ignore, "lint-all")).toBe(false);
+    expect(ciCheckIgnored(ignore, "e2e (1)")).toBe(true);
+    expect(ciCheckIgnored(ignore, "e2e (12)")).toBe(false);
+    expect(ciCheckIgnored(ignore, "axb")).toBe(false);
+    expect(ciCheckIgnored([], "anything")).toBe(false);
   });
 });

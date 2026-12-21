@@ -438,6 +438,8 @@ export {
 } from "./tokens.ts";
 export { VERSION } from "./version.ts";
 export {
+  CI_STATUSES_ONLY_WARNING,
+  ciCheckIgnored,
   listWatchedRepos,
   reachableRepos,
   type UpdateWatchedRepoInput,

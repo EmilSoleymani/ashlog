@@ -5109,6 +5109,27 @@
             "type": "boolean",
             "description": "The board's default repo; exactly one watched repo is"
           },
+          "reportCi": {
+            "type": "boolean",
+            "description": "CI reporting: this board files the repo's CI failures; at most one board per repo"
+          },
+          "ciIgnore": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Check names CI reporting skips; * and ? are globs",
+            "example": [
+              "codecov/*"
+            ]
+          },
+          "ciWarning": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set when every connection reaching the repo is a fine-grained token, which sees commit statuses but not check runs"
+          },
           "createdAt": {
             "type": "string"
           }
@@ -5116,6 +5137,9 @@
         "required": [
           "repo",
           "isDefault",
+          "reportCi",
+          "ciIgnore",
+          "ciWarning",
           "createdAt"
         ]
       },
@@ -5144,13 +5168,28 @@
             "type": "boolean",
             "enum": [
               true
-            ],
-            "description": "Only true: makes this the default repo in place of the old one"
+            ]
+          },
+          "reportCi": {
+            "type": "boolean"
+          },
+          "ciIgnore": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 50
           }
         },
-        "required": [
-          "default"
-        ]
+        "description": "Give at least one. default (only true) makes this the default repo in place of the old one; reportCi turns CI reporting on or off; ciIgnore replaces the list of check-name globs to skip.",
+        "example": {
+          "reportCi": true,
+          "ciIgnore": [
+            "codecov/*"
+          ]
+        }
       },
       "TestSendResult": {
         "type": "object",
@@ -9774,7 +9813,7 @@
     },
     "/boards/{key}/repos/{owner}/{name}": {
       "patch": {
-        "summary": "Make a watched repo the board's default repo (people only)",
+        "summary": "Make a watched repo the default, or set its CI reporting (people only)",
         "parameters": [
           {
             "schema": {
@@ -9816,7 +9855,7 @@
         },
         "responses": {
           "200": {
-            "description": "The new default repo",
+            "description": "The watched repo after the change",
             "content": {
               "application/json": {
                 "schema": {
@@ -9847,6 +9886,16 @@
           },
           "404": {
             "description": "No such board, or the board does not watch the repo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another board already reports CI failures for the repo (ci_reporting_taken)",
             "content": {
               "application/json": {
                 "schema": {
