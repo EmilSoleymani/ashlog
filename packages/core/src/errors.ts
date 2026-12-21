@@ -43,6 +43,7 @@ export const ERROR_CODES = {
   github_token_refused: { status: 400 },
   github_app_refused: { status: 400 },
   repo_not_reachable: { status: 400 },
+  repo_not_watched: { status: 400 },
   internal: { status: 500 },
 } as const satisfies Record<string, { status: number }>;
 

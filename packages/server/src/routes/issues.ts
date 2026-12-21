@@ -92,6 +92,14 @@ export const IssueSchema = CoreIssueSchema.extend({
     description:
       "set: the issue's own tier; inherited: from its parent chain; board_default: the board's",
   }),
+  repos: CoreIssueSchema.shape.repos.clone().openapi({
+    description:
+      "Effective repos: the issue's own list, else its nearest ancestor's, else the board's default repo. watched is false once the board stops watching one",
+  }),
+  reposSource: CoreIssueSchema.shape.reposSource.clone().openapi({
+    description:
+      "set: the issue's own list; inherited: from its parent chain; board_default: the board's default repo; none: the board watches no repos",
+  }),
   blocked: CoreIssueSchema.shape.blocked.clone().openapi({
     description: "Computed on every read: some issue it is blocked by is still open",
   }),
@@ -216,6 +224,11 @@ export const EditIssueSchema = CoreEditIssueSchema.extend({
   }),
   removeLabels: E.removeLabels.clone().openapi({
     description: "Labels of the issue's board to detach, by name or id",
+  }),
+  repos: E.repos.clone().openapi({
+    description:
+      "The issue's own repos, owner/name from the board's watched repos, replacing its list; [] clears it so it inherits again. People only",
+    example: ["octo/game"],
   }),
   if_version: E.if_version.clone().openapi({
     description: "Apply only if the issue is still at this version; otherwise 409 conflict",
@@ -564,19 +577,21 @@ const updateIssueRoute = createRoute({
   method: "patch",
   path: "/issues/{ref}",
   summary:
-    "Change an issue's fields, column, parent and labels in one all-or-nothing call; only the fields sent change",
+    "Change an issue's fields, column, parent, labels and repos in one all-or-nothing call; only the fields sent change",
   request: { params: IssueRefParam, body: body(EditIssueSchema) },
   responses: {
     200: json(IssueSchema, "The updated issue"),
     400: error(
-      "Invalid field, or a position next to an issue outside the target column (validation_failed)",
+      "Invalid field, or a position next to an issue outside the target column (validation_failed); a repo the board does not watch (repo_not_watched)",
     ),
     404: error("No such issue, parent, column on the issue's board, or label"),
     409: json(
       z.union([IssueConflictSchema, ErrorSchema]),
       "if_version does not match (conflict; `current` is the issue), a readiness change on a closed issue (issue_closed), leaving Needs info while a question is open (questions_open), hierarchy_invalid, parent_cycle, label_archived or label_other_board",
     ),
-    403: error("An agent token outside its held issue (outside_held_issue)"),
+    403: error(
+      "An agent token outside its held issue (outside_held_issue), or an agent setting repos (person_only)",
+    ),
   },
 });
 

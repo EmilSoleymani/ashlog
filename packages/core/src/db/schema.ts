@@ -576,6 +576,23 @@ export const watchedRepos = sqliteTable(
   (t) => [uniqueIndex("watched_repos_board_repo_unique").on(t.boardId, sql`lower(${t.repo})`)],
 );
 
+// An issue's own repos list (CONTEXT.md: Repos), in the order a person set it.
+// An issue with no rows inherits its parent's list, then the board's default
+// repo. `repo` is owner/name as the board watched it; it stays when the board
+// stops watching the repo, and reads then mark it unwatched.
+export const issueRepos = sqliteTable(
+  "issue_repos",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    issueId: integer("issue_id")
+      .notNull()
+      .references(() => issues.id),
+    repo: text("repo").notNull(),
+    position: integer("position").notNull(),
+  },
+  (t) => [uniqueIndex("issue_repos_issue_repo_unique").on(t.issueId, sql`lower(${t.repo})`)],
+);
+
 // Where a question stands (CONTEXT.md: Question, Answer, Withdrawn).
 export const QUESTION_STATES = ["open", "answered", "withdrawn"] as const;
 

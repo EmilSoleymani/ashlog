@@ -390,6 +390,35 @@
               "type": "string"
             }
           },
+          "repos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string"
+                },
+                "watched": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "repo",
+                "watched"
+              ]
+            },
+            "description": "Effective repos: the issue's own list, else its nearest ancestor's, else the board's default repo. watched is false once the board stops watching one"
+          },
+          "reposSource": {
+            "type": "string",
+            "enum": [
+              "set",
+              "inherited",
+              "board_default",
+              "none"
+            ],
+            "description": "set: the issue's own list; inherited: from its parent chain; board_default: the board's default repo; none: the board watches no repos"
+          },
           "blocked": {
             "type": "boolean",
             "description": "Computed on every read: some issue it is blocked by is still open"
@@ -445,6 +474,8 @@
           "rank",
           "parentKey",
           "labels",
+          "repos",
+          "reposSource",
           "blocked",
           "claim",
           "pullRequests",
@@ -1680,6 +1711,18 @@
             },
             "maxItems": 50,
             "description": "Labels of the issue's board to detach, by name or id"
+          },
+          "repos": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]+\\/[A-Za-z0-9._-]+$"
+            },
+            "maxItems": 20,
+            "description": "The issue's own repos, owner/name from the board's watched repos, replacing its list; [] clears it so it inherits again. People only",
+            "example": [
+              "octo/game"
+            ]
           }
         }
       },
@@ -3938,6 +3981,33 @@
                   "type": "string"
                 }
               },
+              "repos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "repo": {
+                      "type": "string"
+                    },
+                    "watched": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "repo",
+                    "watched"
+                  ]
+                }
+              },
+              "reposSource": {
+                "type": "string",
+                "enum": [
+                  "set",
+                  "inherited",
+                  "board_default",
+                  "none"
+                ]
+              },
               "blocked": {
                 "type": "boolean"
               },
@@ -4220,6 +4290,8 @@
               "rank",
               "parentKey",
               "labels",
+              "repos",
+              "reposSource",
               "blocked",
               "claim",
               "pullRequests",
@@ -4642,6 +4714,33 @@
                   "type": "string"
                 }
               },
+              "repos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "repo": {
+                      "type": "string"
+                    },
+                    "watched": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "repo",
+                    "watched"
+                  ]
+                }
+              },
+              "reposSource": {
+                "type": "string",
+                "enum": [
+                  "set",
+                  "inherited",
+                  "board_default",
+                  "none"
+                ]
+              },
               "blocked": {
                 "type": "boolean"
               },
@@ -4924,6 +5023,8 @@
               "rank",
               "parentKey",
               "labels",
+              "repos",
+              "reposSource",
               "blocked",
               "claim",
               "pullRequests",
@@ -6789,7 +6890,7 @@
         }
       },
       "patch": {
-        "summary": "Change an issue's fields, column, parent and labels in one all-or-nothing call; only the fields sent change",
+        "summary": "Change an issue's fields, column, parent, labels and repos in one all-or-nothing call; only the fields sent change",
         "parameters": [
           {
             "schema": {
@@ -6825,7 +6926,7 @@
             }
           },
           "400": {
-            "description": "Invalid field, or a position next to an issue outside the target column (validation_failed)",
+            "description": "Invalid field, or a position next to an issue outside the target column (validation_failed); a repo the board does not watch (repo_not_watched)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6835,7 +6936,7 @@
             }
           },
           "403": {
-            "description": "An agent token outside its held issue (outside_held_issue)",
+            "description": "An agent token outside its held issue (outside_held_issue), or an agent setting repos (person_only)",
             "content": {
               "application/json": {
                 "schema": {

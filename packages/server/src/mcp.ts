@@ -159,6 +159,7 @@ export const WORKFLOW_TOOLS: readonly AnyTool[] = [
     description:
       "Claim the highest-ranked pickable issue on the named boards in one step and move it " +
       "to In progress; with modelTiers only those tiers, higher tier first, never others. " +
+      "The issue carries its repos: where its work happens; you decide which need changes. " +
       "Returns the comments since its last done hand-back, marked new, and the answered " +
       "questions to build on; code nothing_pickable when there is none. One claim per run.",
     input: ClaimNextSchema,
@@ -307,7 +308,8 @@ export const WORKFLOW_TOOLS: readonly AnyTool[] = [
     title: "Update an issue",
     description:
       "Change an issue's type, title, description, readiness, model tier, column and place, " +
-      "parent and labels in one all-or-nothing call; only the fields you send change. Pass " +
+      "parent and labels (and, for people only, repos) in one all-or-nothing call; only the " +
+      "fields you send change. Pass " +
       "if_version from get_issue to fail with a conflict (and the current issue) if someone " +
       "changed it meanwhile. An agent changes only its held issue and sub-issues its run " +
       "created, and sets readiness and tier only on those sub-issues.",
