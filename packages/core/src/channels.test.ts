@@ -254,7 +254,10 @@ describe("destinations", () => {
 });
 
 describe("secret key", () => {
-  it("uses ASHLOG_SECRET_KEY, else makes a key file readable by its owner only", () => {
+  // Spawns whoami and icacls on Windows, which took 23s on a slow CI runner (#216).
+  it("uses ASHLOG_SECRET_KEY, else makes a key file readable by its owner only", {
+    timeout: 60_000,
+  }, () => {
     const dir = mkdtempSync(join(tmpdir(), "ashlog-key-"));
     const path = join(dir, "ashlog.db.key");
     const made = loadSecretKey(path, {});

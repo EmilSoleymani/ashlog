@@ -559,6 +559,23 @@ export const githubAppManifests = sqliteTable("github_app_manifests", {
   expiresAt: text("expires_at").notNull(),
 });
 
+// A repo a board follows (CONTEXT.md: Watched repo, ADR 0006). `repo` is
+// owner/name as a connection reached it when it was watched. A board with
+// watched repos has exactly one with `is_default` set: its default repo.
+export const watchedRepos = sqliteTable(
+  "watched_repos",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    boardId: integer("board_id")
+      .notNull()
+      .references(() => boards.id),
+    repo: text("repo").notNull(),
+    isDefault: integer("is_default", { mode: "boolean" }).notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("watched_repos_board_repo_unique").on(t.boardId, sql`lower(${t.repo})`)],
+);
+
 // Where a question stands (CONTEXT.md: Question, Answer, Withdrawn).
 export const QUESTION_STATES = ["open", "answered", "withdrawn"] as const;
 

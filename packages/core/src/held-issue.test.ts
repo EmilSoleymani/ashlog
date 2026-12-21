@@ -331,6 +331,19 @@ describe("every core write is guarded", () => {
       code: "person_only",
       call: (db, a) => core.checkGitHubAppInstall(db, channels, a, 1),
     },
+    listWatchedRepos: { code: null, call: (db, a) => core.listWatchedRepos(db, a, "ASH") },
+    watchRepo: {
+      code: "person_only",
+      call: (db, a) => core.watchRepo(db, a, "ASH", { repo: "octo/game" }),
+    },
+    updateWatchedRepo: {
+      code: "person_only",
+      call: (db, a) => core.updateWatchedRepo(db, a, "ASH", "octo/game", { default: true }),
+    },
+    unwatchRepo: {
+      code: "person_only",
+      call: (db, a) => core.unwatchRepo(db, a, "ASH", "octo/game"),
+    },
     createToken: {
       code: "person_only",
       call: (db, a) => core.createToken(db, a, { kind: "person", name: "x" }),

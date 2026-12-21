@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "5e5cc41a-47f3-4ecd-bf76-2c07d888f895",
+  "id": "2727db2d-425f-4af0-976d-d42072311c71",
   "prevIds": ["d1c27ef8-43b1-4ea4-8f4d-c7b4ef372681"],
   "ddl": [
     {
@@ -38,10 +38,6 @@
     },
     {
       "name": "epic_notes",
-      "entityType": "tables"
-    },
-    {
-      "name": "github_app_manifests",
       "entityType": "tables"
     },
     {
@@ -90,6 +86,10 @@
     },
     {
       "name": "runs",
+      "entityType": "tables"
+    },
+    {
+      "name": "watched_repos",
       "entityType": "tables"
     },
     {
@@ -823,46 +823,6 @@
       "entityType": "columns"
     },
     {
-      "table": "github_app_manifests",
-      "name": "state",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "github_app_manifests",
-      "name": "organization",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "github_app_manifests",
-      "name": "created_at",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "github_app_manifests",
-      "name": "expires_at",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
       "table": "github_connections",
       "name": "id",
       "type": "integer",
@@ -896,7 +856,7 @@
       "table": "github_connections",
       "name": "token_type",
       "type": "text",
-      "notNull": false,
+      "notNull": true,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -937,66 +897,6 @@
       "name": "repos",
       "type": "text",
       "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "github_connections",
-      "name": "app_id",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "github_connections",
-      "name": "app_slug",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "github_connections",
-      "name": "app_url",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "github_connections",
-      "name": "key_box",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "github_connections",
-      "name": "webhook_secret_box",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "github_connections",
-      "name": "installation_id",
-      "type": "integer",
-      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -1953,6 +1853,56 @@
       "entityType": "columns"
     },
     {
+      "table": "watched_repos",
+      "name": "id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": true,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "watched_repos",
+      "name": "board_id",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "watched_repos",
+      "name": "repo",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "watched_repos",
+      "name": "is_default",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "watched_repos",
+      "name": "created_at",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "activity",
       "name": "activity_board_id",
       "columns": [
@@ -2294,6 +2244,24 @@
         }
       ],
       "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "watched_repos",
+      "name": "watched_repos_board_repo_unique",
+      "columns": [
+        {
+          "value": "board_id",
+          "isExpression": false
+        },
+        {
+          "value": "lower(\"repo\")",
+          "isExpression": true
+        }
+      ],
+      "isUnique": true,
       "where": null,
       "origin": "manual",
       "entityType": "indexes"
@@ -2651,6 +2619,17 @@
       "entityType": "fks"
     },
     {
+      "table": "watched_repos",
+      "name": "fk_watched_repos_board_id_boards_id_fk",
+      "columns": ["board_id"],
+      "tableTo": "boards",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "epic_note_issues",
       "name": "epic_note_issues_pk",
       "columns": ["note_id", "issue_id"],
@@ -2742,13 +2721,6 @@
       "entityType": "pks"
     },
     {
-      "table": "github_app_manifests",
-      "name": "github_app_manifests_pk",
-      "columns": ["state"],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
       "table": "github_connections",
       "name": "github_connections_pk",
       "columns": ["id"],
@@ -2800,6 +2772,13 @@
     {
       "table": "runs",
       "name": "runs_pk",
+      "columns": ["id"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "watched_repos",
+      "name": "watched_repos_pk",
       "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"

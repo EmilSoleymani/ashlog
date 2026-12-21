@@ -67,7 +67,7 @@ describe("/mcp", () => {
     const { person, readOnly, agent, connect } = setup();
     const names = async (secret: string) =>
       (await (await connect(secret)).listTools()).tools.map((t) => t.name);
-    const reads = ["list_boards", "get_board", "search_issues", "get_issue"];
+    const reads = ["list_boards", "get_board", "list_watched_repos", "search_issues", "get_issue"];
     const writes = [
       "update_issue",
       "add_blocker",
@@ -375,6 +375,9 @@ describe("/mcp", () => {
       (await client.callTool({ name, arguments: args })).structuredContent;
     expect(await call("list_boards", {})).toEqual(await http("/boards"));
     expect(await call("get_board", { key: "ASH" })).toEqual(await http("/boards/ASH"));
+    expect(await call("list_watched_repos", { key: "ASH" })).toEqual(
+      await http("/boards/ASH/repos"),
+    );
     expect(await call("get_issue", { ref: "ASH-1" })).toEqual(await http("/issues/ASH-1"));
     expect(await call("search_issues", { q: "mcp", detail: "full" })).toEqual(
       await http("/search/issues?q=mcp&detail=full"),
