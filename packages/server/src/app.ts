@@ -39,6 +39,7 @@ import { runRoutes } from "./routes/runs.ts";
 import { searchRoutes } from "./routes/search.ts";
 import { sessionRoutes } from "./routes/sessions.ts";
 import { tokenRoutes } from "./routes/tokens.ts";
+import { watchedRepoRoutes } from "./routes/watched-repos.ts";
 import {
   clearSessionCookie,
   isSecureRequest,
@@ -204,7 +205,8 @@ export function createApp({
     .route("/", liveRoutes(db, heartbeatMs === undefined ? {} : { heartbeatMs }))
     .route("/", tokenRoutes(db))
     .route("/", sessionRoutes(db, { trustProxy }))
-    .route("/", runRoutes(db, notifier));
+    .route("/", runRoutes(db, notifier))
+    .route("/", watchedRepoRoutes(db));
   app.openAPIRegistry.registerPath(MCP_ROUTE_DOC);
   const routes = api
     .openapi(agentProtocolRoute, (c) =>

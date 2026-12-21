@@ -5097,6 +5097,61 @@
         ],
         "additionalProperties": false
       },
+      "WatchedRepo": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "description": "owner/name, spelled as the connection reached it",
+            "example": "octo/game"
+          },
+          "isDefault": {
+            "type": "boolean",
+            "description": "The board's default repo; exactly one watched repo is"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "isDefault",
+          "createdAt"
+        ]
+      },
+      "WatchRepo": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]+\\/[A-Za-z0-9._-]+$",
+            "description": "owner/name of a repo one of the GitHub connections reaches",
+            "example": "octo/game"
+          },
+          "default": {
+            "type": "boolean",
+            "description": "true makes it the default repo; the first watched repo always is"
+          }
+        },
+        "required": [
+          "repo"
+        ]
+      },
+      "UpdateWatchedRepo": {
+        "type": "object",
+        "properties": {
+          "default": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Only true: makes this the default repo in place of the old one"
+          }
+        },
+        "required": [
+          "default"
+        ]
+      },
       "TestSendResult": {
         "type": "object",
         "properties": {
@@ -9482,6 +9537,275 @@
           },
           "409": {
             "description": "The run holds no claim (issue_not_claimed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/repos": {
+      "get": {
+        "summary": "List the repos a board watches",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "repos": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WatchedRepo"
+                      }
+                    }
+                  },
+                  "required": [
+                    "repos"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Watch a repo a GitHub connection reaches (people only)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchRepo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The watched repo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchedRepo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not owner/name (validation_failed); no connection reaches it (repo_not_reachable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot change watched repos (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No board has this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The board already watches it (conflict)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{key}/repos/{owner}/{name}": {
+      "patch": {
+        "summary": "Make a watched repo the board's default repo (people only)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "octo"
+            },
+            "required": true,
+            "name": "owner",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "game"
+            },
+            "required": true,
+            "name": "name",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWatchedRepo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new default repo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchedRepo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot change watched repos (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board, or the board does not watch the repo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Stop watching a repo; links and pull request state are kept (people only)",
+        "description": "When it was the default, the oldest repo left becomes the default.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "ASH"
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "octo"
+            },
+            "required": true,
+            "name": "owner",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "game"
+            },
+            "required": true,
+            "name": "name",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The board no longer watches the repo"
+          },
+          "403": {
+            "description": "Agent tokens cannot change watched repos (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board, or the board does not watch the repo",
             "content": {
               "application/json": {
                 "schema": {

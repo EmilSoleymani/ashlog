@@ -1,0 +1,95 @@
+import { createTestDatabase, createToken, DEFAULT_PERSON } from "@ashlog/core";
+import { type FakeGitHub, startFakeGitHub } from "@ashlog/core/github-fake";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { testApp } from "./test-app.ts";
+
+const TOKEN = "github_pat_11AAwatch";
+let github: FakeGitHub;
+
+beforeAll(async () => {
+  github = await startFakeGitHub();
+  github.addRepo("octo/game");
+  github.addRepo("octo/ashlog");
+  github.addToken(TOKEN, {
+    login: "octo",
+    expiresAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
+    repos: ["octo/game", "octo/ashlog"],
+  });
+});
+afterAll(() => github.close());
+
+async function setup() {
+  const db = createTestDatabase();
+  const app = testApp(db, { githubApiUrl: github.url });
+  const send = (method: string, path: string, body?: unknown, headers = {}) =>
+    app.request(path, {
+      method,
+      headers: { "content-type": "application/json", ...headers },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  expect((await send("POST", "/github/connections", { token: TOKEN })).status).toBe(201);
+  expect((await send("POST", "/boards", { key: "ASH", name: "Ashlog" })).status).toBe(201);
+  expect((await send("POST", "/boards", { key: "GAME", name: "Game" })).status).toBe(201);
+  const repos = async (key = "ASH") =>
+    (
+      (await (await send("GET", `/boards/${key}/repos`)).json()) as {
+        repos: { repo: string; isDefault: boolean }[];
+      }
+    ).repos.map((r) => `${r.repo}${r.isDefault ? "*" : ""}`);
+  return { db, send, repos };
+}
+
+describe("watched repos over HTTP", () => {
+  it("watches, moves the default and unwatches", async () => {
+    const { send, repos } = await setup();
+    const watched = await send("POST", "/boards/ASH/repos", { repo: "octo/game" });
+    expect(watched.status).toBe(201);
+    expect(await watched.json()).toMatchObject({ repo: "octo/game", isDefault: true });
+    expect((await send("POST", "/boards/ASH/repos", { repo: "octo/ashlog" })).status).toBe(201);
+    expect(await repos()).toEqual(["octo/game*", "octo/ashlog"]);
+
+    const moved = await send("PATCH", "/boards/ASH/repos/octo/ashlog", { default: true });
+    expect(moved.status).toBe(200);
+    expect(await repos()).toEqual(["octo/game", "octo/ashlog*"]);
+
+    expect((await send("DELETE", "/boards/ASH/repos/octo/ashlog")).status).toBe(204);
+    expect(await repos()).toEqual(["octo/game*"]);
+    expect((await send("DELETE", "/boards/ASH/repos/octo/ashlog")).status).toBe(404);
+  });
+
+  it("lets two boards watch the same repo", async () => {
+    const { send, repos } = await setup();
+    expect((await send("POST", "/boards/ASH/repos", { repo: "octo/game" })).status).toBe(201);
+    expect((await send("POST", "/boards/GAME/repos", { repo: "octo/game" })).status).toBe(201);
+    expect(await repos("ASH")).toEqual(["octo/game*"]);
+    expect(await repos("GAME")).toEqual(["octo/game*"]);
+  });
+
+  it("refuses a repo no connection reaches, and a repo watched twice", async () => {
+    const { send } = await setup();
+    const unreachable = await send("POST", "/boards/ASH/repos", { repo: "octo/secret" });
+    expect(unreachable.status).toBe(400);
+    expect(await unreachable.json()).toMatchObject({ code: "repo_not_reachable" });
+    await send("POST", "/boards/ASH/repos", { repo: "octo/game" });
+    const twice = await send("POST", "/boards/ASH/repos", { repo: "octo/game" });
+    expect(twice.status).toBe(409);
+  });
+
+  it("lets agent tokens read but not change watched repos", async () => {
+    const { db, send } = await setup();
+    await send("POST", "/boards/ASH/repos", { repo: "octo/game" });
+    const { secret } = createToken(db, DEFAULT_PERSON, { kind: "agent", name: "b", agent: "x" });
+    const bearer = { authorization: `Bearer ${secret}` };
+    const run = await send(
+      "POST",
+      "/runs",
+      { harness: "test", host: "h", sessionLink: "https://claude.ai/s/1" },
+      bearer,
+    );
+    const auth = { ...bearer, "ashlog-run": String(((await run.json()) as { id: number }).id) };
+    expect((await send("GET", "/boards/ASH/repos", undefined, auth)).status).toBe(200);
+    const refused = await send("POST", "/boards/ASH/repos", { repo: "octo/ashlog" }, auth);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: "person_only" });
+  });
+});
