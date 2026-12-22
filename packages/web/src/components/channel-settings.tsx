@@ -41,11 +41,15 @@ const EVENTS: { value: Event; label: string }[] = [
   { value: "question_asked", label: "New questions" },
   { value: "run_stale", label: "Run stale" },
   { value: "run_dead", label: "Run dead" },
+  { value: "ci_failure_reported", label: "CI failure reported" },
 ];
+/** What a new channel starts with; CI failures are off until someone asks for them (ADR 0016). */
+const DEFAULT_EVENTS = EVENTS.map((e) => e.value).filter((e) => e !== "ci_failure_reported");
 const PURPOSES: Record<Attempt["purpose"], string> = {
   question_asked: "New question",
   run_stale: "Run stale",
   run_dead: "Run dead",
+  ci_failure_reported: "CI failure reported",
   test: "Test message",
 };
 const kindOf = (kind: Kind) => KINDS.find((k) => k.value === kind) ?? KINDS[0];
@@ -161,7 +165,7 @@ function AddChannelForm(props: {
   const [name, setName] = useState("");
   const [secret, setSecret] = useState("");
   const [chatId, setChatId] = useState("");
-  const [events, setEvents] = useState<Event[]>(EVENTS.map((e) => e.value));
+  const [events, setEvents] = useState<Event[]>(DEFAULT_EVENTS);
   const add = useSettingsWrite(async () =>
     ok<Channel>(
       await api.boards[":key"].channels.$post({

@@ -4,21 +4,25 @@
 // list is fetched on its own, so a merge shows within a minute. A longer x-poll-interval
 // from GitHub stretches a repo's wait; rate limits make the client wait and
 // retry. Each pull request that changed goes to syncPullRequest. With each open
-// list the CI rollup and reviews of the open linked pull requests are read. It runs in the
+// list the CI rollup and reviews of the open linked pull requests are read. Repos
+// with CI reporting on also have their CI read every 5 minutes (ci-failures.ts). It runs in the
 // server process beside the sweeps (ADR 0011) and stops cleanly on shutdown.
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { createCiReporter, reportsCi } from "./ci-failures.ts";
 import { fetchCiRollup, forgetOldCommits, storeCiRollup } from "./ci-rollup.ts";
 import type { Database } from "./db/index.ts";
 import { githubConnections, pullRequests, watchedRepos } from "./db/schema.ts";
 import { createGitHubClient, type GitHubClient, githubApiUrl } from "./github.ts";
 import { installationToken } from "./github-apps.ts";
 import type { GitHubConnectionContext } from "./github-connections.ts";
+import type { Notifier } from "./notifications.ts";
 import { openLinkedHeads } from "./pull-request-rows.ts";
 import { type GitHubPull, syncPullRequest } from "./pull-requests.ts";
 import { fetchChangeRequests, forgetOldReviews, storeChangeRequests } from "./rework.ts";
 
 export const OPEN_POLL_MS = 60_000;
 export const CLOSED_POLL_MS = 5 * 60_000;
+export const CI_REPORT_POLL_MS = 5 * 60_000;
 /** How often the poller looks for a repo that is due. */
 export const POLL_TICK_MS = 10_000;
 /** Pages of 100 open pull requests read per repo at most. */
@@ -27,7 +31,7 @@ const MAX_PAGES = 10;
 type ConnectionRow = typeof githubConnections.$inferSelect;
 
 export interface PollResult {
-  /** owner/name of the lists that were asked for, `<repo> open` or `<repo> closed`. */
+  /** owner/name of the lists that were asked for, `<repo> open`, `<repo> closed` or `<repo> CI`. */
   polled: string[];
   /** Pull requests stored, created or changed. */
   synced: number;
@@ -35,6 +39,8 @@ export interface PollResult {
   ciChanged: number;
   /** Pull requests whose change requests changed. */
   reviewsChanged: number;
+  /** CI failure issues filed and comments added to them. */
+  ciReported: number;
   /** Lists that failed, and `<repo>#<number> CI` or `reviews`, with why; the next due time still applies. */
   failed: { list: string; error: unknown }[];
 }
@@ -43,6 +49,8 @@ export interface PullRequestPollerOptions {
   clock?: () => Date;
   /** How the GitHub client waits out rate limits; defaults to a timer. */
   sleep?: (ms: number) => Promise<void>;
+  /** Told when a CI failure issue opens. */
+  notifier?: Notifier;
 }
 
 export interface PullRequestPoller {
@@ -102,8 +110,9 @@ export function createPullRequestPoller(
   const env = ctx.env ?? process.env;
   /** One client per connection, so ETags carry over; remade when the connection changes. */
   const clients = new Map<number, { version: string; client: GitHubClient }>();
-  /** When each list may be asked for again, by `<repo> open|closed` (lowercase repo). */
+  /** When each list may be asked for again, by `<repo> open|closed|CI` (lowercase repo). */
   const due = new Map<string, number>();
+  const ciReporter = createCiReporter(db, options.notifier);
 
   function credential(row: ConnectionRow): () => Promise<string> {
     return async () => {
@@ -190,7 +199,7 @@ export function createPullRequestPoller(
         }
       }
     }
-    forgetOldCommits(client, repo, [...heads.keys()]);
+    forgetOldCommits(client, repo, [...heads.keys(), ...ciReporter.followed(repo)]);
     return longest;
   }
 
@@ -220,12 +229,39 @@ export function createPullRequestPoller(
     return longest;
   }
 
+  /** Files a repo's CI failures, when a board has CI reporting on for it and it is due. */
+  async function pollCiReport(
+    connection: ConnectionRow,
+    repo: string,
+    result: PollResult,
+  ): Promise<void> {
+    const list = `${repo} CI`;
+    const key = list.toLowerCase();
+    const now = clock();
+    if (!reportsCi(db, repo) || (due.get(key) ?? 0) > now.getTime()) return;
+    due.set(key, now.getTime() + CI_REPORT_POLL_MS);
+    result.polled.push(list);
+    try {
+      const statusesOnly = connection.tokenType === "fine_grained";
+      const report = await ciReporter.report(clientFor(connection), repo, statusesOnly, now);
+      result.ciReported += report.changed;
+      for (const { what, error } of report.failed) {
+        result.failed.push({ list: `${list}: ${what}`, error });
+      }
+      const wait = report.pollInterval * 1000;
+      if (wait > CI_REPORT_POLL_MS) due.set(key, now.getTime() + wait);
+    } catch (error) {
+      result.failed.push({ list, error });
+    }
+  }
+
   async function poll(): Promise<PollResult> {
     const result: PollResult = {
       polled: [],
       synced: 0,
       ciChanged: 0,
       reviewsChanged: 0,
+      ciReported: 0,
       failed: [],
     };
     for (const { connection, repo } of watchedByConnection(db)) {
@@ -251,6 +287,7 @@ export function createPullRequestPoller(
           result.failed.push({ list, error });
         }
       }
+      await pollCiReport(connection, repo, result);
     }
     return result;
   }
@@ -270,10 +307,12 @@ export function startPullRequestPoller(
   {
     everyMs = POLL_TICK_MS,
     clock,
+    notifier,
     onError = (err: unknown) => console.error("Pull request poll failed:", err),
   }: {
     everyMs?: number;
     clock?: () => Date;
+    notifier?: Notifier;
     onError?: (err: unknown) => void;
   } = {},
 ): () => Promise<void> {
@@ -299,7 +338,11 @@ export function startPullRequestPoller(
       timer.unref();
       waits.add(cancel);
     });
-  const poller = createPullRequestPoller(db, ctx, { sleep, ...(clock ? { clock } : {}) });
+  const poller = createPullRequestPoller(db, ctx, {
+    sleep,
+    ...(clock ? { clock } : {}),
+    ...(notifier ? { notifier } : {}),
+  });
   const tick = () => {
     if (stopped || running) return;
     running = poller

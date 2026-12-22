@@ -75,12 +75,13 @@ function epicOf(db: Database, held: Issue): Issue | null {
 }
 
 /**
- * The check every write makes before it changes anything. A person passes. An
+ * The check every write makes before it changes anything. A person passes, and
+ * so does GitHub itself, which only the poller acts as and no token can be. An
  * agent is held to its run's held issue; anything else fails with
  * outside_held_issue.
  */
 export function checkWrite(db: Database, actor: Actor, target: WriteTarget): void {
-  if (checkActor(actor).kind === "person" || target.kind === "comment") return;
+  if (checkActor(actor).kind !== "agent" || target.kind === "comment") return;
   const held = heldIssue(db, actor);
   if (!held) {
     refuse(

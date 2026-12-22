@@ -5761,6 +5761,7 @@
               "question_asked",
               "run_stale",
               "run_dead",
+              "ci_failure_reported",
               "test"
             ]
           },
@@ -5827,7 +5828,8 @@
               "enum": [
                 "question_asked",
                 "run_stale",
-                "run_dead"
+                "run_dead",
+                "ci_failure_reported"
               ]
             }
           },
@@ -5888,7 +5890,8 @@
               "enum": [
                 "question_asked",
                 "run_stale",
-                "run_dead"
+                "run_dead",
+                "ci_failure_reported"
               ]
             },
             "minItems": 1
@@ -5927,7 +5930,8 @@
               "enum": [
                 "question_asked",
                 "run_stale",
-                "run_dead"
+                "run_dead",
+                "ci_failure_reported"
               ]
             },
             "minItems": 1

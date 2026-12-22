@@ -154,7 +154,7 @@ export function createLabel(
   const parsed = parse(CreateLabelSchema, input, HINT);
   const fields = { name: parsed.name, color: parsed.color ?? randomLabelColor(random) };
   const at = now.toISOString();
-  return db.transaction(() => {
+  return transact(db, () => {
     checkNameFree(db, board, fields.name);
     const label = db
       .insert(labels)
@@ -184,7 +184,7 @@ export function updateLabel(
   checkWrite(db, actor, { kind: "other", what: "change a label" });
   const board = getBoardRow(db, boardKey);
   const changes = parse(UpdateLabelSchema, input, HINT);
-  return db.transaction(() => {
+  return transact(db, () => {
     const label = getLabel(db, board, labelId);
     const at = now.toISOString();
     const archivedAt =

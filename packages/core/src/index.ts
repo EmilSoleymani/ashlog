@@ -62,6 +62,7 @@ export {
   UpdateChannelSchema,
   updateChannel,
 } from "./channels.ts";
+export { CI_FAILURE_LABEL, TAG_WINDOW_MS } from "./ci-failures.ts";
 export {
   type ClaimNextInput,
   type ClaimNextResult,
@@ -328,6 +329,7 @@ export {
   TIMESTAMP_HEADER,
 } from "./notifications.ts";
 export {
+  CI_REPORT_POLL_MS,
   CLOSED_POLL_MS,
   createPullRequestPoller,
   OPEN_POLL_MS,

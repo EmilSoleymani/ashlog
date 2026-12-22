@@ -27,11 +27,15 @@ import { parse } from "./issues.ts";
 export const MANIFEST_TTL_MS = 60 * 60 * 1000;
 /** An installation token is replaced this long before it expires. */
 export const TOKEN_REFRESH_MS = 5 * 60 * 1000;
-/** What every Ashlog App asks for: read only (ADR 0006). */
+/**
+ * What every Ashlog App asks for: read only (ADR 0006). Actions is there for the
+ * name of a failing workflow, which checks do not carry (ADR 0016).
+ */
 export const GITHUB_APP_PERMISSIONS = {
   metadata: "read",
   pull_requests: "read",
   checks: "read",
+  actions: "read",
   statuses: "read",
   issues: "read",
 } as const;

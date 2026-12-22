@@ -2,7 +2,8 @@ import { expect, test } from "./fixtures.ts";
 
 // Notification channels (#156): add a generic webhook (signing secret shown
 // once), send a test, read its attempts, edit, rotate and remove it, and add a
-// Telegram chat, all through the board's channel routes.
+// Telegram chat, all through the board's channel routes. A CI failure on GitHub
+// (#211) files an issue and reaches a channel that takes the event.
 
 type Channel = { name: string; kind: string; events: string[]; secret: string };
 
@@ -22,6 +23,9 @@ test("adds, tests, edits, rotates and removes a webhook channel", async ({
 
   await section.getByRole("button", { name: "Add channel" }).click();
   const form = section.getByRole("form", { name: "New channel" });
+  // CI failures are off until someone asks for them.
+  await expect(form.getByLabel("Run dead")).toBeChecked();
+  await expect(form.getByLabel("CI failure reported")).not.toBeChecked();
   await form.getByLabel("Kind").selectOption("webhook");
   await form.getByLabel("Name").fill("Home hook");
   await form.getByLabel("Webhook URL").fill(HOOK);
@@ -54,12 +58,13 @@ test("adds, tests, edits, rotates and removes a webhook channel", async ({
   const edit = section.getByRole("form", { name: "Edit Home hook" });
   await edit.getByLabel("Name").fill("Loud hook");
   await edit.getByLabel("Run dead").uncheck();
+  await edit.getByLabel("CI failure reported").check();
   await edit.getByRole("button", { name: "Save" }).click();
   const renamed = section.getByRole("listitem", { name: "Loud hook" });
-  await expect(renamed).toContainText("New questions, Run stale");
+  await expect(renamed).toContainText("New questions, Run stale, CI failure reported");
   expect((await channels())[0]).toMatchObject({
     name: "Loud hook",
-    events: ["question_asked", "run_stale"],
+    events: ["question_asked", "run_stale", "ci_failure_reported"],
   });
 
   await renamed.getByRole("button", { name: "Rotate signing secret" }).click();
@@ -94,4 +99,43 @@ test("adds a Telegram chat, which asks for a chat id and has no signing secret",
   await expect(item).toContainText("Telegram chat");
   await expect(item).toContainText("New questions, Run dead · chat @ashlog_alerts");
   await expect(section.getByRole("region", { name: "New signing secret" })).toHaveCount(0);
+});
+
+test("a failing commit status files an issue and notifies the channel", async ({
+  page,
+  board,
+  ashlog,
+  github,
+}) => {
+  // The server looks for repos to read every 10 seconds.
+  test.setTimeout(60_000);
+  const owner = `e2e-cifail-${board.key.toLowerCase()}`;
+  const repo = `${owner}/game`;
+  github.addRepo(repo);
+  github.setBranch(repo, "main", "abc123");
+  github.addStatus(repo, "abc123", { context: "ci/build", state: "failure" });
+  github.addToken(`ghp_${owner}`, { login: owner, repos: [repo] });
+  await ashlog.api("PATCH", `/boards/${board.key}`, { allowPrivateDestinations: true });
+  await ashlog.api("POST", `/boards/${board.key}/channels`, {
+    kind: "webhook",
+    name: "CI hook",
+    events: ["ci_failure_reported"],
+    secret: HOOK,
+  });
+  await ashlog.api("POST", "/github/connections", { token: `ghp_${owner}` });
+  await ashlog.api("POST", `/boards/${board.key}/repos`, { repo });
+  await ashlog.api("PATCH", `/boards/${board.key}/repos/${repo}`, { reportCi: true });
+
+  await page.goto(`/b/${board.key}/list`);
+  await expect(page.getByText(`CI failing: ci/build on main (${repo})`)).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.goto(`/settings?board=${board.key}`);
+  const item = page
+    .getByRole("region", { name: "Notification channels" })
+    .getByRole("listitem", { name: "CI hook" });
+  await item.getByRole("button", { name: "Recent attempts" }).click();
+  await expect(item.getByRole("row", { name: /^CI failure reported/ }).first()).toContainText(
+    "Failed",
+  );
 });

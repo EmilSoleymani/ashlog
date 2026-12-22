@@ -38,7 +38,7 @@ export type ModelTier = (typeof MODEL_TIERS)[number];
 export const MODEL_TIER_SOURCES = ["set", "inherited", "board_default"] as const;
 export type Readiness = (typeof READINESS)[number];
 
-const TITLE_MAX = 255;
+export const TITLE_MAX = 255;
 const DESCRIPTION_MAX = 65_536;
 
 const title = z.string().trim().min(1).max(TITLE_MAX);
@@ -362,24 +362,32 @@ function startColumn(db: Database, board: BoardRow, columnId: number | undefined
     }
     return named.id;
   }
-  const leftmost = (category: "backlog" | "todo") =>
-    db
-      .select({ id: columns.id })
-      .from(columns)
-      .where(and(eq(columns.boardId, board.id), eq(columns.category, category)))
-      .orderBy(asc(columns.position))
-      .get();
-  const start = leftmost("backlog") ?? leftmost("todo");
-  if (!start) {
+  const start = firstColumn(db, board.id, "backlog") ?? firstColumn(db, board.id, "todo");
+  if (start === undefined) {
     throw new AshlogError("internal", `Board ${board.key} has no Todo column.`, "Add one.");
   }
-  return start.id;
+  return start;
+}
+
+/** The id of a board's leftmost column of a category, if it has one. */
+export function firstColumn(
+  db: Database,
+  boardId: number,
+  category: "backlog" | "todo",
+): number | undefined {
+  return db
+    .select({ id: columns.id })
+    .from(columns)
+    .where(and(eq(columns.boardId, boardId), eq(columns.category, category)))
+    .orderBy(asc(columns.position))
+    .get()?.id;
 }
 
 /**
  * The body of createIssue, inside a transaction the caller opened: checks the
  * held-issue limit and the hierarchy, takes the board's next number and records
- * the activity. Returns the new issue's id.
+ * the activity. It goes to the bottom of its column unless `edge` says top.
+ * Returns the new issue's id.
  */
 export function insertIssue(
   db: Database,
@@ -388,6 +396,7 @@ export function insertIssue(
   fields: Pick<z.output<typeof CreateIssueSchema>, "type" | "title" | "description" | "columnId">,
   parent: Issue | null,
   at: string,
+  edge: "top" | "bottom" = "bottom",
 ): number {
   checkWrite(db, actor, { kind: "new_issue", parent });
   const column = startColumn(db, board, fields.columnId);
@@ -410,7 +419,7 @@ export function insertIssue(
       title: fields.title,
       description: fields.description ?? "",
       readiness: "needs_triage",
-      rank: edgeRank(db, column, "bottom"),
+      rank: edgeRank(db, column, edge),
       createdRunId: actor.kind === "agent" ? (actor.runId ?? null) : null,
       createdAt: at,
       updatedAt: at,

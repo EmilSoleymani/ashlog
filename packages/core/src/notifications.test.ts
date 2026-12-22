@@ -15,6 +15,7 @@ import {
   EVENT_HEADER,
   ephemeralSecretBox,
   firstColumnId,
+  getIssue,
   handBack,
   listNotificationAttempts,
   type NotificationPayload,
@@ -199,6 +200,27 @@ describe("notifications", () => {
     sweepRuns(db, at(720), notifier);
     await notifier.settled();
     expect(sent).toHaveLength(0);
+  });
+
+  it("send a CI failure only to channels taking ci_failure_reported, without a run", async () => {
+    const { db, notifier, add, sent } = await setup();
+    await add({ kind: "webhook", name: "ci", events: ["ci_failure_reported"], secret: HOOK });
+    await add({
+      kind: "discord",
+      name: "rest",
+      events: ["question_asked", "run_stale", "run_dead"],
+      secret: DISCORD,
+    });
+    notifier.notify({ event: "ci_failure_reported", issueId: getIssue(db, "ASH-1").id });
+    await notifier.settled();
+    expect(sent).toHaveLength(1);
+    expect(payloadOf(sent[0] as Sent)).toMatchObject({
+      event: "ci_failure_reported",
+      issue: { key: "ASH-1" },
+      run: null,
+      questions: [],
+      text: expect.stringContaining('ASH-1 "Build it" was filed for a CI failure on GitHub.'),
+    });
   });
 
   it("post Telegram messages to the bot's chat", async () => {
