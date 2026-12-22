@@ -99,8 +99,9 @@ const handBackRoute = createRoute({
   summary: "End the claim of the run the call carries",
   description:
     "Always with a summary, posted as the run's comment. done moves the issue to the first " +
-    "In review column and lists every pull request the run opened for it (only once all of " +
-    "them are open); needs_person is not a send-back: with questions (any number, each two " +
+    "In review column with every pull request for it (only once all of them are open): the " +
+    "listed ones, those already linked and those naming the run in their Ashlog-Run trailer. " +
+    "Repos of the issue that got none are named in missingRepos and the comment; needs_person is not a send-back: with questions (any number, each two " +
     "to four options and a recommended one with a reason) readiness becomes Needs info, " +
     "without them Ready for human; " +
     "gave_up is a send-back: back to Todo, and the second in a row drops readiness to Needs " +
@@ -110,7 +111,9 @@ const handBackRoute = createRoute({
   },
   responses: {
     200: json(HandBackResultSchema, "The issue as the hand-back left it, and the summary comment"),
-    400: error("Bad outcome, summary, pull request URLs or questions (validation_failed)"),
+    400: error(
+      "Bad outcome, summary, pull request URLs or questions, or done without a pull request (validation_failed); a pull request on a repo the board does not watch (repo_not_watched)",
+    ),
     403: error("Not an agent token (agent_only), or no live run of this agent (run_required)"),
     409: error("The run holds no claim (issue_not_claimed)"),
   },

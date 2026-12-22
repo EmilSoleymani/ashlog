@@ -5,6 +5,7 @@ import {
   addBlocker,
   addComment,
   addEpicNote,
+  addPullRequestLink,
   agentProtocol,
   answerQuestion,
   archiveIssue,
@@ -29,6 +30,7 @@ import {
   QuestionResultSchema,
   RunSchema,
   removeBlocker,
+  removePullRequestLink,
   requireRun,
   restoreIssue,
   SearchIssuesSchema,
@@ -55,6 +57,7 @@ import {
   EditIssueSchema,
   IssueDetailSchema,
   IssueSchema,
+  LinkPullRequestSchema,
 } from "./routes/issues.ts";
 import { SearchPageSchema } from "./routes/search.ts";
 
@@ -187,7 +190,8 @@ export const WORKFLOW_TOOLS: readonly AnyTool[] = [
     description:
       "End your run's claim, always with a Markdown summary posted as your comment. " +
       "Outcome done: done means every pull request for this issue is open; list them all in " +
-      "pullRequests and the issue moves to In review. needs_person: with questions (each two " +
+      "pullRequests and the issue moves to In review; repos of the issue that got none are " +
+      "named in missingRepos. needs_person: with questions (each two " +
       "to four options and a recommended one with a reason) the issue waits in Needs info, " +
       "without them Ready for human; go straight on to claim_next. gave_up: say what you " +
       "tried; the issue returns to Todo, and after two send-backs in a row Needs triage. " +
@@ -344,6 +348,32 @@ export const WORKFLOW_TOOLS: readonly AnyTool[] = [
     kinds: WRITERS,
     annotations: REMOVE,
     run: (db, actor, { ref, blocker }) => removeBlocker(db, actor, ref, blocker),
+  }),
+  tool({
+    name: "link_pull_request",
+    title: "Link a pull request",
+    description:
+      "Link a GitHub pull request to an issue by hand, when its branch, title and body do not " +
+      "name the issue key. Its repo must be watched by the board. An existing link changes " +
+      "nothing. An agent links only on its held issue and sub-issues its run created.",
+    input: LinkPullRequestSchema.extend({ ref: Ref }),
+    output: IssueSchema,
+    kinds: WRITERS,
+    annotations: SET,
+    run: (db, actor, { ref, ...input }) => addPullRequestLink(db, actor, ref, input),
+  }),
+  tool({
+    name: "unlink_pull_request",
+    title: "Unlink a pull request",
+    description:
+      "Remove a pull request's link to an issue, however it was made. It stays removed until " +
+      "someone links it by hand. An agent unlinks only on its held issue and sub-issues its " +
+      "run created.",
+    input: LinkPullRequestSchema.extend({ ref: Ref }),
+    output: IssueSchema,
+    kinds: WRITERS,
+    annotations: REMOVE,
+    run: (db, actor, { ref, ...input }) => removePullRequestLink(db, actor, ref, input),
   }),
   tool({
     name: "comment",

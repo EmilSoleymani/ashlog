@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "./index.ts";
 import { type AnyTool, tokenKind, toolsFor, WORKFLOW_TOOLS } from "./mcp.ts";
 import { testApp } from "./test-app.ts";
+import { watchRepos } from "./test-watch.ts";
 
 function setup(notifier?: Notifier) {
   const db = createTestDatabase();
@@ -72,6 +73,8 @@ describe("/mcp", () => {
       "update_issue",
       "add_blocker",
       "remove_blocker",
+      "link_pull_request",
+      "unlink_pull_request",
       "comment",
       "add_epic_note",
       "archive_issue",
@@ -100,16 +103,28 @@ describe("/mcp", () => {
     expect(client.getInstructions()).toBe(agentProtocol());
     const { tools } = await client.listTools();
     const destructive = tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name);
-    expect(destructive).toEqual(["claim_issue", "remove_blocker", "archive_issue"]);
+    expect(destructive).toEqual([
+      "claim_issue",
+      "remove_blocker",
+      "unlink_pull_request",
+      "archive_issue",
+    ]);
     const agentTools = (await (await connect(agent)).listTools()).tools;
     const agentDestructive = agentTools
       .filter((t) => t.annotations?.destructiveHint)
       .map((t) => t.name);
-    expect(agentDestructive).toEqual(["end_run", "remove_blocker", "archive_issue"]);
+    expect(agentDestructive).toEqual([
+      "end_run",
+      "remove_blocker",
+      "unlink_pull_request",
+      "archive_issue",
+    ]);
     const handBackTool = agentTools.find((t) => t.name === "hand_back");
     expect(handBackTool?.description).toContain(
       "done means every pull request for this issue is open",
     );
+    expect(agentProtocol()).toContain("done means every pull request for this issue is open");
+    expect(agentProtocol()).toContain("Ashlog-Run: <run_id>");
     const startRunTool = agentTools.find((t) => t.name === "start_run");
     expect(startRunTool?.inputSchema.properties).not.toHaveProperty("run_id");
   });
@@ -200,6 +215,7 @@ describe("/mcp", () => {
 
   it("hands back done with pull requests, and lets a person claim and take over", async () => {
     const { db, person, agent, connect } = setup();
+    await watchRepos(db, "ASH", "acme/ashlog");
     createIssue(db, DEFAULT_PERSON, "ASH", {
       type: "task",
       title: "Second",
@@ -234,8 +250,17 @@ describe("/mcp", () => {
       issue: { statusCategory: "in_review", claim: null },
     });
 
-    await bot.callTool({ name: "claim_next", arguments: { boards: ["ASH"], run_id: run.id } });
     const human = await connect(person);
+    const url = "https://github.com/acme/ashlog/pull/7";
+    for (const [name, pullRequests] of [
+      ["unlink_pull_request", []],
+      ["link_pull_request", [url]],
+    ] as const) {
+      const res = await human.callTool({ name, arguments: { ref: "ASH-1", url } });
+      expect(res.structuredContent).toMatchObject({ key: "ASH-1", pullRequests });
+    }
+
+    await bot.callTool({ name: "claim_next", arguments: { boards: ["ASH"], run_id: run.id } });
     const takeover = await human.callTool({ name: "claim_issue", arguments: { ref: "ASH-2" } });
     expect(takeover.structuredContent).toMatchObject({
       key: "ASH-2",

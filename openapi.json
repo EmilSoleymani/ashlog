@@ -1302,6 +1302,20 @@
           "blocker"
         ]
       },
+      "LinkPullRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "pattern": "^https:\\/\\/github\\.com\\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\\/[A-Za-z0-9._-]{1,100}\\/pull\\/[1-9][0-9]{0,9}$",
+            "description": "The pull request's URL, on a repo the issue's board watches",
+            "example": "https://github.com/octo/game/pull/12"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
       "AskQuestionResult": {
         "type": "object",
         "properties": {
@@ -3416,6 +3430,7 @@
               "question.answered",
               "question.withdrawn",
               "pull_request.linked",
+              "pull_request.unlinked",
               "pull_request.updated",
               "pull_request.merged"
             ],
@@ -5130,6 +5145,12 @@
               "editedAt"
             ]
           },
+          "missingRepos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "message": {
             "type": "string"
           }
@@ -5138,6 +5159,7 @@
           "outcome",
           "issue",
           "comment",
+          "missingRepos",
           "message"
         ]
       },
@@ -5162,7 +5184,6 @@
               "type": "string",
               "pattern": "^https:\\/\\/github\\.com\\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\\/[A-Za-z0-9._-]{1,100}\\/pull\\/[1-9][0-9]{0,9}$"
             },
-            "minItems": 1,
             "maxItems": 20
           },
           "questions": {
@@ -7258,6 +7279,163 @@
           },
           "404": {
             "description": "No such issue, or it is not blocked by that issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/pull-requests": {
+      "post": {
+        "summary": "Link a GitHub pull request to an issue by hand",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkPullRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The issue with its pull requests; an existing link changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a pull request URL (validation_failed), or on a repo the board does not watch (repo_not_watched)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issues/{ref}/pull-requests/{owner}/{name}/{number}": {
+      "delete": {
+        "summary": "Remove a pull request's link to an issue; nothing automatic links it again",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "An issue key (case-insensitive) or id",
+              "example": "ASH-42"
+            },
+            "required": true,
+            "description": "An issue key (case-insensitive) or id",
+            "name": "ref",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "octo"
+            },
+            "required": true,
+            "name": "owner",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "game"
+            },
+            "required": true,
+            "name": "name",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "12"
+            },
+            "required": true,
+            "name": "number",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The issue with the pull requests left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a pull request's owner, name and number (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent token outside its held issue (outside_held_issue)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such issue, or the pull request is not linked to it",
             "content": {
               "application/json": {
                 "schema": {
@@ -9766,7 +9944,7 @@
     "/runs/hand-back": {
       "post": {
         "summary": "End the claim of the run the call carries",
-        "description": "Always with a summary, posted as the run's comment. done moves the issue to the first In review column and lists every pull request the run opened for it (only once all of them are open); needs_person is not a send-back: with questions (any number, each two to four options and a recommended one with a reason) readiness becomes Needs info, without them Ready for human; gave_up is a send-back: back to Todo, and the second in a row drops readiness to Needs triage. A done hand-back starts the send-back count again. The run stays live.",
+        "description": "Always with a summary, posted as the run's comment. done moves the issue to the first In review column with every pull request for it (only once all of them are open): the listed ones, those already linked and those naming the run in their Ashlog-Run trailer. Repos of the issue that got none are named in missingRepos and the comment; needs_person is not a send-back: with questions (any number, each two to four options and a recommended one with a reason) readiness becomes Needs info, without them Ready for human; gave_up is a send-back: back to Todo, and the second in a row drops readiness to Needs triage. A done hand-back starts the send-back count again. The run stays live.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9789,7 +9967,7 @@
             }
           },
           "400": {
-            "description": "Bad outcome, summary, pull request URLs or questions (validation_failed)",
+            "description": "Bad outcome, summary, pull request URLs or questions, or done without a pull request (validation_failed); a pull request on a repo the board does not watch (repo_not_watched)",
             "content": {
               "application/json": {
                 "schema": {
