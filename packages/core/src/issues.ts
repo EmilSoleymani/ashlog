@@ -9,9 +9,10 @@ import {
   boards,
   columns,
   issueKeyAliases,
-  issuePullRequests,
   issues,
   MODEL_TIERS,
+  pullRequestLinks,
+  pullRequests,
   READINESS,
   STATUS_CATEGORIES,
   TICKET_TYPES,
@@ -25,6 +26,7 @@ import {
   validationFailed,
 } from "./errors.ts";
 import { checkWrite } from "./held-issue.ts";
+import { IssueRepoSchema, REPOS_SOURCES, reposByIssue } from "./issue-repo-rows.ts";
 import { labelNamesByIssue } from "./labels.ts";
 import { checkParent } from "./parent-rules.ts";
 import { QuestionSchema, questionsByIssue } from "./question-rows.ts";
@@ -80,6 +82,10 @@ export const IssueSchema = z.object({
   parentKey: z.string().nullable(),
   /** The names of its labels, sorted. */
   labels: z.array(z.string()),
+  /** Its effective repos: its own list, else its nearest ancestor's, else the board's default repo. */
+  repos: z.array(IssueRepoSchema),
+  /** set on the issue, inherited from an ancestor, the board default, or none at all. */
+  reposSource: z.enum(REPOS_SOURCES),
   /** Computed on every read: some issue it is blocked by is still open. */
   blocked: z.boolean(),
   /** Who holds it and since when; null when nobody does. */
@@ -183,7 +189,15 @@ export const issueFields = {
 
 type IssueRow = Omit<
   Issue,
-  "key" | "labels" | "parentKey" | "blocked" | "claim" | "pullRequests" | "questions"
+  | "key"
+  | "labels"
+  | "parentKey"
+  | "blocked"
+  | "claim"
+  | "pullRequests"
+  | "questions"
+  | "repos"
+  | "reposSource"
 > & {
   parentNumber: number | null;
   blocked: number | boolean;
@@ -199,10 +213,11 @@ function pullRequestsByIssue(db: Database, issueIds: number[]): Map<number, stri
   const byIssue = new Map<number, string[]>();
   if (issueIds.length === 0) return byIssue;
   const rows = db
-    .select({ issueId: issuePullRequests.issueId, url: issuePullRequests.url })
-    .from(issuePullRequests)
-    .where(inArray(issuePullRequests.issueId, issueIds))
-    .orderBy(asc(issuePullRequests.createdAt), asc(issuePullRequests.url))
+    .select({ issueId: pullRequestLinks.issueId, url: pullRequests.url })
+    .from(pullRequestLinks)
+    .innerJoin(pullRequests, eq(pullRequests.id, pullRequestLinks.pullRequestId))
+    .where(inArray(pullRequestLinks.issueId, issueIds))
+    .orderBy(asc(pullRequestLinks.createdAt), asc(pullRequests.url))
     .all();
   for (const { issueId, url } of rows) byIssue.set(issueId, [...(byIssue.get(issueId) ?? []), url]);
   return byIssue;
@@ -214,6 +229,7 @@ export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
   const names = labelNamesByIssue(db, ids);
   const pulls = pullRequestsByIssue(db, ids);
   const asked = questionsByIssue(db, ids);
+  const repos = reposByIssue(db, ids);
   return rows.map(
     ({
       parentNumber,
@@ -242,6 +258,8 @@ export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
       labels: names.get(row.id) ?? [],
       pullRequests: pulls.get(row.id) ?? [],
       questions: asked.get(row.id) ?? [],
+      repos: repos.get(row.id)?.repos ?? [],
+      reposSource: repos.get(row.id)?.reposSource ?? "none",
     }),
   );
 }

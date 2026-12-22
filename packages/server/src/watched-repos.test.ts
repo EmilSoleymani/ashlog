@@ -137,3 +137,48 @@ describe("CI reporting over HTTP", () => {
     expect(await refused.json()).toMatchObject({ code: "person_only" });
   });
 });
+
+describe("issue repos over HTTP", () => {
+  it("sets, inherits, marks unwatched and refuses repos the board does not watch", async () => {
+    const { send } = await setup();
+    await send("POST", "/boards/ASH/repos", { repo: "octo/game" });
+    await send("POST", "/boards/ASH/repos", { repo: "octo/ashlog" });
+    await send("POST", "/boards/ASH/issues", { type: "story", title: "Parent" });
+    await send("POST", "/boards/ASH/issues", { type: "task", title: "Child", parent: "ASH-1" });
+    const issue = async (ref: string) =>
+      (await (await send("GET", `/issues/${ref}`)).json()) as object;
+    expect(await issue("ASH-2")).toMatchObject({
+      repos: [{ repo: "octo/game", watched: true }],
+      reposSource: "board_default",
+    });
+
+    const set = await send("PATCH", "/issues/ASH-1", { repos: ["octo/ashlog"] });
+    expect(set.status).toBe(200);
+    expect(await set.json()).toMatchObject({ reposSource: "set" });
+    expect(await issue("ASH-2")).toMatchObject({
+      repos: [{ repo: "octo/ashlog", watched: true }],
+      reposSource: "inherited",
+    });
+
+    await send("DELETE", "/boards/ASH/repos/octo/ashlog");
+    expect(await issue("ASH-2")).toMatchObject({
+      repos: [{ repo: "octo/ashlog", watched: false }],
+    });
+
+    const refused = await send("PATCH", "/issues/ASH-2", { repos: ["octo/secret"] });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ code: "repo_not_watched" });
+  });
+
+  it("hands the effective repos to claim issue", async () => {
+    const { send } = await setup();
+    await send("POST", "/boards/ASH/repos", { repo: "octo/game" });
+    await send("POST", "/boards/ASH/issues", { type: "task", title: "Work" });
+    const claimed = await send("POST", "/issues/ASH-1/claim");
+    expect(claimed.status).toBe(200);
+    expect(await claimed.json()).toMatchObject({
+      repos: [{ repo: "octo/game", watched: true }],
+      reposSource: "board_default",
+    });
+  });
+});

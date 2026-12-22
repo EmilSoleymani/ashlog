@@ -50,6 +50,7 @@ const MEANINGS: Record<ErrorCode, string> = {
   repo_not_reachable: "No GitHub connection reaches that repo, so a board cannot watch it.",
   ci_reporting_taken:
     "Another board already reports CI failures for that repo; only one board may per repo.",
+  repo_not_watched: "The issue's board does not watch that repo, so it cannot go on the issue.",
   internal: "A server fault; retrying may help.",
 };
 
@@ -64,7 +65,7 @@ A person token acts as its person; it may be read-only, which only reads. An age
 Start each execution with \`start_run\` (harness, host, session link, model); it returns a \`run_id\`. Send that \`run_id\` as an argument on every later call, or as the \`Ashlog-Run\` header. Any call counts as a heartbeat; \`heartbeat\` exists for long silent steps. Call \`end_run\` when done. A run with no call for 1 hour is stale and after 12 hours dead (per-board settings); a dead run loses its claim.
 
 ## Claiming
-An agent gets work only through \`claim_next\` with the boards it works on: the server claims the highest-ranked pickable issue in one step. Pickable means Ready for agent, not blocked by an open issue and not held. One claim per run. People may claim, take over or release any issue; their claims never expire.
+An agent gets work only through \`claim_next\` with the boards it works on: the server claims the highest-ranked pickable issue in one step. Pickable means Ready for agent, not blocked by an open issue and not held. One claim per run. The claimed issue carries its \`repos\`: the repos its work happens in (its own list, else its parent's, else the board's default repo); decide which of them need changes. People may claim, take over or release any issue; their claims never expire.
 
 ## What an agent may change
 Only the issue its run holds, sub-issues it creates under it, blocked-by links that involve it, and epic notes on its epic. It may comment on any issue. Create a sub-issue by sending \`parent\` with your held issue's key; you may mark your own sub-issues Ready for agent and set their tier, but not your held issue's. To split work, \`create_issues\` creates 1 to 50 issues in one all-or-nothing call: give items a temporary \`ref\` and name it in other items' \`parent\` or \`blockedBy\`; the error names the item that failed. Anything else fails with \`outside_held_issue\`: leave a comment instead.

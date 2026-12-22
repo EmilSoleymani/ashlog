@@ -3,6 +3,7 @@ import { type Actor, checkActor } from "./actors.ts";
 import { type Database, transact } from "./db/index.ts";
 import { conflict } from "./errors.ts";
 import { setParent } from "./hierarchy.ts";
+import { IssueReposInputSchema, setIssueRepos } from "./issue-repos.ts";
 import {
   getIssue,
   type Issue,
@@ -19,7 +20,7 @@ const LabelRef = z.union([z.string().min(1), z.number().int()]);
 
 /**
  * Every change `update_issue` can make in one call: the issue's fields, its column and place,
- * its parent and its labels. Only the fields that are sent change.
+ * its parent, its labels and its repos. Only the fields that are sent change.
  */
 export const EditIssueSchema = UpdateIssueSchema.extend({
   /** The column to move to (its status); the issue's own column when only `position` is sent. */
@@ -32,12 +33,14 @@ export const EditIssueSchema = UpdateIssueSchema.extend({
   addLabels: z.array(LabelRef).max(50).optional(),
   /** Labels of its board to detach, by name or id; ones it does not have are skipped. */
   removeLabels: z.array(LabelRef).max(50).optional(),
+  /** The issue's own repos (owner/name, from the board's watched repos), replacing the old list; [] inherits again. People only. */
+  repos: IssueReposInputSchema.optional(),
 });
 export type EditIssueInput = z.input<typeof EditIssueSchema>;
 
 /**
  * Applies every change sent in one transaction, through the same rules as each single change
- * (updateIssue, moveIssue, setParent, labelIssue, unlabelIssue), so the held-issue limit and
+ * (updateIssue, moveIssue, setParent, labelIssue, unlabelIssue, setIssueRepos), so the held-issue limit and
  * every other check apply. Any failure undoes the whole edit. With `if_version`, the edit
  * applies only if the issue is still at that version when the edit starts; each change then
  * records its own activity and bumps the version.
@@ -60,6 +63,7 @@ export function editIssue(
     parent,
     addLabels = [],
     removeLabels = [],
+    repos,
     ...fields
   } = parse(EditIssueSchema, input);
   return transact(db, () => {
@@ -80,6 +84,7 @@ export function editIssue(
     }
     for (const label of addLabels) labelIssue(db, actor, id, { label }, now);
     for (const label of removeLabels) unlabelIssue(db, actor, id, label, now);
+    if (repos !== undefined) setIssueRepos(db, actor, getIssue(db, id), repos, now.toISOString());
     return getIssue(db, id);
   });
 }

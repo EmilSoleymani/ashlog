@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "0fead21a-6fed-4015-9a5f-474a006773a8",
-  "prevIds": ["3a59241b-046a-4262-9da2-08c81f6a8813"],
+  "id": "d3962ead-04be-4fa2-92c8-052ab6451595",
+  "prevIds": ["7c57826e-56f7-44c9-a3d2-9c31c6998d1b", "89e89c72-5e65-43da-8af5-e51f01c54435"],
   "ddl": [
     {
       "name": "activity",
@@ -61,7 +61,7 @@
       "entityType": "tables"
     },
     {
-      "name": "issue_pull_requests",
+      "name": "issue_repos",
       "entityType": "tables"
     },
     {
@@ -82,6 +82,14 @@
     },
     {
       "name": "notification_channels",
+      "entityType": "tables"
+    },
+    {
+      "name": "pull_request_links",
+      "entityType": "tables"
+    },
+    {
+      "name": "pull_requests",
       "entityType": "tables"
     },
     {
@@ -179,6 +187,16 @@
     {
       "table": "activity",
       "name": "question_id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "activity",
+      "name": "pull_request_id",
       "type": "integer",
       "notNull": false,
       "autoincrement": false,
@@ -1107,7 +1125,17 @@
       "entityType": "columns"
     },
     {
-      "table": "issue_pull_requests",
+      "table": "issue_repos",
+      "name": "id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": true,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "issue_repos",
       "name": "issue_id",
       "type": "integer",
       "notNull": true,
@@ -1117,8 +1145,8 @@
       "entityType": "columns"
     },
     {
-      "table": "issue_pull_requests",
-      "name": "url",
+      "table": "issue_repos",
+      "name": "repo",
       "type": "text",
       "notNull": true,
       "autoincrement": false,
@@ -1127,19 +1155,9 @@
       "entityType": "columns"
     },
     {
-      "table": "issue_pull_requests",
-      "name": "run_id",
+      "table": "issue_repos",
+      "name": "position",
       "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "issue_pull_requests",
-      "name": "created_at",
-      "type": "text",
       "notNull": true,
       "autoincrement": false,
       "default": null,
@@ -1649,6 +1667,216 @@
     {
       "table": "notification_channels",
       "name": "updated_at",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_request_links",
+      "name": "issue_id",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_request_links",
+      "name": "pull_request_id",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_request_links",
+      "name": "source",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_request_links",
+      "name": "run_id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_request_links",
+      "name": "created_at",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": true,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "repo",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "number",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "url",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "state",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "title",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "branch",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "head_sha",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "author",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "run_id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "opened_at",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "closed_at",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "merged_at",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "github_updated_at",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "synced_at",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_requests",
+      "name": "created_at",
       "type": "text",
       "notNull": true,
       "autoincrement": false,
@@ -2233,6 +2461,24 @@
       "entityType": "indexes"
     },
     {
+      "table": "issue_repos",
+      "name": "issue_repos_issue_repo_unique",
+      "columns": [
+        {
+          "value": "issue_id",
+          "isExpression": false
+        },
+        {
+          "value": "lower(\"repo\")",
+          "isExpression": true
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
       "table": "issues",
       "name": "issues_board_number_unique",
       "columns": [
@@ -2332,6 +2578,38 @@
         }
       ],
       "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "pull_request_links",
+      "name": "pull_request_links_pull_request",
+      "columns": [
+        {
+          "value": "pull_request_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "pull_requests",
+      "name": "pull_requests_repo_number",
+      "columns": [
+        {
+          "value": "lower(\"repo\")",
+          "isExpression": true
+        },
+        {
+          "value": "number",
+          "isExpression": false
+        }
+      ],
+      "isUnique": true,
       "where": null,
       "origin": "manual",
       "entityType": "indexes"
@@ -2603,21 +2881,10 @@
       "entityType": "fks"
     },
     {
-      "table": "issue_pull_requests",
-      "name": "fk_issue_pull_requests_issue_id_issues_id_fk",
+      "table": "issue_repos",
+      "name": "fk_issue_repos_issue_id_issues_id_fk",
       "columns": ["issue_id"],
       "tableTo": "issues",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "NO ACTION",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "issue_pull_requests",
-      "name": "fk_issue_pull_requests_run_id_runs_id_fk",
-      "columns": ["run_id"],
-      "tableTo": "runs",
       "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
@@ -2724,6 +2991,50 @@
       "entityType": "fks"
     },
     {
+      "table": "pull_request_links",
+      "name": "fk_pull_request_links_issue_id_issues_id_fk",
+      "columns": ["issue_id"],
+      "tableTo": "issues",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "pull_request_links",
+      "name": "fk_pull_request_links_pull_request_id_pull_requests_id_fk",
+      "columns": ["pull_request_id"],
+      "tableTo": "pull_requests",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "pull_request_links",
+      "name": "fk_pull_request_links_run_id_runs_id_fk",
+      "columns": ["run_id"],
+      "tableTo": "runs",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "pull_requests",
+      "name": "fk_pull_requests_run_id_runs_id_fk",
+      "columns": ["run_id"],
+      "tableTo": "runs",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "questions",
       "name": "fk_questions_issue_id_issues_id_fk",
       "columns": ["issue_id"],
@@ -2796,9 +3107,9 @@
       "entityType": "pks"
     },
     {
-      "table": "issue_pull_requests",
-      "name": "issue_pull_requests_pk",
-      "columns": ["issue_id", "url"],
+      "table": "pull_request_links",
+      "name": "pull_request_links_pk",
+      "columns": ["issue_id", "pull_request_id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
@@ -2873,6 +3184,13 @@
       "entityType": "pks"
     },
     {
+      "table": "issue_repos",
+      "name": "issue_repos_pk",
+      "columns": ["id"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
       "table": "issues",
       "name": "issues_pk",
       "columns": ["id"],
@@ -2903,6 +3221,13 @@
     {
       "table": "notification_channels",
       "name": "notification_channels_pk",
+      "columns": ["id"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "pull_requests",
+      "name": "pull_requests_pk",
       "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"

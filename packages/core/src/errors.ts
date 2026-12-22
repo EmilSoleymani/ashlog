@@ -44,6 +44,7 @@ export const ERROR_CODES = {
   github_app_refused: { status: 400 },
   repo_not_reachable: { status: 400 },
   ci_reporting_taken: { status: 409 },
+  repo_not_watched: { status: 400 },
   internal: { status: 500 },
 } as const satisfies Record<string, { status: number }>;
 

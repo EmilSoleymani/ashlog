@@ -13,6 +13,7 @@ import {
 } from "@/lib/queries.ts";
 import { cn } from "@/lib/utils.ts";
 import { buttonClass, inputClass, primaryClass } from "./settings-ui.tsx";
+import { watchedReposQuery } from "./watched-repos.tsx";
 
 // Editing the issue view (#143, docs/ui/issue-list.md decisions 3-4 and 6).
 // Every save is one PATCH /issues/{ref} with if_version, so an edit made
@@ -168,6 +169,94 @@ export function LabelsField({ issue }: { issue: IssueDetail }) {
       )}
       <FieldError error={edit.error} />
     </>
+  );
+}
+
+const REPOS_SOURCE: Record<IssueDetail["reposSource"], string> = {
+  set: "",
+  inherited: "inherited from parent",
+  board_default: "board default",
+  none: "",
+};
+
+/**
+ * The issue's repos (CONTEXT.md: Repos). Its own list can be edited; an
+ * inherited or default list is shown as such, and adding a repo to it makes
+ * the issue's own list from it. A repo the board stopped watching is marked.
+ */
+export function ReposField({ issue }: { issue: IssueDetail }) {
+  const edit = useIssueEdit(issue.key);
+  const saving = useSaving(issue.key);
+  const watched = useQuery(watchedReposQuery(issue.boardKey)).data ?? [];
+  const own = issue.reposSource === "set";
+  const current = issue.repos.map((r) => r.repo);
+  const addable = watched.filter((w) => !current.includes(w.repo));
+  const save = (repos: string[]) => edit.mutate({ repos, if_version: issue.version });
+  // Adding to an inherited list keeps the watched ones it showed.
+  const base = own ? current : issue.repos.filter((r) => r.watched).map((r) => r.repo);
+  return (
+    <fieldset
+      aria-label="Repos"
+      className="m-0 flex min-w-0 flex-wrap items-center gap-1 border-0 p-0"
+    >
+      {issue.repos.map((r) => (
+        <span
+          key={r.repo}
+          className="flex items-center gap-0.5 rounded bg-secondary py-0.5 pr-0.5 pl-1.5 font-mono text-xs"
+        >
+          {r.repo}
+          {!r.watched && (
+            <span className="ml-1 font-sans text-amber-700 dark:text-amber-300">unwatched</span>
+          )}
+          {own && (
+            <button
+              type="button"
+              aria-label={`Remove repo ${r.repo}`}
+              disabled={saving}
+              onClick={() => save(current.filter((c) => c !== r.repo))}
+              className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <X className="size-3" aria-hidden />
+            </button>
+          )}
+        </span>
+      ))}
+      {REPOS_SOURCE[issue.reposSource] && (
+        <span className="text-xs text-muted-foreground">({REPOS_SOURCE[issue.reposSource]})</span>
+      )}
+      {addable.length > 0 && (
+        <select
+          aria-label="Add repo"
+          value=""
+          disabled={saving}
+          onChange={(e) => save([...base, e.target.value])}
+          className={cn(inputClass, "py-0.5 text-xs")}
+        >
+          <option value="">Add repo…</option>
+          {addable.map((w) => (
+            <option key={w.repo} value={w.repo}>
+              {w.repo}
+            </option>
+          ))}
+        </select>
+      )}
+      {own && (
+        <button
+          type="button"
+          disabled={saving}
+          aria-label="Inherit repos"
+          title="Clear this issue's own repos so it inherits again"
+          onClick={() => save([])}
+          className="rounded px-1 text-xs text-muted-foreground underline hover:text-foreground"
+        >
+          Inherit
+        </button>
+      )}
+      {issue.repos.length === 0 && addable.length === 0 && (
+        <span className="text-muted-foreground">None (the board watches no repos)</span>
+      )}
+      <FieldError error={edit.error} />
+    </fieldset>
   );
 }
 

@@ -18,7 +18,7 @@ type WatchedRepo = InferResponseType<
   200
 >["repos"][number];
 
-const watchedReposQuery = (key: string) =>
+export const watchedReposQuery = (key: string) =>
   queryOptions({
     queryKey: ["boards", key, "repos"],
     queryFn: async () =>

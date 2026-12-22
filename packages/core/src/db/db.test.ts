@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_PERSON } from "../actors.ts";
 import { listColumns } from "../columns.ts";
 import { listIssues } from "../issue-list.ts";
-import { createIssue } from "../issues.ts";
+import { createIssue, getIssue } from "../issues.ts";
 import { createTestDatabase, latestSchemaVersion, openDatabase, schemaVersion } from "./index.ts";
 import { applyMigrations, closeSqlite, openSqlite } from "./sqlite.ts";
 
@@ -118,6 +118,58 @@ describe("the rank migration", () => {
     createIssue(opened.db, DEFAULT_PERSON, "ASH", { type: "task", title: "new" });
     const keys = listIssues(opened.db, "ASH").issues.map((i) => i.key);
     expect(keys).toEqual(["ASH-2", "ASH-11", "ASH-12"]);
+    opened.close();
+  });
+});
+
+describe("the pull requests migration", () => {
+  it("turns hand-back links into pull request records and links, losing nothing", () => {
+    const path = join(dir, "ashlog.db");
+    const migrations = fileURLToPath(new URL("../../migrations", import.meta.url));
+    const before = join(dir, "migrations");
+    for (const name of readdirSync(migrations).filter((n) => n < "20261221005454")) {
+      cpSync(join(migrations, name), join(before, name), { recursive: true });
+    }
+    const old = openSqlite(path);
+    applyMigrations(old, before);
+    const pr = "https://github.com/acme/app/pull/12";
+    old.$client.exec(`
+      INSERT INTO boards (key, name, owner_id, next_issue_number, created_at, updated_at)
+        VALUES ('ASH', 'Ashlog', 'default', 3, 't', 't');
+      INSERT INTO columns (board_id, name, category, position, created_at, updated_at)
+        VALUES (1, 'Todo', 'todo', 0, 't', 't');
+      INSERT INTO issues (board_id, column_id, number, type, title, readiness, rank, created_at, updated_at)
+        VALUES (1, 1, 1, 'task', 'one', 'needs_triage', 'a', 't', 't'),
+               (1, 1, 2, 'task', 'two', 'needs_triage', 'b', 't', 't');
+      INSERT INTO issue_pull_requests (issue_id, url, run_id, created_at) VALUES
+        (1, '${pr}', NULL, '2026-12-01'),
+        (1, 'https://github.com/acme/pull/pull/3', NULL, '2026-12-02'),
+        (2, '${pr}', NULL, '2026-12-03');`);
+    closeSqlite(old);
+
+    const opened = openDatabase(path);
+    expect(getIssue(opened.db, "ASH-1").pullRequests).toEqual([
+      pr,
+      "https://github.com/acme/pull/pull/3",
+    ]);
+    expect(getIssue(opened.db, "ASH-2").pullRequests).toEqual([pr]);
+    expect(
+      opened.db.$client
+        .prepare("SELECT repo, number, url, state FROM pull_requests ORDER BY id")
+        .all(),
+    ).toEqual([
+      { repo: "acme/app", number: 12, url: pr, state: null },
+      { repo: "acme/pull", number: 3, url: "https://github.com/acme/pull/pull/3", state: null },
+    ]);
+    expect(
+      opened.db.$client
+        .prepare("SELECT issue_id, source, created_at FROM pull_request_links ORDER BY created_at")
+        .all(),
+    ).toEqual([
+      { issue_id: 1, source: "hand_back", created_at: "2026-12-01" },
+      { issue_id: 1, source: "hand_back", created_at: "2026-12-02" },
+      { issue_id: 2, source: "hand_back", created_at: "2026-12-03" },
+    ]);
     opened.close();
   });
 });
