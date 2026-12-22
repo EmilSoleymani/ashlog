@@ -1,10 +1,11 @@
 // Done on merge (CONTEXT.md: Done on merge; ADR 0007). GitHub moves an issue
 // from In review to its board's first Done column once every linked pull request
-// is closed and at least one was merged. It is asked when a linked pull request
-// opens, closes, merges or gets linked, and after a done hand-back, whose pull
-// requests may all be merged already. Never on a person's own move, so an issue
-// they put back into In review stays there until its pull requests change again.
-import { eq } from "drizzle-orm";
+// is closed and at least one was merged; a removed link no longer counts. It is
+// asked when a linked pull request opens, closes, merges, gets linked or is
+// unlinked, and after a done hand-back, whose pull requests may all be merged
+// already. Never on a person's own move, so an issue they put back into In
+// review stays there until its pull requests change again.
+import { and, eq, isNull } from "drizzle-orm";
 import { diff, recordActivity } from "./activity.ts";
 import { GITHUB_ACTOR } from "./actors.ts";
 import { getBoardRow } from "./board-rows.ts";
@@ -19,7 +20,7 @@ function allClosedOneMerged(db: Database, issueId: number): boolean {
     .select({ state: pullRequests.state })
     .from(pullRequestLinks)
     .innerJoin(pullRequests, eq(pullRequests.id, pullRequestLinks.pullRequestId))
-    .where(eq(pullRequestLinks.issueId, issueId))
+    .where(and(eq(pullRequestLinks.issueId, issueId), isNull(pullRequestLinks.removedAt)))
     .all()
     .map((r) => r.state);
   return states.includes("merged") && states.every((s) => s === "merged" || s === "closed");

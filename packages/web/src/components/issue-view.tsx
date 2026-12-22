@@ -18,6 +18,7 @@ import {
   AddSubIssue,
   CommentBox,
   ParentField,
+  PullRequests,
   RemoveLink,
 } from "@/components/issue-links.tsx";
 import {
@@ -237,6 +238,8 @@ function describe(entry: Activity): string {
     "issue.child_removed": "removed a child issue",
     "issue.archived": "archived it",
     "issue.restored": "restored it",
+    "pull_request.linked": "linked a pull request",
+    "pull_request.unlinked": "unlinked a pull request",
     "comment.added": "commented",
     "comment.edited": "edited a comment",
     "question.asked": "asked a question",
@@ -463,6 +466,9 @@ export function IssueView(props: { issueKey: string; modal: boolean; onClose: ()
               )}
             />
             <AddBlocker key={issue.key} issue={issue} />
+          </Section>
+          <Section title="Pull requests">
+            <PullRequests key={issue.key} issue={issue} />
           </Section>
           <ActivityStream issueKey={issue.key} />
         </div>

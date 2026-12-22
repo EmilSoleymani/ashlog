@@ -11,14 +11,14 @@ import { moveDoneOnMerge } from "./done-on-merge.ts";
 import { AshlogError, validationFailed } from "./errors.ts";
 import { getIssue, type Issue, IssueSchema, parse } from "./issues.ts";
 import type { Notifier } from "./notifications.ts";
-import { ensurePullRequest, linkPullRequest } from "./pull-requests.ts";
+import { linkHandedBack, PullRequestUrlSchema } from "./pull-requests.ts";
 import { AskQuestionSchema } from "./question-rows.ts";
 import { insertQuestions, QUESTION_HINT } from "./questions.ts";
 import { requireAgent, requireRun } from "./runs.ts";
 
 // Hand back (CONTEXT.md: Hand back, Send-back; ADR 0003, ADR 0007). How a run
 // ends its claim, always with a summary posted as the run's comment: done moves
-// the issue to In review with the pull requests it opened, needs a person sets
+// the issue to In review with its pull requests (linkHandedBack), needs a person sets
 // Needs info when it asks questions (ADR 0004) and Ready for human when the
 // work itself needs a person, gave up is a send-back. Each pull request becomes a
 // linked pull request record, which the poller keeps in sync.
@@ -26,21 +26,13 @@ import { requireAgent, requireRun } from "./runs.ts";
 export const HAND_BACK_OUTCOMES = ["done", "needs_person", "gave_up"] as const;
 const PULL_REQUESTS_MAX = 20;
 
-/** A GitHub pull request URL: https://github.com/<owner>/<repo>/pull/<number>. */
-export const PULL_REQUEST_URL =
-  /^https:\/\/github\.com\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}\/pull\/[1-9][0-9]{0,9}$/;
-
 export const HandBackSchema = z.strictObject({
   /** done (to In review), needs_person (Needs info with questions, else Ready for human) or gave_up (a send-back). */
   outcome: z.enum(HAND_BACK_OUTCOMES),
   /** What the run did and why it ends here, in Markdown; posted as the run's comment. */
   summary: commentBody,
-  /** Done only, and required there: every pull request the run opened for the issue. */
-  pullRequests: z
-    .array(z.string().trim().regex(PULL_REQUEST_URL, "must be a GitHub pull request URL"))
-    .min(1)
-    .max(PULL_REQUESTS_MAX)
-    .optional(),
+  /** Done only: every pull request for the issue. Ones already linked to it, or naming the run in their Ashlog-Run trailer, count too. */
+  pullRequests: z.array(PullRequestUrlSchema).max(PULL_REQUESTS_MAX).optional(),
   /** needs_person only: questions for a person, any number; the issue waits in Needs info. */
   questions: z.array(AskQuestionSchema).min(1).optional(),
 });
@@ -52,6 +44,8 @@ export const HandBackResultSchema = z.object({
   issue: IssueSchema,
   /** The summary, posted as the run's comment. */
   comment: CommentSchema,
+  /** Repos of the issue that got no pull request, also named in the comment; empty unless done. */
+  missingRepos: z.array(z.string()),
   /** What happened, in a sentence. */
   message: z.string(),
 });
@@ -59,7 +53,7 @@ export type HandBackResult = z.infer<typeof HandBackResultSchema>;
 
 const HINT =
   "outcome: done, needs_person or gave_up; summary: Markdown, 1-65536 characters; " +
-  `pullRequests: for done only, 1-${PULL_REQUESTS_MAX} URLs like https://github.com/owner/repo/pull/12; ` +
+  `pullRequests: for done only, up to ${PULL_REQUESTS_MAX} URLs like https://github.com/owner/repo/pull/12; ` +
   `questions: for needs_person only, one or more, each ${QUESTION_HINT}`;
 
 /** The issue the run holds, or issue_not_claimed. */
@@ -96,12 +90,6 @@ export function handBack(
   requireAgent(actor, "hand back");
   const parsed = parse(HandBackSchema, input, HINT);
   const pulls = [...new Set(parsed.pullRequests ?? [])];
-  if (parsed.outcome === "done" && pulls.length === 0) {
-    throw validationFailed(
-      "A done hand-back must list the pull requests the run opened.",
-      `Send pullRequests: every pull request for the issue, once all are open. ${HINT}`,
-    );
-  }
   if (parsed.outcome !== "done" && pulls.length > 0) {
     throw validationFailed(
       "Only a done hand-back lists pull requests.",
@@ -121,7 +109,13 @@ export function handBack(
     const runId = run.runId as number;
     const issue = heldIssue(db, runId);
     const at = now.toISOString();
-    const comment = insertComment(db, run, issue, parsed.summary, at);
+    const done = parsed.outcome === "done";
+    const linked = done ? linkHandedBack(db, issue, runId, pulls, at) : undefined;
+    const missingRepos = linked?.missingRepos ?? [];
+    const missing =
+      missingRepos.length > 0 ? `No pull request on ${missingRepos.join(", ")}.` : undefined;
+    const summary = missing ? `${parsed.summary}\n\n${missing}` : parsed.summary;
+    const comment = insertComment(db, run, issue, summary, at);
     const outcome = { outcome: { from: null, to: parsed.outcome } };
     if (parsed.outcome === "gave_up") {
       const sent = sendBack(db, run, issue, at, outcome);
@@ -129,10 +123,10 @@ export function handBack(
         outcome: parsed.outcome,
         issue: sent,
         comment,
+        missingRepos,
         message: `Gave up on ${issue.key}: sent back to ${sent.status}.`,
       };
     }
-    const done = parsed.outcome === "done";
     db.update(issues)
       .set({
         ...unclaimed,
@@ -146,12 +140,6 @@ export function handBack(
       })
       .where(eq(issues.id, issue.id))
       .run();
-    if (done) {
-      for (const url of pulls) {
-        const pullRequestId = ensurePullRequest(db, url, at);
-        linkPullRequest(db, { issueId: issue.id, pullRequestId, source: "hand_back", runId }, at);
-      }
-    }
     const questionIds = insertQuestions(db, run, issue, asked, at);
     if (questionIds.length > 0) {
       notice = { event: "question_asked", issueId: issue.id, runId, questionIds };
@@ -176,8 +164,15 @@ export function handBack(
       outcome: parsed.outcome,
       issue: after,
       comment,
+      missingRepos,
       message: done
-        ? `Handed back ${issue.key} done: now in ${after.status}.`
+        ? [
+            `Handed back ${issue.key} done: now in ${after.status}.`,
+            ...(missing ? [missing] : []),
+            ...(linked?.removed.length
+              ? [`Left unlinked, because the link was removed: ${linked.removed.join(", ")}.`]
+              : []),
+          ].join(" ")
         : asked.length > 0
           ? `Handed back ${issue.key} with ${asked.length} question${asked.length === 1 ? "" : "s"}: it waits in Needs info.`
           : `Handed back ${issue.key}: it needs a person (Ready for human).`,

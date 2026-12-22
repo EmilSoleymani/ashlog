@@ -1,4 +1,18 @@
-import { and, asc, desc, eq, gt, inArray, lt, max, min, ne, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  max,
+  min,
+  ne,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import { created, diff, recordActivity } from "./activity.ts";
 import { type Actor, checkActor } from "./actors.ts";
@@ -90,7 +104,7 @@ export const IssueSchema = z.object({
   blocked: z.boolean(),
   /** Who holds it and since when; null when nobody does. */
   claim: ClaimSchema.nullable(),
-  /** The pull request links its done hand-backs listed, oldest first. */
+  /** The URLs of its linked pull requests, however they were linked, oldest first. */
   pullRequests: z.array(z.string()),
   /** Its questions, oldest first, open or not. While any is open, readiness is Needs info. */
   questions: z.array(QuestionSchema),
@@ -216,7 +230,7 @@ function pullRequestsByIssue(db: Database, issueIds: number[]): Map<number, stri
     .select({ issueId: pullRequestLinks.issueId, url: pullRequests.url })
     .from(pullRequestLinks)
     .innerJoin(pullRequests, eq(pullRequests.id, pullRequestLinks.pullRequestId))
-    .where(inArray(pullRequestLinks.issueId, issueIds))
+    .where(and(inArray(pullRequestLinks.issueId, issueIds), isNull(pullRequestLinks.removedAt)))
     .orderBy(asc(pullRequestLinks.createdAt), asc(pullRequests.url))
     .all();
   for (const { issueId, url } of rows) byIssue.set(issueId, [...(byIssue.get(issueId) ?? []), url]);

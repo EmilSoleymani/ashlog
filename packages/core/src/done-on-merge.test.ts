@@ -4,6 +4,7 @@ import {
   type Actor,
   addColumn,
   addGitHubConnection,
+  addPullRequestLink,
   claimIssue,
   claimNext,
   createBoard,
@@ -19,6 +20,7 @@ import {
   handBack,
   listIssueActivity,
   moveIssue,
+  removePullRequestLink,
   type StatusCategory,
   startRun,
   updateBoard,
@@ -277,5 +279,43 @@ describe("done on merge", () => {
     pull(2, { ...MERGED, title: "Follow-up" });
     await poll();
     expect(getIssue(db, "ASH-1").statusCategory).toBe("done");
+  });
+
+  it("ignores a removed link, and unlinking the last open pull request moves the issue", async () => {
+    const { db, pull, poll, category } = await setup();
+    pull(1);
+    const second = pull(2);
+    await poll();
+    pull(1, MERGED);
+    await poll();
+    expect(category()).toBe("in_review");
+    expect(removePullRequestLink(db, person, "ASH-1", { url: second }, T0).statusCategory).toBe(
+      "done",
+    );
+    expect(listIssueActivity(db, "ASH-1").activity.slice(0, 2)).toMatchObject([
+      { action: "issue.moved", actor: { kind: "github" } },
+      { action: "pull_request.unlinked", actor: { kind: "person" } },
+    ]);
+  });
+
+  it("does not move when the only merged pull request is unlinked", async () => {
+    const { db, pull, poll, category, move } = await setup();
+    const first = pull(1, MERGED);
+    pull(2, CLOSED);
+    await poll();
+    move("in_review");
+    removePullRequestLink(db, person, "ASH-1", { url: first }, T0);
+    expect(category()).toBe("in_review");
+  });
+
+  it("moves when a merged pull request is linked back by hand", async () => {
+    const { db, pull, poll, category } = await setup();
+    const first = pull(1);
+    await poll();
+    removePullRequestLink(db, person, "ASH-1", { url: first }, T0);
+    pull(1, MERGED);
+    await poll();
+    expect(category()).toBe("in_review");
+    expect(addPullRequestLink(db, person, "ASH-1", { url: first }, T0).statusCategory).toBe("done");
   });
 });

@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "42ca415e-60db-416d-a20b-6be1c3b9486d",
-  "prevIds": ["d3962ead-04be-4fa2-92c8-052ab6451595"],
+  "id": "e8b72f3c-983f-4a2e-8c7a-25349b72e9e2",
+  "prevIds": ["2f81988c-af73-4066-86a5-7009d2218184"],
   "ddl": [
     {
       "name": "activity",
@@ -1729,6 +1729,16 @@
       "name": "created_at",
       "type": "text",
       "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "pull_request_links",
+      "name": "removed_at",
+      "type": "text",
+      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
