@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { SquarePen, X } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { ApiError, api, ok } from "@/lib/api.ts";
+import { useDialog } from "@/lib/dialog.ts";
 import { TICKET_TYPES } from "@/lib/list-search.ts";
 import type { Board, Issue, TicketType } from "@/lib/queries.ts";
 import { cn } from "@/lib/utils.ts";
@@ -37,7 +38,7 @@ function NewIssueDialog(props: {
   onClose: () => void;
   onCreated: (issue: Issue) => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const { ref, close, dialogProps } = useDialog(props.onClose);
   const [boardKey, setBoardKey] = useState(props.defaultBoard ?? props.boards[0]?.key ?? "");
   const [type, setType] = useState<TicketType>("task");
   const [title, setTitle] = useState("");
@@ -61,7 +62,7 @@ function NewIssueDialog(props: {
 
   useEffect(() => {
     ref.current?.showModal();
-  }, []);
+  }, [ref]);
 
   const err = create.error instanceof ApiError ? create.error : undefined;
   const errorFor = (field: Field) => (err && fieldOf(err) === field ? err.message : undefined);
@@ -73,11 +74,10 @@ function NewIssueDialog(props: {
   };
 
   return (
-    // The native dialog traps focus and closes on Esc, firing "close".
+    // The native dialog traps focus and closes on Esc, see useDialog.
     <dialog
-      ref={ref}
+      {...dialogProps}
       aria-labelledby="new-issue-title"
-      onClose={props.onClose}
       className="m-auto w-full max-w-md rounded-lg border bg-popover p-0 text-popover-foreground shadow-lg backdrop:bg-black/40"
     >
       <form onSubmit={submit} className="flex flex-col gap-4 p-5">
@@ -88,7 +88,7 @@ function NewIssueDialog(props: {
           <button
             type="button"
             aria-label="Close"
-            onClick={() => ref.current?.close()}
+            onClick={close}
             className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <X className="size-4" aria-hidden />
@@ -152,7 +152,7 @@ function NewIssueDialog(props: {
         <div className="flex justify-end gap-2">
           <button
             type="button"
-            onClick={() => ref.current?.close()}
+            onClick={close}
             className="rounded-md px-3 py-2 text-sm hover:bg-accent"
           >
             Cancel

@@ -98,3 +98,24 @@ test("shortcuts stay quiet while typing, and G times out", async ({ page, board 
   await page.keyboard.press("b");
   await expect(page).toHaveURL(`/b/${board.key}/list`);
 });
+
+test("a shortcut pressed right after a dialog closes works", async ({ page, board }) => {
+  await page.goto(`/b/${board.key}/list`);
+  await expect(page.getByRole("link", { name: "Sign-in flow" }).first()).toBeVisible();
+  await page.keyboard.press("c");
+  const create = page.getByRole("dialog", { name: "New issue" });
+  await create.getByLabel("Title").fill("Never mind");
+
+  // Close it and press ? before the browser paints a frame: until then, a
+  // closed dialog that is still mounted can keep the focus in its field.
+  await create.getByRole("button", { name: "Cancel" }).evaluate(async (cancel) => {
+    const { ownerDocument } = cancel;
+    const { KeyboardEvent } = ownerDocument.defaultView;
+    cancel.click();
+    await Promise.resolve();
+    ownerDocument.activeElement.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "?", bubbles: true, cancelable: true }),
+    );
+  });
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+});

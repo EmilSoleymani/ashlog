@@ -1,5 +1,5 @@
 // Notification channels (#156): add a channel, the signing secret shown once,
-// a test send with its recent attempts, editing, and a refusal shown in place.
+// a test send with its recent attempts, editing, rotating the secret, and a refusal shown in place.
 import { expect, test } from "../e2e/fixtures.ts";
 import { shot, useDarkTheme } from "./proof.ts";
 
@@ -47,4 +47,8 @@ test("notification channels in light and dark", async ({ page, board, ashlog }, 
   await section.getByRole("button", { name: "Save" }).click();
   await expect(hook).toContainText("New questions, Run stale");
   await shot(page, testInfo, "06-edited-dark");
+
+  await hook.getByRole("button", { name: "Rotate signing secret" }).click();
+  await expect(reveal.getByLabel("Signing secret")).toHaveValue(/^ashsig_/);
+  await shot(page, testInfo, "07-rotated-secret-once-dark");
 });

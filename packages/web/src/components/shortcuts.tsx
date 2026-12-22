@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
+import { useDialog } from "@/lib/dialog.ts";
 import type { Board } from "@/lib/queries.ts";
 import { helpRows, isTyping, resolveKey } from "@/lib/shortcuts.ts";
 import type { Stored } from "@/lib/stored.ts";
@@ -101,16 +102,15 @@ function Key({ children }: { children: string }) {
 export function ShortcutHelp() {
   const [open, setOpen] = useState(false);
   useCommand("help", () => setOpen(true));
-  const ref = useRef<HTMLDialogElement>(null);
+  const { ref, close, dialogProps } = useDialog(() => setOpen(false));
   useEffect(() => {
     if (open) ref.current?.showModal();
-  }, [open]);
+  }, [open, ref]);
   if (!open) return null;
   return (
     <dialog
-      ref={ref}
+      {...dialogProps}
       aria-labelledby="shortcut-help-title"
-      onClose={() => setOpen(false)}
       className="m-auto w-full max-w-sm rounded-lg border bg-popover p-0 text-popover-foreground shadow-lg backdrop:bg-black/40"
     >
       <div className="flex flex-col gap-4 p-5">
@@ -121,7 +121,7 @@ export function ShortcutHelp() {
           <button
             type="button"
             aria-label="Close"
-            onClick={() => ref.current?.close()}
+            onClick={close}
             className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <X className="size-4" aria-hidden />

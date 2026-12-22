@@ -383,14 +383,17 @@ function ChannelItem(props: {
   const test = useSettingsWrite(async () =>
     ok<TestResult>(await api.boards[":key"].channels[":id"].test.$post({ param })),
   );
-  const rotate = useSettingsWrite(async () =>
-    ok<Channel>(
+  // The new secret is passed on inside the write: the refetch after it remounts
+  // this item (its key has updatedAt), which drops a callback given to mutate.
+  const rotate = useSettingsWrite(async () => {
+    const { signingSecret } = await ok<Channel>(
       await api.boards[":key"].channels[":id"].$patch({
         param,
         json: { rotateSigningSecret: true },
       }),
-    ),
-  );
+    );
+    if (signingSecret) props.onSigningSecret(signingSecret);
+  });
   const remove = useSettingsWrite(async () => {
     const res = await api.boards[":key"].channels[":id"].$delete({ param });
     if (!res.ok) await ok(res);
@@ -435,11 +438,7 @@ function ChannelItem(props: {
           <button
             type="button"
             disabled={rotate.isPending}
-            onClick={() =>
-              rotate.mutate(undefined, {
-                onSuccess: (c) => c.signingSecret && props.onSigningSecret(c.signingSecret),
-              })
-            }
+            onClick={() => rotate.mutate()}
             className={buttonClass}
           >
             Rotate signing secret
