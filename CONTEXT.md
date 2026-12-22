@@ -322,6 +322,10 @@ _Avoid_: Loop, overnight run, routine, bot
 The GitHub label (`model:opus`, `model:sonnet`, `model:haiku`) that says which build task may take a ticket on Ashlog's own repo; unlabelled means Sonnet. It plays the role a model tier plays inside Ashlog.
 _Avoid_: Tier label, model tier (on this repo)
 
+**Auto-merge label**:
+The GitHub label `auto-merge` on one of Ashlog's own tickets, set only when the owner says so: the build task run merges its own pull request once `scripts/auto-merge.ts` allows it. Unrelated to the product's Auto-merge.
+_Avoid_: Auto-merge rule, auto-merge setting (on this repo)
+
 **Task log**:
 The pinned GitHub issue where one build task's runs record what they did. Runs read it to decide whether to pause.
 _Avoid_: Loop log, run log, progress file

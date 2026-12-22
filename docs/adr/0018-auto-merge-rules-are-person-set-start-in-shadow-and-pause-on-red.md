@@ -18,6 +18,6 @@
 
 - Each board gets an **auto-merge audit** view: every merge and shadow decision, with the rule, the conditions checked and their values, the commit, and any pause and who resumed it.
 - Notification channels (ADR 0005) gain two events: **auto-merge paused**, on by default on each channel, and **auto-merged**, off by default.
-- Ashlog's own repo does not use this. Its build tasks stay on GitHub Issues and the owner reviews every pull request (ADR 0013). The feature is tested against a fixture repo.
+- Ashlog's own repo does not use this. Its build tasks stay on GitHub Issues and the owner reviews every pull request (ADR 0013), except those on tickets the owner labels `auto-merge`, which a much simpler rule covers (ADR 0020). The feature is tested against a fixture repo.
 - Who may turn auto-merge on, go live, edit rules, set the wait and resume a pause joins the RBAC wishlist (#27).
 - Stretch goals within the feature: issues with several pull requests.

@@ -12,7 +12,8 @@
       "Bash(pnpm build)",
       "Bash(pnpm openapi)",
       "Bash(pnpm check)",
-      "Bash(pnpm exec vitest *)"
+      "Bash(pnpm exec vitest *)",
+      "Bash(node scripts/auto-merge.ts *)"
     ],
     "deny": [
       "Bash(gh pr merge *)",
