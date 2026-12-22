@@ -4,15 +4,25 @@
 // list is fetched on its own, so a merge shows within a minute. A longer x-poll-interval
 // from GitHub stretches a repo's wait; rate limits make the client wait and
 // retry. Each pull request that changed goes to syncPullRequest. With each open
-// list the CI rollup and reviews of the open linked pull requests are read. It runs in the
+// list the CI rollup and reviews of the open linked pull requests are read, and the
+// list itself tells whether the connection works (github-health.ts). It runs in the
 // server process beside the sweeps (ADR 0011) and stops cleanly on shutdown.
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { fetchCiRollup, forgetOldCommits, storeCiRollup } from "./ci-rollup.ts";
 import type { Database } from "./db/index.ts";
-import { githubConnections, pullRequests, watchedRepos } from "./db/schema.ts";
-import { createGitHubClient, type GitHubClient, githubApiUrl } from "./github.ts";
-import { installationToken } from "./github-apps.ts";
+import { pullRequests } from "./db/schema.ts";
+import { createGitHubClient, type GitHubClient, GitHubError, githubApiUrl } from "./github.ts";
+import { forgetInstallationToken, installationToken } from "./github-apps.ts";
 import type { GitHubConnectionContext } from "./github-connections.ts";
+import {
+  BrokenCredential,
+  type ConnectionRow,
+  recordRepoFailed,
+  recordRepoSynced,
+  settleConnections,
+  watchedByConnection,
+} from "./github-health.ts";
+import type { Notifier } from "./notifications.ts";
 import { openLinkedHeads } from "./pull-request-rows.ts";
 import { type GitHubPull, syncPullRequest } from "./pull-requests.ts";
 import { fetchChangeRequests, forgetOldReviews, storeChangeRequests } from "./rework.ts";
@@ -23,8 +33,6 @@ export const CLOSED_POLL_MS = 5 * 60_000;
 export const POLL_TICK_MS = 10_000;
 /** Pages of 100 open pull requests read per repo at most. */
 const MAX_PAGES = 10;
-
-type ConnectionRow = typeof githubConnections.$inferSelect;
 
 export interface PollResult {
   /** owner/name of the lists that were asked for, `<repo> open` or `<repo> closed`. */
@@ -43,38 +51,13 @@ export interface PullRequestPollerOptions {
   clock?: () => Date;
   /** How the GitHub client waits out rate limits; defaults to a timer. */
   sleep?: (ms: number) => Promise<void>;
+  /** Told once when a connection starts failing. */
+  notifier?: Notifier | undefined;
 }
 
 export interface PullRequestPoller {
   /** Polls every list that is due now. */
   poll: () => Promise<PollResult>;
-}
-
-/** Each watched repo, once, with the oldest connection that reaches it. */
-function watchedByConnection(db: Database): { connection: ConnectionRow; repo: string }[] {
-  const watched = new Set(
-    db
-      .selectDistinct({ repo: sql<string>`lower(${watchedRepos.repo})` })
-      .from(watchedRepos)
-      .all()
-      .map((r) => r.repo),
-  );
-  const seen = new Set<string>();
-  const out: { connection: ConnectionRow; repo: string }[] = [];
-  for (const connection of db
-    .select()
-    .from(githubConnections)
-    .orderBy(asc(githubConnections.id))
-    .all()) {
-    if (connection.kind === "app" && connection.installationId === null) continue;
-    for (const repo of JSON.parse(connection.repos) as string[]) {
-      const lower = repo.toLowerCase();
-      if (!watched.has(lower) || seen.has(lower)) continue;
-      seen.add(lower);
-      out.push({ connection, repo });
-    }
-  }
-  return out;
 }
 
 /** The numbers of a repo's pull requests that Ashlog last saw open or as a draft. */
@@ -92,6 +75,13 @@ function openNumbers(db: Database, repo: string): number[] {
     .map((r) => r.number);
 }
 
+/** Changes whenever the credential or install of a connection may have. */
+const versionOf = (row: ConnectionRow) => `${row.updatedAt}:${row.installationId}`;
+
+/** True when GitHub answered one of these statuses, and not over a rate limit. */
+const isRefusal = (error: unknown, statuses: number[]) =>
+  error instanceof GitHubError && !error.rateLimited && statuses.includes(error.githubStatus);
+
 /** A poller over the database's connections; each `poll` does what is due. */
 export function createPullRequestPoller(
   db: Database,
@@ -102,19 +92,40 @@ export function createPullRequestPoller(
   const env = ctx.env ?? process.env;
   /** One client per connection, so ETags carry over; remade when the connection changes. */
   const clients = new Map<number, { version: string; client: GitHubClient }>();
-  /** When each list may be asked for again, by `<repo> open|closed` (lowercase repo). */
+  /**
+   * When each list may be asked for again, by connection, its version and
+   * `<repo> open|closed`: a replaced token or new install is tried at once.
+   */
   const due = new Map<string, number>();
 
   function credential(row: ConnectionRow): () => Promise<string> {
     return async () => {
-      if (row.kind === "app") return installationToken(db, ctx, row.id, clock());
-      if (row.tokenEnv) return env[row.tokenEnv]?.trim() ?? "";
-      return row.tokenBox ? ctx.box.open(row.tokenBox) : "";
+      if (row.kind === "app") {
+        openSecret(row.keyBox);
+        try {
+          return await installationToken(db, ctx, row.id, clock());
+        } catch (error) {
+          if (isRefusal(error, [401, 403, 404])) throw new BrokenCredential("app_uninstalled");
+          throw error;
+        }
+      }
+      if (!row.tokenEnv) return openSecret(row.tokenBox);
+      const value = env[row.tokenEnv]?.trim();
+      if (!value) throw new BrokenCredential("credential_unavailable");
+      return value;
     };
   }
 
+  function openSecret(sealed: string | null): string {
+    try {
+      return ctx.box.open(sealed ?? "");
+    } catch {
+      throw new BrokenCredential("credential_unavailable");
+    }
+  }
+
   function clientFor(row: ConnectionRow): GitHubClient {
-    const version = `${row.updatedAt}:${row.installationId}`;
+    const version = versionOf(row);
     const held = clients.get(row.id);
     if (held?.version === version) return held.client;
     const client = createGitHubClient({
@@ -132,6 +143,7 @@ export function createPullRequestPoller(
     client: GitHubClient,
     repo: string,
     which: "open" | "closed",
+    onListed: () => void,
   ): Promise<{ synced: number; pollInterval: number }> {
     const query =
       which === "open"
@@ -155,6 +167,7 @@ export function createPullRequestPoller(
       }
       if (res.data.length < 100) break;
     }
+    onListed();
     // A pull request Ashlog holds as open that left the open list was closed or
     // merged: ask for it now rather than wait for the closed list.
     if (which === "open" && changed && seen.size < MAX_PAGES * 100) {
@@ -163,6 +176,29 @@ export function createPullRequestPoller(
       }
     }
     return { synced, pollInterval };
+  }
+
+  /** Reads the open list, which decides whether the connection works for the repo. */
+  async function pollOpen(connection: ConnectionRow, repo: string) {
+    let listed = false;
+    const list = () =>
+      pollList(clientFor(connection), repo, "open", () => {
+        listed = true;
+        recordRepoSynced(db, connection, repo, clock());
+      });
+    try {
+      try {
+        return await list();
+      } catch (error) {
+        // The held installation token may be older than a new install or permission.
+        if (listed || connection.kind !== "app" || !isRefusal(error, [401, 403])) throw error;
+        forgetInstallationToken(db, connection.id);
+        return await list();
+      }
+    } catch (error) {
+      if (!listed) recordRepoFailed(db, connection, repo, error, clock());
+      throw error;
+    }
   }
 
   /** Reads the CI of a repo's open linked pull requests; one that fails does not stop the rest. */
@@ -228,17 +264,25 @@ export function createPullRequestPoller(
       reviewsChanged: 0,
       failed: [],
     };
-    for (const { connection, repo } of watchedByConnection(db)) {
+    const watched = watchedByConnection(db);
+    const versions = new Set(watched.map(({ connection: c }) => `${c.id}:${versionOf(c)}`));
+    for (const key of due.keys()) {
+      if (!versions.has(key.slice(0, key.indexOf(" ")))) due.delete(key);
+    }
+    for (const { connection, repo } of watched) {
       for (const which of ["open", "closed"] as const) {
         const list = `${repo} ${which}`;
-        const key = list.toLowerCase();
+        const key = `${connection.id}:${versionOf(connection)} ${list.toLowerCase()}`;
         const now = clock().getTime();
         if ((due.get(key) ?? 0) > now) continue;
         const every = which === "open" ? OPEN_POLL_MS : CLOSED_POLL_MS;
         due.set(key, now + every);
         result.polled.push(list);
         try {
-          const { synced, pollInterval } = await pollList(clientFor(connection), repo, which);
+          const { synced, pollInterval } =
+            which === "open"
+              ? await pollOpen(connection, repo)
+              : await pollList(clientFor(connection), repo, which, () => {});
           result.synced += synced;
           const intervals = [pollInterval];
           if (which === "open") {
@@ -252,6 +296,7 @@ export function createPullRequestPoller(
         }
       }
     }
+    settleConnections(db, clock(), options.notifier);
     return result;
   }
 
@@ -270,10 +315,12 @@ export function startPullRequestPoller(
   {
     everyMs = POLL_TICK_MS,
     clock,
+    notifier,
     onError = (err: unknown) => console.error("Pull request poll failed:", err),
   }: {
     everyMs?: number;
     clock?: () => Date;
+    notifier?: Notifier;
     onError?: (err: unknown) => void;
   } = {},
 ): () => Promise<void> {
@@ -299,7 +346,7 @@ export function startPullRequestPoller(
       timer.unref();
       waits.add(cancel);
     });
-  const poller = createPullRequestPoller(db, ctx, { sleep, ...(clock ? { clock } : {}) });
+  const poller = createPullRequestPoller(db, ctx, { sleep, notifier, ...(clock ? { clock } : {}) });
   const tick = () => {
     if (stopped || running) return;
     running = poller

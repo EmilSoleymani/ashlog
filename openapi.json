@@ -605,6 +605,12 @@
           },
           "ci": {
             "$ref": "#/components/schemas/CiRollup"
+          },
+          "notSyncedSince": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -617,7 +623,8 @@
           "branch",
           "headSha",
           "author",
-          "ci"
+          "ci",
+          "notSyncedSince"
         ]
       },
       "CiRollup": {
@@ -4314,6 +4321,12 @@
                         "failing",
                         "statusesOnly"
                       ]
+                    },
+                    "notSyncedSince": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
@@ -4326,7 +4339,8 @@
                     "branch",
                     "headSha",
                     "author",
-                    "ci"
+                    "ci",
+                    "notSyncedSince"
                   ]
                 }
               },
@@ -5194,6 +5208,12 @@
                         "failing",
                         "statusesOnly"
                       ]
+                    },
+                    "notSyncedSince": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
@@ -5206,7 +5226,8 @@
                     "branch",
                     "headSha",
                     "author",
-                    "ci"
+                    "ci",
+                    "notSyncedSince"
                   ]
                 }
               },
@@ -5761,6 +5782,7 @@
               "question_asked",
               "run_stale",
               "run_dead",
+              "github_connection_failing",
               "test"
             ]
           },
@@ -5827,7 +5849,8 @@
               "enum": [
                 "question_asked",
                 "run_stale",
-                "run_dead"
+                "run_dead",
+                "github_connection_failing"
               ]
             }
           },
@@ -5888,7 +5911,8 @@
               "enum": [
                 "question_asked",
                 "run_stale",
-                "run_dead"
+                "run_dead",
+                "github_connection_failing"
               ]
             },
             "minItems": 1
@@ -5927,7 +5951,8 @@
               "enum": [
                 "question_asked",
                 "run_stale",
-                "run_dead"
+                "run_dead",
+                "github_connection_failing"
               ]
             },
             "minItems": 1
@@ -6061,6 +6086,42 @@
             },
             "description": "classic_token (danger: the red 'not recommended' banner), never_expires, expires_soon (from 7 days before), expired, or not_installed (an App)"
           },
+          "lastSyncedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failure": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "token_expired",
+                  "token_refused",
+                  "app_uninstalled",
+                  "credential_unavailable",
+                  "repo_unreachable"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "since": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "since"
+            ],
+            "description": "Why syncing fails, null while it works: token_expired, token_refused (revoked), app_uninstalled, credential_unavailable, or repo_unreachable (a watched repo it lost)"
+          },
           "createdAt": {
             "type": "string"
           },
@@ -6078,6 +6139,8 @@
           "expiresAt",
           "repos",
           "warnings",
+          "lastSyncedAt",
+          "failure",
           "createdAt",
           "updatedAt"
         ]
