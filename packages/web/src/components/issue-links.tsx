@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
-import { Plus, X } from "lucide-react";
+import { GitPullRequest, Plus, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { TYPES, TypeIcon } from "@/components/issue-badges.tsx";
 import { FieldError, useIssueEdit, useSaving } from "@/components/issue-edit.tsx";
@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils.ts";
 import { buttonClass, inputClass, primaryClass } from "./settings-ui.tsx";
 
 // The issue view's hierarchy and links (#144, docs/ui/issue-list.md decision 5):
-// the parent and blocker pickers, removing links, adding a sub-issue in place
+// the parent and blocker pickers, removing links, linked pull requests (#202),
+// adding a sub-issue in place
 // and the comment box. Any issue may be picked; the core refuses what breaks
 // ADR 0002 and its message, which names the offending path, shows next to the
 // picker.
@@ -237,6 +238,128 @@ export function RemoveLink(props: { issue: string; blocker: string; label: strin
         <X className="size-3.5" aria-hidden />
       </button>
       {remove.error && <FieldError error={remove.error} />}
+    </>
+  );
+}
+
+/** The owner, name and number in a pull request's URL. */
+function pullRequestParts(url: string) {
+  const [owner = "", name = "", , number = ""] = new URL(url).pathname.split("/").slice(1);
+  return { owner, name, number };
+}
+
+function UnlinkPullRequest(props: { issueKey: string; url: string; label: string }) {
+  const unlink = useLinkChange(async () =>
+    ok<Issue>(
+      await api.issues[":ref"]["pull-requests"][":owner"][":name"][":number"].$delete({
+        param: { ref: props.issueKey, ...pullRequestParts(props.url) },
+      }),
+    ),
+  );
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={props.label}
+        title={props.label}
+        disabled={unlink.isPending}
+        onClick={() => unlink.mutate(undefined)}
+        className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+      >
+        <X className="size-3.5" aria-hidden />
+      </button>
+      {unlink.error && <FieldError error={unlink.error} />}
+    </>
+  );
+}
+
+/** The issue's linked pull requests, each with Unlink, and a form to link one by its URL. */
+export function PullRequests({ issue }: { issue: IssueDetail }) {
+  const [open, setOpen] = useState(false);
+  const [url, setUrl] = useState("");
+  const link = useLinkChange(async () =>
+    ok<Issue>(
+      await api.issues[":ref"]["pull-requests"].$post({
+        param: { ref: issue.key },
+        json: { url: url.trim() },
+      }),
+    ),
+  );
+  const close = () => {
+    link.reset();
+    setUrl("");
+    setOpen(false);
+  };
+  return (
+    <>
+      {issue.pullRequests.length > 0 && (
+        <ul className="flex flex-col rounded-md border border-border">
+          {issue.pullRequests.map((pull) => {
+            const { owner, name, number } = pullRequestParts(pull);
+            const label = `${owner}/${name}#${number}`;
+            return (
+              <li
+                key={pull}
+                className="flex items-center gap-2 border-b border-border px-2 py-1.5 text-sm last:border-b-0"
+              >
+                <GitPullRequest className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <a
+                  href={pull}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="min-w-0 flex-1 truncate hover:underline"
+                >
+                  {label}
+                </a>
+                <UnlinkPullRequest issueKey={issue.key} url={pull} label={`Unlink ${label}`} />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {open ? (
+        <form
+          aria-label="Link pull request"
+          onSubmit={(e) => {
+            e.preventDefault();
+            link.mutate(undefined, { onSuccess: close });
+          }}
+          className="flex flex-wrap gap-1"
+        >
+          <input
+            aria-label="Pull request URL"
+            placeholder="https://github.com/owner/repo/pull/12"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                close();
+              }
+            }}
+            className={cn(inputClass, "min-w-0 flex-1 py-1")}
+            // biome-ignore lint/a11y/noAutofocus: the person asked to link one
+            autoFocus
+          />
+          <button type="submit" disabled={link.isPending || !url.trim()} className={primaryClass}>
+            Link
+          </button>
+          <button type="button" onClick={close} className={buttonClass}>
+            Cancel
+          </button>
+          <FieldError error={link.error} />
+        </form>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          <Plus className="size-3" aria-hidden />
+          Link pull request
+        </button>
+      )}
     </>
   );
 }

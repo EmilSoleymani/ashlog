@@ -69,7 +69,7 @@ describe("archive and restore over HTTP", () => {
       .filter(([, ops]) => "delete" in ops)
       .map(([path]) => path);
     // Only a notification channel, a column, a watched repo, a GitHub connection, a label on an issue and a
-    // blocked-by link can be removed, plus your own browser session (sign-out).
+    // blocked-by or pull request link can be removed, plus your own browser session (sign-out).
     expect(deletes.sort()).toEqual([
       "/boards/{key}/channels/{id}",
       "/boards/{key}/columns/{id}",
@@ -77,6 +77,7 @@ describe("archive and restore over HTTP", () => {
       "/github/connections/{id}",
       "/issues/{ref}/blocked-by/{blocker}",
       "/issues/{ref}/labels/{label}",
+      "/issues/{ref}/pull-requests/{owner}/{name}/{number}",
       "/session",
     ]);
   });

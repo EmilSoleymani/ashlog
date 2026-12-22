@@ -1,5 +1,6 @@
 import {
   addBlocker,
+  addPullRequestLink,
   answerQuestion,
   archiveIssue,
   askQuestion,
@@ -16,6 +17,7 @@ import {
   EpicProgressSchema as CoreEpicProgressSchema,
   IssueRowSchema as CoreIssueRowSchema,
   IssueSchema as CoreIssueSchema,
+  LinkPullRequestSchema as CoreLinkPullRequestSchema,
   MoveIssueSchema as CoreMoveIssueSchema,
   MoveToBoardSchema as CoreMoveToBoardSchema,
   QuestionSchema as CoreQuestionSchema,
@@ -36,6 +38,7 @@ import {
   moveToBoard,
   releaseIssue,
   removeBlocker,
+  removePullRequestLink,
   restoreIssue,
   setParent,
   withdrawQuestion,
@@ -266,6 +269,13 @@ export const AddBlockerSchema = CoreAddBlockerSchema.extend({
     example: "GAME-3",
   }),
 }).openapi("AddBlocker");
+
+export const LinkPullRequestSchema = CoreLinkPullRequestSchema.extend({
+  url: CoreLinkPullRequestSchema.shape.url.clone().openapi({
+    description: "The pull request's URL, on a repo the issue's board watches",
+    example: "https://github.com/octo/game/pull/12",
+  }),
+}).openapi("LinkPullRequest");
 
 export const IssueDetailSchema = IssueSchema.extend({
   children: z
@@ -766,6 +776,40 @@ const removeBlockerRoute = createRoute({
   },
 });
 
+const PullRequestParams = IssueRefParam.extend({
+  owner: z.string().openapi({ param: { name: "owner", in: "path" }, example: "octo" }),
+  name: z.string().openapi({ param: { name: "name", in: "path" }, example: "game" }),
+  number: z.string().openapi({ param: { name: "number", in: "path" }, example: "12" }),
+});
+
+const linkPullRequestRoute = createRoute({
+  method: "post",
+  path: "/issues/{ref}/pull-requests",
+  summary: "Link a GitHub pull request to an issue by hand",
+  request: { params: IssueRefParam, body: body(LinkPullRequestSchema) },
+  responses: {
+    200: json(IssueSchema, "The issue with its pull requests; an existing link changes nothing"),
+    400: error(
+      "Not a pull request URL (validation_failed), or on a repo the board does not watch (repo_not_watched)",
+    ),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
+    404: error("No such issue"),
+  },
+});
+
+const unlinkPullRequestRoute = createRoute({
+  method: "delete",
+  path: "/issues/{ref}/pull-requests/{owner}/{name}/{number}",
+  summary: "Remove a pull request's link to an issue; nothing automatic links it again",
+  request: { params: PullRequestParams },
+  responses: {
+    200: json(IssueSchema, "The issue with the pull requests left"),
+    400: error("Not a pull request's owner, name and number (validation_failed)"),
+    403: error("An agent token outside its held issue (outside_held_issue)"),
+    404: error("No such issue, or the pull request is not linked to it"),
+  },
+});
+
 export function issueRoutes(db: Database) {
   return newRouter()
     .openapi(createIssueRoute, (c) =>
@@ -790,6 +834,17 @@ export function issueRoutes(db: Database) {
     .openapi(removeBlockerRoute, (c) => {
       const { ref, blocker } = c.req.valid("param");
       return c.json(removeBlocker(db, c.get("actor"), ref, blocker), 200);
+    })
+    .openapi(linkPullRequestRoute, (c) =>
+      c.json(
+        addPullRequestLink(db, c.get("actor"), c.req.valid("param").ref, c.req.valid("json")),
+        200,
+      ),
+    )
+    .openapi(unlinkPullRequestRoute, (c) => {
+      const { ref, owner, name, number } = c.req.valid("param");
+      const url = `https://github.com/${owner}/${name}/pull/${number}`;
+      return c.json(removePullRequestLink(db, c.get("actor"), ref, { url }), 200);
     })
     .openapi(archiveIssueRoute, (c) =>
       c.json(archiveIssue(db, c.get("actor"), c.req.valid("param").ref), 200),

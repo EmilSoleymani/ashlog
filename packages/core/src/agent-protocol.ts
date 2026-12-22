@@ -50,7 +50,8 @@ const MEANINGS: Record<ErrorCode, string> = {
   repo_not_reachable: "No GitHub connection reaches that repo, so a board cannot watch it.",
   ci_reporting_taken:
     "Another board already reports CI failures for that repo; only one board may per repo.",
-  repo_not_watched: "The issue's board does not watch that repo, so it cannot go on the issue.",
+  repo_not_watched:
+    "The issue's board does not watch that repo, so neither it nor its pull requests can go on the issue.",
   internal: "A server fault; retrying may help.",
 };
 
@@ -68,10 +69,13 @@ Start each execution with \`start_run\` (harness, host, session link, model); it
 An agent gets work only through \`claim_next\` with the boards it works on: the server claims the highest-ranked pickable issue in one step. Pickable means Ready for agent, not blocked by an open issue and not held. One claim per run. The claimed issue carries its \`repos\`: the repos its work happens in (its own list, else its parent's, else the board's default repo); decide which of them need changes. People may claim, take over or release any issue; their claims never expire.
 
 ## What an agent may change
-Only the issue its run holds, sub-issues it creates under it, blocked-by links that involve it, and epic notes on its epic. It may comment on any issue. Create a sub-issue by sending \`parent\` with your held issue's key; you may mark your own sub-issues Ready for agent and set their tier, but not your held issue's. To split work, \`create_issues\` creates 1 to 50 issues in one all-or-nothing call: give items a temporary \`ref\` and name it in other items' \`parent\` or \`blockedBy\`; the error names the item that failed. Anything else fails with \`outside_held_issue\`: leave a comment instead.
+Only the issue its run holds, sub-issues it creates under it, blocked-by links that involve it, its linked pull requests, and epic notes on its epic. It may comment on any issue. Create a sub-issue by sending \`parent\` with your held issue's key; you may mark your own sub-issues Ready for agent and set their tier, but not your held issue's. To split work, \`create_issues\` creates 1 to 50 issues in one all-or-nothing call: give items a temporary \`ref\` and name it in other items' \`parent\` or \`blockedBy\`; the error names the item that failed. Anything else fails with \`outside_held_issue\`: leave a comment instead.
+
+## Pull requests
+Put the issue key (such as ASH-42) in the branch name and the title of every pull request, and the line \`Ashlog-Run: <run_id>\` on its own in the body: Ashlog links them by these. Keep the claim until every pull request for the issue is open, then hand back done with all of them: done means every pull request for this issue is open. \`link_pull_request\` and \`unlink_pull_request\` fix a link by hand on your held issue; a link someone removed is never made again automatically.
 
 ## Hand back
-End every claim with \`hand_back\`: **done** (every pull request for the issue is open), **needs a person** (with questions), or **gave up** (with what you tried). Gave up, expiry and a run ending while holding a claim are send-backs: the issue returns to Todo, and after two in a row it drops to Needs triage.
+End every claim with \`hand_back\`: **done** (with every pull request for the issue, all of them open), **needs a person** (with questions), or **gave up** (with what you tried). Done is refused without a pull request or with one on a repo the board does not watch; an issue repo that got none is named in the response and your summary comment. Gave up, expiry and a run ending while holding a claim are send-backs: the issue returns to Todo, and after two in a row it drops to Needs triage.
 
 ## Questions
 Ask as part of a needs-a-person hand-back: two to four options, a recommended one with a reason, and Markdown context. Your claim ends and the issue becomes Needs info; go straight on to \`claim_next\`. Once every question is answered the issue is Ready for agent again, and claim next returns the answers with it.

@@ -1,8 +1,11 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { boards, watchedRepos } from "./db/schema.ts";
 import {
   type Actor,
   AshlogError,
   addComment,
+  addPullRequestLink,
   claimNext,
   createBoard,
   createIssue,
@@ -10,6 +13,7 @@ import {
   createToken,
   type Database,
   DEFAULT_PERSON,
+  editIssue,
   endRun,
   firstColumnId,
   getIssue,
@@ -19,7 +23,9 @@ import {
   listComments,
   listIssueActivity,
   moveIssue,
+  removePullRequestLink,
   startRun,
+  syncPullRequest,
   updateIssue,
 } from "./index.ts";
 
@@ -46,11 +52,22 @@ function toTodo(db: Database, at: Date) {
   moveIssue(db, DEFAULT_PERSON, "ASH-1", { columnId: col }, at);
 }
 
+/** Watches repos without a GitHub connection; the first is the default. */
+function watch(db: Database, ...repos: string[]) {
+  const board = db.select().from(boards).where(eq(boards.key, "ASH")).get();
+  repos.forEach((repo, i) => {
+    db.insert(watchedRepos)
+      .values({ boardId: board?.id ?? 0, repo, isDefault: i === 0, createdAt: t0.toISOString() })
+      .run();
+  });
+}
+
 /** Board ASH with one Ready for agent issue, and a run that has claimed it. */
 function setup() {
   const db = createTestDatabase();
   createToken(db, DEFAULT_PERSON, { kind: "agent", name: "night", agent: "night-loop" });
   createBoard(db, DEFAULT_PERSON, { key: "ASH", name: "Ashlog" }, t0);
+  watch(db, "acme/app", "acme/site");
   createIssue(
     db,
     DEFAULT_PERSON,
@@ -233,5 +250,118 @@ describe("hand back", () => {
     );
     endRun(db, actor, t3);
     expect(codeOf(() => back(actor, { outcome: "gave_up", summary: "x" }))).toBe("run_required");
+  });
+});
+
+describe("done with real pull requests", () => {
+  const url = (repo: string, number: number) => `https://github.com/${repo}/pull/${number}`;
+  /** Stores a pull request the way the poller does. */
+  const sync = (
+    db: Database,
+    number: number,
+    fields: { title?: string; body?: string; state?: "open" | "closed"; merged_at?: string } = {},
+    { repo = "acme/app", at = t1 } = {},
+  ) =>
+    syncPullRequest(
+      db,
+      repo,
+      {
+        number,
+        title: "Work",
+        state: "open",
+        head: { ref: "x", sha: "a" },
+        created_at: at.toISOString(),
+        ...fields,
+      },
+      at,
+    );
+  const done = (pullRequests?: string[]): HandBackInput => ({
+    outcome: "done",
+    summary: "Built.",
+    ...(pullRequests ? { pullRequests } : {}),
+  });
+
+  it("refuses a pull request on a repo the board does not watch, and changes nothing", () => {
+    const { db, claim, back } = setup();
+    const actor = claim();
+    const before = getIssue(db, "ASH-1");
+    expect(codeOf(() => back(actor, done([PR, url("other/repo", 1)])))).toBe("repo_not_watched");
+    expect(getIssue(db, "ASH-1")).toEqual(before);
+    expect(listComments(db, "ASH-1").comments).toEqual([]);
+    // Watched repos match ignoring case.
+    expect(back(actor, done([url("Acme/App", 12)])).issue.statusCategory).toBe("in_review");
+  });
+
+  it("adds pull requests linked by key and by the run's trailer to the listed ones", () => {
+    const { db, claim, back } = setup();
+    const actor = claim();
+    sync(db, 1, { title: "ASH-1 part one" });
+    sync(db, 2, { body: `Part two\n\nAshlog-Run: ${actor.runId}` });
+    sync(db, 3, { title: "Someone else's" });
+    const out = back(actor, done([url("acme/app", 4)]));
+    expect(out.issue.pullRequests.toSorted()).toEqual([1, 2, 4].map((n) => url("acme/app", n)));
+  });
+
+  it("needs no list when a key or trailer already links an open pull request", () => {
+    for (const byKey of [true, false]) {
+      const { db, claim, back } = setup();
+      const actor = claim();
+      expect(codeOf(() => back(actor, done()))).toBe("validation_failed");
+      sync(db, 1, byKey ? { title: "ASH-1" } : { body: `Ashlog-Run: ${actor.runId}` });
+      expect(back(actor, done()).issue.pullRequests).toEqual([url("acme/app", 1)]);
+    }
+  });
+
+  it("does not take a merged or closed pull request from earlier work for the hand-back's own", () => {
+    const { db, claim, back } = setup();
+    sync(db, 1, { title: "ASH-1", state: "closed", merged_at: t0.toISOString() });
+    sync(db, 2, { title: "ASH-1", state: "closed" });
+    const actor = claim();
+    expect(codeOf(() => back(actor, done()))).toBe("validation_failed");
+    expect(back(actor, done([PR])).issue.pullRequests).toHaveLength(3);
+  });
+
+  it("leaves out trailer pull requests from before this claim or on another issue", () => {
+    const { db, claim, back } = setup();
+    createIssue(db, DEFAULT_PERSON, "ASH", { type: "task", title: "Other" }, t0);
+    const actor = claim();
+    const body = `Ashlog-Run: ${actor.runId}`;
+    sync(db, 1, { body }, { at: t0 });
+    sync(db, 2, { title: "ASH-2", body });
+    expect(codeOf(() => back(actor, done()))).toBe("validation_failed");
+    expect(back(actor, done([PR])).issue.pullRequests).toEqual([PR]);
+  });
+
+  it("accepts when an issue repo got no pull request, naming it in the response and comment", () => {
+    const { db, claim, back } = setup();
+    editIssue(db, DEFAULT_PERSON, "ASH-1", { repos: ["acme/app", "acme/site"] }, t0);
+    const out = back(claim(), done([PR]));
+    expect(out.issue.statusCategory).toBe("in_review");
+    expect(out.missingRepos).toEqual(["acme/site"]);
+    expect(out.message).toContain("No pull request on acme/site.");
+    expect(out.comment.body).toBe("Built.\n\nNo pull request on acme/site.");
+    expect(listComments(db, "ASH-1").comments[0]?.body).toBe(out.comment.body);
+    // Rework with only the first pull request, once the other repo has one: nothing is missing.
+    addPullRequestLink(db, DEFAULT_PERSON, "ASH-1", { url: url("acme/site", 3) }, t2);
+    toTodo(db, t2);
+    const again = back(claim(t2), done([PR]), t3);
+    expect(again.missingRepos).toEqual([]);
+    expect(again.comment.body).toBe("Built.");
+  });
+
+  it("keeps a removed link removed until someone links it by hand", () => {
+    const { db, claim, back } = setup();
+    const actor = claim();
+    sync(db, 12, { title: "ASH-1" });
+    removePullRequestLink(db, DEFAULT_PERSON, "ASH-1", { url: PR }, t1);
+    expect(codeOf(() => back(actor, done([PR])))).toBe("validation_failed");
+    const other = url("acme/app", 13);
+    const out = back(actor, done([PR, other]));
+    expect(out.issue.pullRequests).toEqual([other]);
+    expect(out.message).toContain(`Left unlinked, because the link was removed: ${PR}.`);
+    toTodo(db, t2);
+    const next = claim(t2);
+    addPullRequestLink(db, next, "ASH-1", { url: PR }, t2);
+    expect(back(next, done([PR]), t3).issue.pullRequests.toSorted()).toEqual([PR, other]);
   });
 });
