@@ -423,6 +423,10 @@
             "type": "boolean",
             "description": "Computed on every read: some issue it is blocked by is still open"
           },
+          "needsRework": {
+            "type": "boolean",
+            "description": "Computed on every read: changes were requested on an open linked pull request since the last done hand-back"
+          },
           "claim": {
             "$ref": "#/components/schemas/Claim"
           },
@@ -484,6 +488,7 @@
           "repos",
           "reposSource",
           "blocked",
+          "needsRework",
           "claim",
           "pullRequests",
           "linkedPullRequests",
@@ -4175,846 +4180,7 @@
               "blocked": {
                 "type": "boolean"
               },
-              "claim": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "person",
-                      "agent",
-                      "github"
-                    ]
-                  },
-                  "id": {
-                    "type": "string"
-                  },
-                  "runId": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ]
-                  },
-                  "sessionLink": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "since": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "id",
-                  "runId",
-                  "sessionLink",
-                  "since"
-                ]
-              },
-              "pullRequests": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "linkedPullRequests": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "integer"
-                    },
-                    "repo": {
-                      "type": "string"
-                    },
-                    "number": {
-                      "type": "integer"
-                    },
-                    "url": {
-                      "type": "string"
-                    },
-                    "state": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "enum": [
-                        "draft",
-                        "open",
-                        "merged",
-                        "closed",
-                        null
-                      ]
-                    },
-                    "title": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "branch": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "headSha": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "author": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "ci": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
-                      "properties": {
-                        "state": {
-                          "type": "string",
-                          "enum": [
-                            "passing",
-                            "failing",
-                            "pending",
-                            "none"
-                          ]
-                        },
-                        "failing": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "statusesOnly": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "state",
-                        "failing",
-                        "statusesOnly"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "repo",
-                    "number",
-                    "url",
-                    "state",
-                    "title",
-                    "branch",
-                    "headSha",
-                    "author",
-                    "ci"
-                  ]
-                }
-              },
-              "questions": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "integer"
-                    },
-                    "question": {
-                      "type": "string"
-                    },
-                    "options": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "label": {
-                            "type": "string"
-                          },
-                          "consequence": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "label",
-                          "consequence"
-                        ]
-                      }
-                    },
-                    "recommended": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "context": {
-                      "type": "string"
-                    },
-                    "state": {
-                      "type": "string",
-                      "enum": [
-                        "open",
-                        "answered",
-                        "withdrawn"
-                      ]
-                    },
-                    "actor": {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "person",
-                            "agent",
-                            "github"
-                          ]
-                        },
-                        "id": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "runId": {
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "id"
-                      ]
-                    },
-                    "sessionLink": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "createdAt": {
-                      "type": "string"
-                    },
-                    "answer": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
-                      "properties": {
-                        "option": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "text": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "actor": {
-                          "type": "object",
-                          "properties": {
-                            "kind": {
-                              "type": "string",
-                              "enum": [
-                                "person",
-                                "agent",
-                                "github"
-                              ]
-                            },
-                            "id": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "runId": {
-                              "type": "integer"
-                            }
-                          },
-                          "required": [
-                            "kind",
-                            "id"
-                          ]
-                        },
-                        "at": {
-                          "type": "string"
-                        },
-                        "commentId": {
-                          "type": "integer"
-                        },
-                        "decisionNoteId": {
-                          "type": [
-                            "integer",
-                            "null"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "option",
-                        "text",
-                        "actor",
-                        "at",
-                        "commentId",
-                        "decisionNoteId"
-                      ]
-                    },
-                    "withdrawal": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
-                      "properties": {
-                        "reason": {
-                          "type": "string"
-                        },
-                        "actor": {
-                          "type": "object",
-                          "properties": {
-                            "kind": {
-                              "type": "string",
-                              "enum": [
-                                "person",
-                                "agent",
-                                "github"
-                              ]
-                            },
-                            "id": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "runId": {
-                              "type": "integer"
-                            }
-                          },
-                          "required": [
-                            "kind",
-                            "id"
-                          ]
-                        },
-                        "at": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "reason",
-                        "actor",
-                        "at"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "question",
-                    "options",
-                    "recommended",
-                    "reason",
-                    "context",
-                    "state",
-                    "actor",
-                    "sessionLink",
-                    "createdAt",
-                    "answer",
-                    "withdrawal"
-                  ]
-                }
-              },
-              "version": {
-                "type": "integer"
-              },
-              "archivedAt": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "createdAt": {
-                "type": "string"
-              },
-              "updatedAt": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "key",
-              "boardKey",
-              "number",
-              "type",
-              "title",
-              "description",
-              "readiness",
-              "modelTier",
-              "modelTierSource",
-              "columnId",
-              "status",
-              "statusCategory",
-              "rank",
-              "parentKey",
-              "labels",
-              "repos",
-              "reposSource",
-              "blocked",
-              "claim",
-              "pullRequests",
-              "linkedPullRequests",
-              "questions",
-              "version",
-              "archivedAt",
-              "createdAt",
-              "updatedAt"
-            ]
-          },
-          "comments": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "integer"
-                },
-                "issueKey": {
-                  "type": "string"
-                },
-                "body": {
-                  "type": "string"
-                },
-                "actor": {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "type": "string",
-                      "enum": [
-                        "person",
-                        "agent",
-                        "github"
-                      ]
-                    },
-                    "id": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "runId": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "id"
-                  ]
-                },
-                "sessionLink": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "createdAt": {
-                  "type": "string"
-                },
-                "editedAt": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "new": {
-                  "type": "boolean",
-                  "enum": [
-                    true
-                  ]
-                }
-              },
-              "required": [
-                "id",
-                "issueKey",
-                "body",
-                "actor",
-                "sessionLink",
-                "createdAt",
-                "editedAt",
-                "new"
-              ]
-            }
-          },
-          "answeredQuestions": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "integer"
-                },
-                "question": {
-                  "type": "string"
-                },
-                "options": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "label": {
-                        "type": "string"
-                      },
-                      "consequence": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "label",
-                      "consequence"
-                    ]
-                  }
-                },
-                "recommended": {
-                  "type": "string"
-                },
-                "reason": {
-                  "type": "string"
-                },
-                "context": {
-                  "type": "string"
-                },
-                "state": {
-                  "type": "string",
-                  "enum": [
-                    "open",
-                    "answered",
-                    "withdrawn"
-                  ]
-                },
-                "actor": {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "type": "string",
-                      "enum": [
-                        "person",
-                        "agent",
-                        "github"
-                      ]
-                    },
-                    "id": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "runId": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "id"
-                  ]
-                },
-                "sessionLink": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "createdAt": {
-                  "type": "string"
-                },
-                "answer": {
-                  "type": [
-                    "object",
-                    "null"
-                  ],
-                  "properties": {
-                    "option": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "text": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "actor": {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "person",
-                            "agent",
-                            "github"
-                          ]
-                        },
-                        "id": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "runId": {
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "id"
-                      ]
-                    },
-                    "at": {
-                      "type": "string"
-                    },
-                    "commentId": {
-                      "type": "integer"
-                    },
-                    "decisionNoteId": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "option",
-                    "text",
-                    "actor",
-                    "at",
-                    "commentId",
-                    "decisionNoteId"
-                  ]
-                },
-                "withdrawal": {
-                  "type": [
-                    "object",
-                    "null"
-                  ],
-                  "properties": {
-                    "reason": {
-                      "type": "string"
-                    },
-                    "actor": {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "person",
-                            "agent",
-                            "github"
-                          ]
-                        },
-                        "id": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "runId": {
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "id"
-                      ]
-                    },
-                    "at": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "reason",
-                    "actor",
-                    "at"
-                  ]
-                }
-              },
-              "required": [
-                "id",
-                "question",
-                "options",
-                "recommended",
-                "reason",
-                "context",
-                "state",
-                "actor",
-                "sessionLink",
-                "createdAt",
-                "answer",
-                "withdrawal"
-              ]
-            }
-          },
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "issue",
-          "comments",
-          "answeredQuestions",
-          "message"
-        ]
-      },
-      "ClaimNext": {
-        "type": "object",
-        "properties": {
-          "boards": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            },
-            "minItems": 1,
-            "maxItems": 50
-          },
-          "modelTiers": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "frontier",
-                "standard",
-                "light"
-              ]
-            },
-            "minItems": 1
-          }
-        },
-        "required": [
-          "boards"
-        ],
-        "additionalProperties": false
-      },
-      "HandBackResult": {
-        "type": "object",
-        "properties": {
-          "outcome": {
-            "type": "string",
-            "enum": [
-              "done",
-              "needs_person",
-              "gave_up"
-            ]
-          },
-          "issue": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "integer"
-              },
-              "key": {
-                "type": "string"
-              },
-              "boardKey": {
-                "type": "string"
-              },
-              "number": {
-                "type": "integer"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "epic",
-                  "story",
-                  "task",
-                  "bug",
-                  "spike"
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "description": {
-                "type": "string"
-              },
-              "readiness": {
-                "type": "string",
-                "enum": [
-                  "needs_triage",
-                  "needs_info",
-                  "ready_for_agent",
-                  "ready_for_human"
-                ]
-              },
-              "modelTier": {
-                "type": "string",
-                "enum": [
-                  "frontier",
-                  "standard",
-                  "light"
-                ]
-              },
-              "modelTierSource": {
-                "type": "string",
-                "enum": [
-                  "set",
-                  "inherited",
-                  "board_default"
-                ]
-              },
-              "columnId": {
-                "type": "integer"
-              },
-              "status": {
-                "type": "string"
-              },
-              "statusCategory": {
-                "type": "string",
-                "enum": [
-                  "backlog",
-                  "todo",
-                  "in_progress",
-                  "in_review",
-                  "done",
-                  "canceled"
-                ]
-              },
-              "rank": {
-                "type": "string"
-              },
-              "parentKey": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "labels": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "repos": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "repo": {
-                      "type": "string"
-                    },
-                    "watched": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "repo",
-                    "watched"
-                  ]
-                }
-              },
-              "reposSource": {
-                "type": "string",
-                "enum": [
-                  "set",
-                  "inherited",
-                  "board_default",
-                  "none"
-                ]
-              },
-              "blocked": {
+              "needsRework": {
                 "type": "boolean"
               },
               "claim": {
@@ -5403,6 +4569,887 @@
               "repos",
               "reposSource",
               "blocked",
+              "needsRework",
+              "claim",
+              "pullRequests",
+              "linkedPullRequests",
+              "questions",
+              "version",
+              "archivedAt",
+              "createdAt",
+              "updatedAt"
+            ]
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "issueKey": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "actor": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "person",
+                        "agent",
+                        "github"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "runId": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ]
+                },
+                "sessionLink": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "editedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "new": {
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "issueKey",
+                "body",
+                "actor",
+                "sessionLink",
+                "createdAt",
+                "editedAt",
+                "new"
+              ]
+            }
+          },
+          "answeredQuestions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "question": {
+                  "type": "string"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "consequence": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "consequence"
+                    ]
+                  }
+                },
+                "recommended": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "context": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "answered",
+                    "withdrawn"
+                  ]
+                },
+                "actor": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "person",
+                        "agent",
+                        "github"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "runId": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ]
+                },
+                "sessionLink": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "answer": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "option": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "text": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "actor": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "person",
+                            "agent",
+                            "github"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "runId": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    "at": {
+                      "type": "string"
+                    },
+                    "commentId": {
+                      "type": "integer"
+                    },
+                    "decisionNoteId": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "option",
+                    "text",
+                    "actor",
+                    "at",
+                    "commentId",
+                    "decisionNoteId"
+                  ]
+                },
+                "withdrawal": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "reason": {
+                      "type": "string"
+                    },
+                    "actor": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "person",
+                            "agent",
+                            "github"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "runId": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    "at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "reason",
+                    "actor",
+                    "at"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "question",
+                "options",
+                "recommended",
+                "reason",
+                "context",
+                "state",
+                "actor",
+                "sessionLink",
+                "createdAt",
+                "answer",
+                "withdrawal"
+              ]
+            }
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "author": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "body": {
+                  "type": "string"
+                },
+                "submittedAt": {
+                  "type": "string"
+                },
+                "pullRequest": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url",
+                "author",
+                "body",
+                "submittedAt",
+                "pullRequest"
+              ]
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "issue",
+          "comments",
+          "answeredQuestions",
+          "reviews",
+          "message"
+        ]
+      },
+      "ClaimNext": {
+        "type": "object",
+        "properties": {
+          "boards": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "maxItems": 50
+          },
+          "modelTiers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "frontier",
+                "standard",
+                "light"
+              ]
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "boards"
+        ],
+        "additionalProperties": false
+      },
+      "HandBackResult": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "done",
+              "needs_person",
+              "gave_up"
+            ]
+          },
+          "issue": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "key": {
+                "type": "string"
+              },
+              "boardKey": {
+                "type": "string"
+              },
+              "number": {
+                "type": "integer"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "epic",
+                  "story",
+                  "task",
+                  "bug",
+                  "spike"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "readiness": {
+                "type": "string",
+                "enum": [
+                  "needs_triage",
+                  "needs_info",
+                  "ready_for_agent",
+                  "ready_for_human"
+                ]
+              },
+              "modelTier": {
+                "type": "string",
+                "enum": [
+                  "frontier",
+                  "standard",
+                  "light"
+                ]
+              },
+              "modelTierSource": {
+                "type": "string",
+                "enum": [
+                  "set",
+                  "inherited",
+                  "board_default"
+                ]
+              },
+              "columnId": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "statusCategory": {
+                "type": "string",
+                "enum": [
+                  "backlog",
+                  "todo",
+                  "in_progress",
+                  "in_review",
+                  "done",
+                  "canceled"
+                ]
+              },
+              "rank": {
+                "type": "string"
+              },
+              "parentKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "repos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "repo": {
+                      "type": "string"
+                    },
+                    "watched": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "repo",
+                    "watched"
+                  ]
+                }
+              },
+              "reposSource": {
+                "type": "string",
+                "enum": [
+                  "set",
+                  "inherited",
+                  "board_default",
+                  "none"
+                ]
+              },
+              "blocked": {
+                "type": "boolean"
+              },
+              "needsRework": {
+                "type": "boolean"
+              },
+              "claim": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "person",
+                      "agent",
+                      "github"
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "runId": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "sessionLink": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "since": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "runId",
+                  "sessionLink",
+                  "since"
+                ]
+              },
+              "pullRequests": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "linkedPullRequests": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "repo": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "integer"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "draft",
+                        "open",
+                        "merged",
+                        "closed",
+                        null
+                      ]
+                    },
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "branch": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "headSha": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "author": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ci": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "passing",
+                            "failing",
+                            "pending",
+                            "none"
+                          ]
+                        },
+                        "failing": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "statusesOnly": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "failing",
+                        "statusesOnly"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "repo",
+                    "number",
+                    "url",
+                    "state",
+                    "title",
+                    "branch",
+                    "headSha",
+                    "author",
+                    "ci"
+                  ]
+                }
+              },
+              "questions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "question": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "consequence": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "label",
+                          "consequence"
+                        ]
+                      }
+                    },
+                    "recommended": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "context": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "answered",
+                        "withdrawn"
+                      ]
+                    },
+                    "actor": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "person",
+                            "agent",
+                            "github"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "runId": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    "sessionLink": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "answer": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "option": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "text": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "actor": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "agent",
+                                "github"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "runId": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id"
+                          ]
+                        },
+                        "at": {
+                          "type": "string"
+                        },
+                        "commentId": {
+                          "type": "integer"
+                        },
+                        "decisionNoteId": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "option",
+                        "text",
+                        "actor",
+                        "at",
+                        "commentId",
+                        "decisionNoteId"
+                      ]
+                    },
+                    "withdrawal": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "reason": {
+                          "type": "string"
+                        },
+                        "actor": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "agent",
+                                "github"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "runId": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id"
+                          ]
+                        },
+                        "at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "reason",
+                        "actor",
+                        "at"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "question",
+                    "options",
+                    "recommended",
+                    "reason",
+                    "context",
+                    "state",
+                    "actor",
+                    "sessionLink",
+                    "createdAt",
+                    "answer",
+                    "withdrawal"
+                  ]
+                }
+              },
+              "version": {
+                "type": "integer"
+              },
+              "archivedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "key",
+              "boardKey",
+              "number",
+              "type",
+              "title",
+              "description",
+              "readiness",
+              "modelTier",
+              "modelTierSource",
+              "columnId",
+              "status",
+              "statusCategory",
+              "rank",
+              "parentKey",
+              "labels",
+              "repos",
+              "reposSource",
+              "blocked",
+              "needsRework",
               "claim",
               "pullRequests",
               "linkedPullRequests",
@@ -6920,6 +6967,27 @@
           },
           {
             "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              ],
+              "description": "true: only issues that need rework; false: only issues that do not"
+            },
+            "required": false,
+            "description": "true: only issues that need rework; false: only issues that do not",
+            "name": "needsRework",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "string",
               "enum": [
                 "all",
@@ -7214,6 +7282,27 @@
             "required": false,
             "description": "Only this epic's group (the epic and its issues), by key; repeat it for several. A key that is not an epic on this board matches nothing",
             "name": "epic",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              ],
+              "description": "true: only issues that need rework; false: only issues that do not"
+            },
+            "required": false,
+            "description": "true: only issues that need rework; false: only issues that do not",
+            "name": "needsRework",
             "in": "query"
           },
           {
@@ -9010,6 +9099,27 @@
           },
           {
             "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              ],
+              "description": "true: only issues that need rework; false: only issues that do not"
+            },
+            "required": false,
+            "description": "true: only issues that need rework; false: only issues that do not",
+            "name": "needsRework",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "string",
               "enum": [
                 "all",
@@ -10206,7 +10316,7 @@
     "/runs/claim-next": {
       "post": {
         "summary": "Claim the next pickable issue for the run the call carries",
-        "description": "In one step: picks the highest-ranked pickable issue on the named boards (only the named model tiers when given, higher tier first, never falling back), claims it for the run and moves it to In progress. Returns the comments made since its last done hand-back, marked new. A run holds one claim at a time.",
+        "description": "In one step: picks the highest-ranked pickable issue on the named boards, rework before fresh issues (only the named model tiers when given, higher tier first, never falling back), claims it for the run and moves it to In progress. Returns the comments made since its last done hand-back, marked new, and for rework the reviews that asked for changes. A run holds one claim at a time.",
         "requestBody": {
           "required": true,
           "content": {

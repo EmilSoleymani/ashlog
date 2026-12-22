@@ -160,11 +160,12 @@ export const WORKFLOW_TOOLS: readonly AnyTool[] = [
     name: "claim_next",
     title: "Claim the next issue",
     description:
-      "Claim the highest-ranked pickable issue on the named boards in one step and move it " +
-      "to In progress; with modelTiers only those tiers, higher tier first, never others. " +
+      "Claim the highest-ranked pickable issue on the named boards, rework before fresh " +
+      "issues, in one step and move it to In progress; with modelTiers only those tiers, higher tier first, never others. " +
       "The issue carries its repos: where its work happens; you decide which need changes. " +
       "Returns the comments since its last done hand-back, marked new, and the answered " +
-      "questions to build on; code nothing_pickable when there is none. One claim per run.",
+      "questions to build on, and for rework the reviews that asked for changes: push to its " +
+      "existing pull requests and hand back done again; code nothing_pickable when there is none. One claim per run.",
     input: ClaimNextSchema,
     output: ClaimNextResultSchema,
     kinds: ["agent"],

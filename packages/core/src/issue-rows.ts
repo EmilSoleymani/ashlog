@@ -4,7 +4,7 @@ import { getBoardRow } from "./board-rows.ts";
 import type { Database } from "./db/index.ts";
 import { boards, columns, issueLinks, issues, runs, TICKET_TYPES } from "./db/schema.ts";
 import { AshlogError, validationFailed } from "./errors.ts";
-import { ISSUE_PAGE_SIZE } from "./issue-list.ts";
+import { ISSUE_PAGE_SIZE, ListIssuesSchema } from "./issue-list.ts";
 import { getIssue, ISSUE_KEY, IssueSchema, issueFields, parse, withKeys } from "./issues.ts";
 
 const PAGE_MAX = 100;
@@ -53,6 +53,8 @@ export const ListIssueRowsSchema = z.object({
   status: many(z.coerce.number().int()).optional(),
   /** Epic keys (old ones too): only the groups of these epics, each epic with its issues. */
   epic: many(z.string().trim().toUpperCase().regex(ISSUE_KEY)).optional(),
+  /** true: only issues that need rework; false: only issues that do not. */
+  needsRework: ListIssuesSchema.shape.needsRework,
   limit: z.coerce.number().int().min(1).max(PAGE_MAX).default(ISSUE_PAGE_SIZE),
   cursor: z.string().optional(),
 });
@@ -174,7 +176,7 @@ export function listIssueRows(
     ListIssueRowsSchema,
     input,
     `q is an issue key or title text of at most ${QUERY_MAX} characters; type is one of ` +
-      `${TICKET_TYPES.join(", ")}; status is a column id; epic is an epic's key; limit is 1-${PAGE_MAX}.`,
+      `${TICKET_TYPES.join(", ")}; status is a column id; epic is an epic's key; needsRework is true or false; limit is 1-${PAGE_MAX}.`,
   );
   if (board.archivedAt !== null) return { rows: [], nextCursor: null };
   const where: SQL[] = [eq(issues.boardId, board.id), isNull(issues.archivedAt)];
@@ -198,6 +200,9 @@ export function listIssueRows(
     const ids = epicsNamed(db, query.epic, board.key);
     if (!ids.length) return { rows: [], nextCursor: null };
     where.push(sql`${epicIdSql} in (${sql.join(ids, sql`, `)})`);
+  }
+  if (query.needsRework !== undefined) {
+    where.push(sql`${issueFields.needsRework} = ${query.needsRework ? 1 : 0}`);
   }
   if (query.cursor !== undefined) where.push(after(decodeCursor(query.cursor)));
   // node:sqlite hands computed integers back as bigints; cursors are JSON.

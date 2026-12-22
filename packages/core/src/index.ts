@@ -341,6 +341,8 @@ export {
   getPullRequest,
   type PullRequest,
   PullRequestSchema,
+  type ReworkReview,
+  ReworkReviewSchema,
 } from "./pull-request-rows.ts";
 export {
   addPullRequestLink,

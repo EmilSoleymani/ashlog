@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { Database } from "./db/index.ts";
 import {
   CI_ROLLUP_STATES,
+  issues,
   PULL_REQUEST_STATES,
   pullRequestLinks,
   pullRequests,
@@ -41,6 +42,59 @@ export const PullRequestSchema = z.object({
   ci: CiRollupSchema.nullable(),
 });
 export type PullRequest = z.infer<typeof PullRequestSchema>;
+
+/** A changes-requested review of a pull request (ADR 0007: needs rework). */
+export const ChangeRequestSchema = z.object({
+  /** The review's page on GitHub. */
+  url: z.string(),
+  /** The GitHub login that wrote it; null for a deleted account. */
+  author: z.string().nullable(),
+  /** The review's own text, in Markdown; its line comments are on GitHub. */
+  body: z.string(),
+  submittedAt: z.string(),
+});
+export type ChangeRequest = z.infer<typeof ChangeRequestSchema>;
+
+/** A change request a run is to address, and the pull request it is on. */
+export const ReworkReviewSchema = ChangeRequestSchema.extend({ pullRequest: z.string() });
+export type ReworkReview = z.infer<typeof ReworkReviewSchema>;
+
+/** The change requests stored on a row, oldest first. */
+export const changeRequestsOf = (row: Pick<Row, "changesRequested">): ChangeRequest[] =>
+  JSON.parse(row.changesRequested ?? "[]");
+
+/**
+ * Needs rework (CONTEXT.md), computed on every read: the latest change request
+ * on an open linked pull request is newer than the issue's last done hand-back.
+ * An issue never handed back done needs rework from its first one.
+ */
+export const needsRework = sql<number>`exists (select 1 from pull_request_links l
+  join pull_requests p on p.id = l.pull_request_id
+  where l.issue_id = ${issues.id} and l.removed_at is null and p.state in ('open', 'draft')
+    and p.changes_requested_at > coalesce(${issues.doneHandedBackAt}, ''))`;
+
+/** The change requests that make an issue need rework, oldest first; empty when it does not. */
+export function reworkReviews(
+  db: Database,
+  issueId: number,
+  doneHandedBackAt: string | null,
+): ReworkReview[] {
+  return db
+    .select({ url: pullRequests.url, changesRequested: pullRequests.changesRequested })
+    .from(pullRequestLinks)
+    .innerJoin(pullRequests, eq(pullRequests.id, pullRequestLinks.pullRequestId))
+    .where(
+      and(
+        eq(pullRequestLinks.issueId, issueId),
+        isNull(pullRequestLinks.removedAt),
+        inArray(pullRequests.state, ["open", "draft"]),
+      ),
+    )
+    .all()
+    .flatMap((row) => changeRequestsOf(row).map((r) => ({ ...r, pullRequest: row.url })))
+    .filter((r) => r.submittedAt > (doneHandedBackAt ?? ""))
+    .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+}
 
 /** The rollup stored on a row, whichever commit it is for. */
 export function ciRollupOf(row: Row): CiRollup | null {
