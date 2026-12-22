@@ -606,6 +606,8 @@ export const githubAppManifests = sqliteTable("github_app_manifests", {
 // A repo a board follows (CONTEXT.md: Watched repo, ADR 0006). `repo` is
 // owner/name as a connection reached it when it was watched. A board with
 // watched repos has exactly one with `is_default` set: its default repo.
+// `report_ci` is CI reporting (ADR 0016), on for at most one board per repo;
+// `ci_ignore` is a JSON list of check-name globs it skips.
 export const watchedRepos = sqliteTable(
   "watched_repos",
   {
@@ -615,9 +617,16 @@ export const watchedRepos = sqliteTable(
       .references(() => boards.id),
     repo: text("repo").notNull(),
     isDefault: integer("is_default", { mode: "boolean" }).notNull(),
+    reportCi: integer("report_ci", { mode: "boolean" }).notNull().default(false),
+    ciIgnore: text("ci_ignore").notNull().default("[]"),
     createdAt: text("created_at").notNull(),
   },
-  (t) => [uniqueIndex("watched_repos_board_repo_unique").on(t.boardId, sql`lower(${t.repo})`)],
+  (t) => [
+    uniqueIndex("watched_repos_board_repo_unique").on(t.boardId, sql`lower(${t.repo})`),
+    uniqueIndex("watched_repos_report_ci_unique")
+      .on(sql`lower(${t.repo})`)
+      .where(sql`${t.reportCi} = 1`),
+  ],
 );
 
 // An issue's own repos list (CONTEXT.md: Repos), in the order a person set it.
