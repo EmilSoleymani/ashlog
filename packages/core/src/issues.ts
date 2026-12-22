@@ -9,9 +9,10 @@ import {
   boards,
   columns,
   issueKeyAliases,
-  issuePullRequests,
   issues,
   MODEL_TIERS,
+  pullRequestLinks,
+  pullRequests,
   READINESS,
   STATUS_CATEGORIES,
   TICKET_TYPES,
@@ -199,10 +200,11 @@ function pullRequestsByIssue(db: Database, issueIds: number[]): Map<number, stri
   const byIssue = new Map<number, string[]>();
   if (issueIds.length === 0) return byIssue;
   const rows = db
-    .select({ issueId: issuePullRequests.issueId, url: issuePullRequests.url })
-    .from(issuePullRequests)
-    .where(inArray(issuePullRequests.issueId, issueIds))
-    .orderBy(asc(issuePullRequests.createdAt), asc(issuePullRequests.url))
+    .select({ issueId: pullRequestLinks.issueId, url: pullRequests.url })
+    .from(pullRequestLinks)
+    .innerJoin(pullRequests, eq(pullRequests.id, pullRequestLinks.pullRequestId))
+    .where(inArray(pullRequestLinks.issueId, issueIds))
+    .orderBy(asc(pullRequestLinks.createdAt), asc(pullRequests.url))
     .all();
   for (const { issueId, url } of rows) byIssue.set(issueId, [...(byIssue.get(issueId) ?? []), url]);
   return byIssue;

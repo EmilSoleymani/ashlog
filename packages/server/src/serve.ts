@@ -9,6 +9,7 @@ import {
   openDatabase,
   type SecretBox,
   secretBox,
+  startPullRequestPoller,
   startSweeps,
 } from "@ashlog/core";
 import { type ServerType, serve } from "@hono/node-server";
@@ -82,12 +83,19 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
   const setupCode = issueSetupCode(database.db);
   // Stale and dead runs are found by a timer in this process (ADR 0011).
   const stopSweeps = startSweeps(database.db, { notifier });
+  // So is the pull request poller (ADR 0006), through every GitHub connection.
+  const stopPoller = startPullRequestPoller(database.db, channels);
+  const stopTimers = async () => {
+    stopSweeps();
+    await stopPoller();
+  };
   return new Promise((resolve, reject) => {
     let server: ServerType | undefined;
     const fail = (err: unknown) => {
-      stopSweeps();
-      database.close();
-      reject(err);
+      void stopTimers().finally(() => {
+        database.close();
+        reject(err);
+      });
     };
     try {
       server = serve(
@@ -101,10 +109,11 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
             close: () =>
               new Promise<void>((done, failClose) => {
                 s.close((err) => {
-                  stopSweeps();
-                  database.close();
-                  if (err) failClose(err);
-                  else done();
+                  void stopTimers().finally(() => {
+                    database.close();
+                    if (err) failClose(err);
+                    else done();
+                  });
                 });
                 // Live update streams never end on their own; close them with the server.
                 if ("closeAllConnections" in s) s.closeAllConnections();

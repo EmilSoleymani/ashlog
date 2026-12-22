@@ -465,7 +465,8 @@
             "type": "string",
             "enum": [
               "person",
-              "agent"
+              "agent",
+              "github"
             ]
           },
           "id": {
@@ -555,7 +556,8 @@
                 "type": "string",
                 "enum": [
                   "person",
-                  "agent"
+                  "agent",
+                  "github"
                 ]
               },
               "id": {
@@ -606,7 +608,8 @@
                     "type": "string",
                     "enum": [
                       "person",
-                      "agent"
+                      "agent",
+                      "github"
                     ]
                   },
                   "id": {
@@ -660,7 +663,8 @@
                     "type": "string",
                     "enum": [
                       "person",
-                      "agent"
+                      "agent",
+                      "github"
                     ]
                   },
                   "id": {
@@ -1908,7 +1912,8 @@
                 "type": "string",
                 "enum": [
                   "person",
-                  "agent"
+                  "agent",
+                  "github"
                 ]
               },
               "id": {
@@ -2072,7 +2077,8 @@
                 "type": "string",
                 "enum": [
                   "person",
-                  "agent"
+                  "agent",
+                  "github"
                 ]
               },
               "id": {
@@ -2562,7 +2568,8 @@
             "type": "string",
             "enum": [
               "person",
-              "agent"
+              "agent",
+              "github"
             ]
           },
           "id": {
@@ -2689,7 +2696,8 @@
                     "type": "string",
                     "enum": [
                       "person",
-                      "agent"
+                      "agent",
+                      "github"
                     ]
                   },
                   "id": {
@@ -2809,7 +2817,8 @@
                     "type": "string",
                     "enum": [
                       "person",
-                      "agent"
+                      "agent",
+                      "github"
                     ]
                   },
                   "id": {
@@ -2899,7 +2908,8 @@
                     "type": "string",
                     "enum": [
                       "person",
-                      "agent"
+                      "agent",
+                      "github"
                     ]
                   },
                   "id": {
@@ -2991,7 +3001,8 @@
                     "type": "string",
                     "enum": [
                       "person",
-                      "agent"
+                      "agent",
+                      "github"
                     ]
                   },
                   "id": {
@@ -3360,7 +3371,10 @@
               "channel.removed",
               "question.asked",
               "question.answered",
-              "question.withdrawn"
+              "question.withdrawn",
+              "pull_request.linked",
+              "pull_request.updated",
+              "pull_request.merged"
             ],
             "example": "issue.updated"
           },
@@ -3412,6 +3426,12 @@
               "null"
             ]
           },
+          "pullRequestId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "changes": {
             "type": "object",
             "additionalProperties": {
@@ -3446,6 +3466,7 @@
           "noteId",
           "channelId",
           "questionId",
+          "pullRequestId",
           "changes",
           "actor",
           "createdAt"
@@ -3951,7 +3972,8 @@
                     "type": "string",
                     "enum": [
                       "person",
-                      "agent"
+                      "agent",
+                      "github"
                     ]
                   },
                   "id": {
@@ -4040,7 +4062,8 @@
                           "type": "string",
                           "enum": [
                             "person",
-                            "agent"
+                            "agent",
+                            "github"
                           ]
                         },
                         "id": {
@@ -4090,7 +4113,8 @@
                               "type": "string",
                               "enum": [
                                 "person",
-                                "agent"
+                                "agent",
+                                "github"
                               ]
                             },
                             "id": {
@@ -4144,7 +4168,8 @@
                               "type": "string",
                               "enum": [
                                 "person",
-                                "agent"
+                                "agent",
+                                "github"
                               ]
                             },
                             "id": {
@@ -4251,7 +4276,8 @@
                       "type": "string",
                       "enum": [
                         "person",
-                        "agent"
+                        "agent",
+                        "github"
                       ]
                     },
                     "id": {
@@ -4354,7 +4380,8 @@
                       "type": "string",
                       "enum": [
                         "person",
-                        "agent"
+                        "agent",
+                        "github"
                       ]
                     },
                     "id": {
@@ -4404,7 +4431,8 @@
                           "type": "string",
                           "enum": [
                             "person",
-                            "agent"
+                            "agent",
+                            "github"
                           ]
                         },
                         "id": {
@@ -4458,7 +4486,8 @@
                           "type": "string",
                           "enum": [
                             "person",
-                            "agent"
+                            "agent",
+                            "github"
                           ]
                         },
                         "id": {
@@ -4655,7 +4684,8 @@
                     "type": "string",
                     "enum": [
                       "person",
-                      "agent"
+                      "agent",
+                      "github"
                     ]
                   },
                   "id": {
@@ -4744,7 +4774,8 @@
                           "type": "string",
                           "enum": [
                             "person",
-                            "agent"
+                            "agent",
+                            "github"
                           ]
                         },
                         "id": {
@@ -4794,7 +4825,8 @@
                               "type": "string",
                               "enum": [
                                 "person",
-                                "agent"
+                                "agent",
+                                "github"
                               ]
                             },
                             "id": {
@@ -4848,7 +4880,8 @@
                               "type": "string",
                               "enum": [
                                 "person",
-                                "agent"
+                                "agent",
+                                "github"
                               ]
                             },
                             "id": {
@@ -4953,7 +4986,8 @@
                     "type": "string",
                     "enum": [
                       "person",
-                      "agent"
+                      "agent",
+                      "github"
                     ]
                   },
                   "id": {
