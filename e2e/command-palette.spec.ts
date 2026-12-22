@@ -89,3 +89,31 @@ test("arrow keys move and wrap, Enter runs an action, Esc closes", async ({ page
   await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
 });
+
+test("a key pressed right after a dialog closes is not lost", async ({ page, board }) => {
+  await page.goto(`/b/${board.key}/list`);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Board views" })
+      .getByRole("link", { name: "Sign-in flow" }),
+  ).toBeVisible();
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(palette.getByRole("option", { selected: true })).toHaveText("New issue");
+
+  // Pick a command and press Ctrl K before the browser paints a frame, which
+  // is when it fires the dialog's "close" event.
+  await palette.getByRole("option", { name: /theme/ }).evaluate(async (option) => {
+    // No DOM types in the e2e tsconfig: reach the page through the element.
+    const { ownerDocument } = option;
+    const { KeyboardEvent } = ownerDocument.defaultView;
+    option.click();
+    await Promise.resolve();
+    ownerDocument.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true }),
+    );
+  });
+  await expect(page.locator("dialog[open]")).toHaveCount(1);
+  await page.waitForTimeout(200);
+  await expect(palette).toBeVisible();
+});

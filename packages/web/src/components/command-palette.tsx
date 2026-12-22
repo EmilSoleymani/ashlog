@@ -7,6 +7,7 @@ import { TypeIcon } from "@/components/issue-badges.tsx";
 import { useSettled } from "@/components/issue-links.tsx";
 import { runCommand } from "@/components/shortcuts.tsx";
 import { api, ok } from "@/lib/api.ts";
+import { useDialog } from "@/lib/dialog.ts";
 import {
   boardOfIssue,
   fixedItems,
@@ -58,7 +59,7 @@ function PaletteDialog(props: {
   current: Board | undefined;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const { ref, close, dialogProps } = useDialog(props.onClose);
   const navigate = useNavigate();
   const theme = useTheme();
   const [text, setText] = useState("");
@@ -77,7 +78,7 @@ function PaletteDialog(props: {
 
   useEffect(() => {
     ref.current?.showModal();
-  }, []);
+  }, [ref]);
   // A new list starts at its first item, so a typed key's issue is the one Enter picks.
   const first = items[0]?.id;
   useEffect(() => {
@@ -92,7 +93,7 @@ function PaletteDialog(props: {
   }, [selectedId]);
 
   const run = (target: Target) => {
-    ref.current?.close();
+    close();
     switch (target.kind) {
       case "new-issue":
         return runCommand("new-issue");
@@ -130,11 +131,10 @@ function PaletteDialog(props: {
   const optionId = (item: PaletteItem) => `palette-${item.id}`;
 
   return (
-    // The native dialog traps focus and closes on Esc, firing "close".
+    // The native dialog traps focus and closes on Esc, see useDialog.
     <dialog
-      ref={ref}
+      {...dialogProps}
       aria-label="Command palette"
-      onClose={props.onClose}
       className="mx-auto mt-[15vh] w-full max-w-lg rounded-lg border bg-popover p-0 text-popover-foreground shadow-lg backdrop:bg-black/40"
     >
       <div className="flex items-center gap-2 border-b px-3">
