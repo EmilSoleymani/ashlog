@@ -36,6 +36,7 @@ describe("boards", () => {
       allowPrivateDestinations: false,
       staleAfterMinutes: 60,
       deadAfterMinutes: 720,
+      doneOnMerge: true,
       archivedAt: null,
       createdAt: t0.toISOString(),
       updatedAt: t0.toISOString(),

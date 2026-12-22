@@ -107,6 +107,10 @@
             "description": "Minutes without a heartbeat before that run is dead and its claim is sent back",
             "example": 720
           },
+          "doneOnMerge": {
+            "type": "boolean",
+            "description": "Whether an In review issue moves to the first Done column once every linked pull request is closed and at least one was merged; on by default"
+          },
           "archivedAt": {
             "type": [
               "string",
@@ -137,6 +141,7 @@
           "allowPrivateDestinations",
           "staleAfterMinutes",
           "deadAfterMinutes",
+          "doneOnMerge",
           "archivedAt",
           "createdAt",
           "updatedAt",
@@ -243,6 +248,10 @@
             "minimum": 1,
             "maximum": 43200,
             "description": "Person only. Whole minutes, 1-43200; must stay above staleAfterMinutes"
+          },
+          "doneOnMerge": {
+            "type": "boolean",
+            "description": "false stops In review issues moving to Done when their linked pull requests are merged"
           }
         }
       },
@@ -6036,7 +6045,7 @@
         }
       },
       "patch": {
-        "summary": "Rename a board, or set its default model tier or its stale and dead times",
+        "summary": "Rename a board, or set its default model tier, stale and dead times, or done on merge",
         "parameters": [
           {
             "schema": {

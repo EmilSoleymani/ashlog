@@ -17,6 +17,7 @@ import {
   runs,
   watchedRepos,
 } from "./db/schema.ts";
+import { moveDoneOnMerge } from "./done-on-merge.ts";
 import { getIssue } from "./issues.ts";
 
 export type PullRequestState = (typeof PULL_REQUEST_STATES)[number];
@@ -147,7 +148,8 @@ export interface SyncedPullRequest {
 
 /**
  * Stores what GitHub says about one pull request on a repo, links it by key and
- * trailer, and records the change on each issue it is linked to, as GitHub.
+ * trailer, and records the change on each issue it is linked to, as GitHub. A
+ * new state or link may then move the issue to Done (done on merge).
  */
 export function syncPullRequest(
   db: Database,
@@ -233,6 +235,7 @@ export function syncPullRequest(
           : changes,
         at,
       });
+      if (isNew || changes.state) moveDoneOnMerge(db, issueId, at, row.id);
     }
     return { pullRequestId: row.id, created: !before, changed: Object.keys(changes), linked };
   });

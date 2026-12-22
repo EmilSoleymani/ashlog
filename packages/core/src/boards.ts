@@ -46,6 +46,7 @@ export const UpdateBoardSchema = createInsertSchema(boards, {
     allowPrivateDestinations: true,
     staleAfterMinutes: true,
     deadAfterMinutes: true,
+    doneOnMerge: true,
   })
   .partial();
 export type UpdateBoardInput = z.infer<typeof UpdateBoardSchema>;
@@ -160,8 +161,9 @@ export function getBoard(db: Database, key: string): Board {
 
 /**
  * Renames a board, sets its default model tier, lets its notification
- * channels reach private addresses, or sets how long its runs may stay quiet
- * before they are stale or dead (only a person, and dead longer than stale).
+ * channels reach private addresses, turns done on merge on or off, or sets how
+ * long its runs may stay quiet before they are stale or dead (only a person,
+ * and dead longer than stale).
  * Its key cannot change in v1, because issue keys carry it.
  */
 export function updateBoard(
@@ -186,6 +188,7 @@ export function updateBoard(
     allowPrivateDestinations: changes.allowPrivateDestinations ?? board.allowPrivateDestinations,
     staleAfterMinutes: changes.staleAfterMinutes ?? board.staleAfterMinutes,
     deadAfterMinutes: changes.deadAfterMinutes ?? board.deadAfterMinutes,
+    doneOnMerge: changes.doneOnMerge ?? board.doneOnMerge,
   };
   // Before the held-issue check, so an agent setting stale or dead times hears
   // the more specific person_only.
@@ -197,6 +200,7 @@ export function updateBoard(
     "allowPrivateDestinations",
     "staleAfterMinutes",
     "deadAfterMinutes",
+    "doneOnMerge",
   ]);
   if (Object.keys(changed).length === 0) return board;
   const updatedAt = now.toISOString();
