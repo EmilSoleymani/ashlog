@@ -3,14 +3,17 @@
 // seconds and recently closed ones every 5 minutes; one that leaves the open
 // list is fetched on its own, so a merge shows within a minute. A longer x-poll-interval
 // from GitHub stretches a repo's wait; rate limits make the client wait and
-// retry. Each pull request that changed goes to syncPullRequest. It runs in the
+// retry. Each pull request that changed goes to syncPullRequest. With each open
+// list the CI rollup of the open linked pull requests is read. It runs in the
 // server process beside the sweeps (ADR 0011) and stops cleanly on shutdown.
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { fetchCiRollup, forgetOldCommits, storeCiRollup } from "./ci-rollup.ts";
 import type { Database } from "./db/index.ts";
 import { githubConnections, pullRequests, watchedRepos } from "./db/schema.ts";
 import { createGitHubClient, type GitHubClient, githubApiUrl } from "./github.ts";
 import { installationToken } from "./github-apps.ts";
 import type { GitHubConnectionContext } from "./github-connections.ts";
+import { openLinkedHeads } from "./pull-request-rows.ts";
 import { type GitHubPull, syncPullRequest } from "./pull-requests.ts";
 
 export const OPEN_POLL_MS = 60_000;
@@ -27,7 +30,9 @@ export interface PollResult {
   polled: string[];
   /** Pull requests stored, created or changed. */
   synced: number;
-  /** Lists that failed, with why; the next due time still applies. */
+  /** CI rollups that changed. */
+  ciChanged: number;
+  /** Lists that failed, and `<repo>#<number> CI`, with why; the next due time still applies. */
   failed: { list: string; error: unknown }[];
 }
 
@@ -157,8 +162,37 @@ export function createPullRequestPoller(
     return { synced, pollInterval };
   }
 
+  /** Reads the CI of a repo's open linked pull requests; one that fails does not stop the rest. */
+  async function pollCi(
+    connection: ConnectionRow,
+    repo: string,
+    result: PollResult,
+  ): Promise<number> {
+    const client = clientFor(connection);
+    const statusesOnly = connection.tokenType === "fine_grained";
+    /** The pull requests at each head commit; two may share one, and it is read once. */
+    const heads = new Map<string, { id: number; number: number }[]>();
+    for (const { headSha, ...pull } of openLinkedHeads(db, repo)) {
+      heads.set(headSha, [...(heads.get(headSha) ?? []), pull]);
+    }
+    let longest = 0;
+    for (const [sha, pulls] of heads) {
+      try {
+        const { rollup, pollInterval } = await fetchCiRollup(client, repo, sha, statusesOnly);
+        longest = Math.max(longest, pollInterval);
+        for (const { id } of pulls) if (storeCiRollup(db, id, sha, rollup)) result.ciChanged++;
+      } catch (error) {
+        for (const { number } of pulls) {
+          result.failed.push({ list: `${repo}#${number} CI`, error });
+        }
+      }
+    }
+    forgetOldCommits(client, repo, [...heads.keys()]);
+    return longest;
+  }
+
   async function poll(): Promise<PollResult> {
-    const result: PollResult = { polled: [], synced: 0, failed: [] };
+    const result: PollResult = { polled: [], synced: 0, ciChanged: 0, failed: [] };
     for (const { connection, repo } of watchedByConnection(db)) {
       for (const which of ["open", "closed"] as const) {
         const list = `${repo} ${which}`;
@@ -171,7 +205,9 @@ export function createPullRequestPoller(
         try {
           const { synced, pollInterval } = await pollList(clientFor(connection), repo, which);
           result.synced += synced;
-          if (pollInterval * 1000 > every) due.set(key, now + pollInterval * 1000);
+          const ciInterval = which === "open" ? await pollCi(connection, repo, result) : 0;
+          const wait = Math.max(pollInterval, ciInterval) * 1000;
+          if (wait > every) due.set(key, now + wait);
         } catch (error) {
           result.failed.push({ list, error });
         }

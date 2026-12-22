@@ -9,9 +9,13 @@ import {
 } from "@ashlog/core";
 import { createRoute, z } from "@hono/zod-openapi";
 import { ErrorSchema, newRouter } from "../errors.ts";
+import { PullRequestSchema } from "./pull-requests.ts";
 
 // Shapes come from the core; extending picks up `.openapi()` (see routes/boards.ts).
 const BoardCardSchema = CoreBoardCardSchema.extend({
+  linkedPullRequests: z
+    .array(PullRequestSchema)
+    .openapi({ description: "Its linked pull requests, each with its CI rollup" }),
   subIssues: CoreBoardCardSchema.shape.subIssues.clone().openapi({
     description: "Its direct children: done out of all but canceled",
   }),

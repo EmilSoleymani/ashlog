@@ -336,6 +336,13 @@ export {
   startPullRequestPoller,
 } from "./pull-request-poller.ts";
 export {
+  type CiRollup,
+  CiRollupSchema,
+  getPullRequest,
+  type PullRequest,
+  PullRequestSchema,
+} from "./pull-request-rows.ts";
+export {
   addPullRequestLink,
   type GitHubPull,
   issueKeysIn,

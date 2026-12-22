@@ -24,6 +24,7 @@ import {
 import { AshlogError, notFound, validationFailed } from "./errors.ts";
 import { checkWrite } from "./held-issue.ts";
 import { getIssue, type Issue, parse } from "./issues.ts";
+import { findPullRequestRow } from "./pull-request-rows.ts";
 
 export type PullRequestState = (typeof PULL_REQUEST_STATES)[number];
 type LinkSource = (typeof PULL_REQUEST_LINK_SOURCES)[number];
@@ -88,18 +89,6 @@ export function pullRequestState(pull: GitHubPull): PullRequestState {
   return pull.draft ? "draft" : "open";
 }
 
-const findRow = (db: Database, repo: string, number: number): Row | undefined =>
-  db
-    .select()
-    .from(pullRequests)
-    .where(
-      and(
-        eq(sql`lower(${pullRequests.repo})`, repo.toLowerCase()),
-        eq(pullRequests.number, number),
-      ),
-    )
-    .get();
-
 /** owner/name and number of a https://github.com/<owner>/<repo>/pull/<n> URL. */
 function parseUrl(url: string): { repo: string; number: number } {
   const [owner, name, , number] = new URL(url).pathname.split("/").filter(Boolean);
@@ -109,7 +98,7 @@ function parseUrl(url: string): { repo: string; number: number } {
 /** The record of the pull request at a URL, made (not yet synced) when Ashlog has none. */
 export function ensurePullRequest(db: Database, url: string, at: string): number {
   const { repo, number } = parseUrl(url);
-  const found = findRow(db, repo, number);
+  const found = findPullRequestRow(db, repo, number);
   if (found) return found.id;
   return db.insert(pullRequests).values({ repo, number, url, createdAt: at }).returning().get().id;
 }
@@ -178,7 +167,7 @@ export function syncPullRequest(
 ): SyncedPullRequest {
   const at = now.toISOString();
   return db.transaction((): SyncedPullRequest => {
-    const before = findRow(db, repo, pull.number);
+    const before = findPullRequestRow(db, repo, pull.number);
     const trailerRun = runIdInTrailer(pull.body);
     const runId =
       trailerRun !== undefined &&
@@ -363,7 +352,7 @@ export function removePullRequestLink(
     const issue = getIssue(db, ref);
     checkWrite(db, actor, { kind: "issue", issue });
     const { repo, number } = parseUrl(url);
-    const row = findRow(db, repo, number);
+    const row = findPullRequestRow(db, repo, number);
     const removed = row
       ? db
           .update(pullRequestLinks)

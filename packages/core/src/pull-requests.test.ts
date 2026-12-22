@@ -156,7 +156,9 @@ describe("the pull request poller", () => {
     expect(open.polled.filter((l) => l.endsWith(" open"))).toHaveLength(2);
     expect(open.polled.filter((l) => l.endsWith(" closed"))).toHaveLength(0);
     expect(open.synced).toBe(0);
-    const again = requests().slice(first);
+    const again = requests()
+      .slice(first)
+      .filter((r) => r.path.includes("/pulls?"));
     expect(again.every((r) => r.path.includes("state=open") && r.ifNoneMatch)).toBe(true);
     setNow(300_000);
     expect((await poller.poll()).polled).toHaveLength(4);

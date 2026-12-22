@@ -25,6 +25,7 @@ export const BoardCardSchema = IssueSchema.pick({
   modelTier: true,
   blocked: true,
   claim: true,
+  linkedPullRequests: true,
 }).extend({
   /** The keys of the open issues it is blocked by; empty unless it is Blocked. */
   blockedBy: z.array(z.string()),
