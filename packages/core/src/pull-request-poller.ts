@@ -170,22 +170,24 @@ export function createPullRequestPoller(
   ): Promise<number> {
     const client = clientFor(connection);
     const statusesOnly = connection.tokenType === "fine_grained";
-    const heads = openLinkedHeads(db, repo);
+    /** The pull requests at each head commit; two may share one, and it is read once. */
+    const heads = new Map<string, { id: number; number: number }[]>();
+    for (const { headSha, ...pull } of openLinkedHeads(db, repo)) {
+      heads.set(headSha, [...(heads.get(headSha) ?? []), pull]);
+    }
     let longest = 0;
-    for (const { id, number, headSha } of heads) {
+    for (const [sha, pulls] of heads) {
       try {
-        const { rollup, pollInterval } = await fetchCiRollup(client, repo, headSha, statusesOnly);
+        const { rollup, pollInterval } = await fetchCiRollup(client, repo, sha, statusesOnly);
         longest = Math.max(longest, pollInterval);
-        if (storeCiRollup(db, id, headSha, rollup)) result.ciChanged++;
+        for (const { id } of pulls) if (storeCiRollup(db, id, sha, rollup)) result.ciChanged++;
       } catch (error) {
-        result.failed.push({ list: `${repo}#${number} CI`, error });
+        for (const { number } of pulls) {
+          result.failed.push({ list: `${repo}#${number} CI`, error });
+        }
       }
     }
-    forgetOldCommits(
-      client,
-      repo,
-      heads.map((h) => h.headSha),
-    );
+    forgetOldCommits(client, repo, [...heads.keys()]);
     return longest;
   }
 

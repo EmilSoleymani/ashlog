@@ -1,7 +1,7 @@
 // What the API shows of a pull request Ashlog holds, and the pull requests
 // linked to each issue (CONTEXT.md: Linked pull request). Kept apart from
 // pull-requests.ts so issues.ts can read it.
-import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "./db/index.ts";
 import {
@@ -95,7 +95,7 @@ export function linkedPullRequestsByIssue(
     .select({ issueId: pullRequestLinks.issueId, row: pullRequests })
     .from(pullRequestLinks)
     .innerJoin(pullRequests, eq(pullRequests.id, pullRequestLinks.pullRequestId))
-    .where(inArray(pullRequestLinks.issueId, issueIds))
+    .where(and(inArray(pullRequestLinks.issueId, issueIds), isNull(pullRequestLinks.removedAt)))
     .orderBy(asc(pullRequestLinks.createdAt), asc(pullRequests.url))
     .all();
   for (const { issueId, row } of rows)
@@ -108,7 +108,9 @@ export const linkedIssueIds = (db: Database, pullRequestId: number): number[] =>
   db
     .select({ issueId: pullRequestLinks.issueId })
     .from(pullRequestLinks)
-    .where(eq(pullRequestLinks.pullRequestId, pullRequestId))
+    .where(
+      and(eq(pullRequestLinks.pullRequestId, pullRequestId), isNull(pullRequestLinks.removedAt)),
+    )
     .all()
     .map((l) => l.issueId);
 
@@ -130,6 +132,7 @@ export function openLinkedHeads(
         eq(sql`lower(${pullRequests.repo})`, repo.toLowerCase()),
         inArray(pullRequests.state, ["open", "draft"]),
         isNotNull(pullRequests.headSha),
+        isNull(pullRequestLinks.removedAt),
       ),
     )
     .orderBy(asc(pullRequests.number))

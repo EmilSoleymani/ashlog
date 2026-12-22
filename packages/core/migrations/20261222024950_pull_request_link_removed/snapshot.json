@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "3b429d34-92a5-497d-8aac-3831b37a36d3",
+  "id": "2f81988c-af73-4066-86a5-7009d2218184",
   "prevIds": ["d3962ead-04be-4fa2-92c8-052ab6451595"],
   "ddl": [
     {
@@ -1725,6 +1725,16 @@
       "entityType": "columns"
     },
     {
+      "table": "pull_request_links",
+      "name": "removed_at",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "pull_requests",
       "name": "id",
       "type": "integer",
@@ -1879,46 +1889,6 @@
       "name": "created_at",
       "type": "text",
       "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "ci_sha",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "ci_state",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "ci_failing",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "ci_statuses_only",
-      "type": "integer",
-      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,

@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type FakeGitHub, startFakeGitHub } from "./github-fake.ts";
 import {
+  AshlogError,
   addGitHubConnection,
+  addPullRequestLink,
   createBoard,
   createIssue,
   createPullRequestPoller,
@@ -12,6 +14,7 @@ import {
   getIssue,
   issueKeysIn,
   listIssueActivity,
+  removePullRequestLink,
   runIdInTrailer,
   startPullRequestPoller,
   startRun,
@@ -278,5 +281,59 @@ describe("the pull request poller", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     await stop();
     expect(errors).toEqual([]);
+  });
+});
+
+describe("linking pull requests by hand", () => {
+  const codeOf = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (err) {
+      if (err instanceof AshlogError) return err.code;
+      throw err;
+    }
+    return undefined;
+  };
+
+  it("links and unlinks, recording each in activity as the actor", async () => {
+    const { db, repo } = await setup();
+    const url = `https://github.com/${repo}/pull/900`;
+    expect(addPullRequestLink(db, person, "ASH-1", { url }).pullRequests).toEqual([url]);
+    addPullRequestLink(db, person, "ASH-1", { url });
+    expect(removePullRequestLink(db, person, "ASH-1", { url }).pullRequests).toEqual([]);
+    expect(codeOf(() => removePullRequestLink(db, person, "ASH-1", { url }))).toBe("not_found");
+    expect(listIssueActivity(db, "ASH-1").activity.slice(0, 3)).toMatchObject([
+      {
+        action: "pull_request.unlinked",
+        actor: { kind: "person" },
+        changes: { pullRequest: { from: url, to: null } },
+      },
+      { action: "pull_request.linked", changes: { pullRequest: { from: null, to: url } } },
+      { action: "issue.created" },
+    ]);
+  });
+
+  it("refuses a URL that is no pull request and a repo the board does not watch", async () => {
+    const { db } = await setup();
+    const link = (url: string) => codeOf(() => addPullRequestLink(db, person, "ASH-1", { url }));
+    expect(link("https://github.com/octo/other/issues/1")).toBe("validation_failed");
+    expect(link("https://github.com/octo/other/pull/1")).toBe("repo_not_watched");
+  });
+
+  it("a removed automatic link is not re-added by the poller, but by hand it is", async () => {
+    const { db, repo, poller, add, setNow } = await setup();
+    const p = add({ title: "ASH-1 and ASH-2" });
+    await poller.poll();
+    const url = getIssue(db, "ASH-1").pullRequests[0] as string;
+    removePullRequestLink(db, person, "ASH-1", { url });
+    const entries = listIssueActivity(db, "ASH-1").activity.length;
+    // It changes on GitHub, still naming the key, so the poller syncs it again.
+    github.addPull(repo, { ...p, number: p.number as number, title: "ASH-1 and ASH-2, more" });
+    setNow(60_000);
+    expect((await poller.poll()).synced).toBe(1);
+    expect(getIssue(db, "ASH-1").pullRequests).toEqual([]);
+    expect(listIssueActivity(db, "ASH-1").activity).toHaveLength(entries);
+    expect(getIssue(db, "ASH-2").pullRequests).toEqual([url]);
+    expect(addPullRequestLink(db, person, "ASH-1", { url }).pullRequests).toEqual([url]);
   });
 });

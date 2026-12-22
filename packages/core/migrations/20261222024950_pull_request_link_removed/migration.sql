@@ -1,0 +1,1 @@
+ALTER TABLE `pull_request_links` ADD `removed_at` text;

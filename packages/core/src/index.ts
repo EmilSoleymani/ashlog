@@ -206,7 +206,6 @@ export {
   HandBackResultSchema,
   HandBackSchema,
   handBack,
-  PULL_REQUEST_URL,
 } from "./hand-back.ts";
 export { getHealth, type Health } from "./health.ts";
 export {
@@ -344,10 +343,15 @@ export {
   PullRequestSchema,
 } from "./pull-request-rows.ts";
 export {
+  addPullRequestLink,
   type GitHubPull,
   issueKeysIn,
+  type LinkPullRequestInput,
+  LinkPullRequestSchema,
+  PULL_REQUEST_URL,
   type PullRequestState,
   pullRequestState,
+  removePullRequestLink,
   runIdInTrailer,
   type SyncedPullRequest,
   syncPullRequest,

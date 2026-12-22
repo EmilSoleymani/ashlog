@@ -252,7 +252,8 @@ export const pullRequests = sqliteTable(
 export const PULL_REQUEST_LINK_SOURCES = ["key", "hand_back", "hand"] as const;
 
 // Links between issues and pull requests; many-to-many. `run_id` is the run
-// whose done hand-back listed it.
+// whose done hand-back brought it, or that linked it by hand. `removed_at` marks a
+// link someone removed: it no longer counts, and nothing automatic brings it back.
 export const pullRequestLinks = sqliteTable(
   "pull_request_links",
   {
@@ -265,6 +266,7 @@ export const pullRequestLinks = sqliteTable(
     source: text("source", { enum: PULL_REQUEST_LINK_SOURCES }).notNull(),
     runId: integer("run_id").references((): AnySQLiteColumn => runs.id),
     createdAt: text("created_at").notNull(),
+    removedAt: text("removed_at"),
   },
   (t) => [
     primaryKey({ columns: [t.issueId, t.pullRequestId] }),
@@ -334,6 +336,7 @@ export const ACTIVITY_ACTIONS = [
   "question.answered",
   "question.withdrawn",
   "pull_request.linked",
+  "pull_request.unlinked",
   "pull_request.updated",
   "pull_request.merged",
 ] as const;

@@ -248,6 +248,16 @@ describe("every core write is guarded", () => {
       call: (db, a) => core.addBlocker(db, a, "ASH-3", { blocker: "ASH-4" }),
     },
     removeBlocker: { code: OUTSIDE, call: (db, a) => core.removeBlocker(db, a, "ASH-3", "ASH-4") },
+    addPullRequestLink: {
+      code: OUTSIDE,
+      call: (db, a) =>
+        core.addPullRequestLink(db, a, "ASH-3", { url: "https://github.com/octo/game/pull/1" }),
+    },
+    removePullRequestLink: {
+      code: OUTSIDE,
+      call: (db, a) =>
+        core.removePullRequestLink(db, a, "ASH-3", { url: "https://github.com/octo/game/pull/1" }),
+    },
     addEpicNote: {
       code: OUTSIDE,
       call: (db, a) =>

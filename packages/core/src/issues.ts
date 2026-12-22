@@ -89,7 +89,7 @@ export const IssueSchema = z.object({
   blocked: z.boolean(),
   /** Who holds it and since when; null when nobody does. */
   claim: ClaimSchema.nullable(),
-  /** The pull request links its done hand-backs listed, oldest first. */
+  /** The URLs of its linked pull requests, however they were linked, oldest first. */
   pullRequests: z.array(z.string()),
   /** The same pull requests as Ashlog last saw them on GitHub, each with its CI rollup. */
   linkedPullRequests: z.array(PullRequestSchema),

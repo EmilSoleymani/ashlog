@@ -3,6 +3,8 @@ import { combineCi } from "./ci-rollup.ts";
 import { type FakeGitHub, startFakeGitHub } from "./github-fake.ts";
 import {
   addGitHubConnection,
+  checkGitHubAppInstall,
+  convertGitHubApp,
   createBoard,
   createIssue,
   createPullRequestPoller,
@@ -15,6 +17,8 @@ import {
   listIssueActivity,
   listIssueRows,
   onLiveEvent,
+  removePullRequestLink,
+  startGitHubApp,
   watchRepo,
 } from "./index.ts";
 
@@ -179,6 +183,31 @@ describe("the CI rollup of linked pull requests", () => {
     expect(ciRequests().some((r) => r.path.includes("check-runs"))).toBe(false);
   });
 
+  it("reads check runs through a GitHub App", async () => {
+    const db = createTestDatabase();
+    const ctx = { box: ephemeralSecretBox(), apiUrl: github.url };
+    github.addRepo("octo/by-app");
+    const started = startGitHubApp(db, ctx, person, { origin: "http://127.0.0.1:3000" });
+    const created = await fetch(started.postUrl, {
+      method: "POST",
+      body: new URLSearchParams({ manifest: JSON.stringify(started.manifest) }),
+      redirect: "manual",
+    });
+    const code = new URL(created.headers.get("location") ?? "").searchParams.get("code") ?? "";
+    const { id, app } = await convertGitHubApp(db, ctx, person, started.state, { code });
+    await fetch(app?.installUrl ?? "", { redirect: "manual" });
+    await checkGitHubAppInstall(db, ctx, person, id);
+    createBoard(db, person, { key: "ASH", name: "Ashlog" }, T0);
+    watchRepo(db, person, "ASH", { repo: "octo/by-app" }, T0);
+    createIssue(db, person, "ASH", { type: "task", title: "One" }, T0);
+    github.addPull("octo/by-app", { number: 1, title: "ASH-1", head: { ref: "x", sha: "p1" } });
+    const failed = { name: "unit", status: "completed", conclusion: "failure" };
+    github.addCheckRun("octo/by-app", "p1", failed);
+    await createPullRequestPoller(db, ctx).poll();
+    const expected = { state: "failing", failing: ["unit"], statusesOnly: false };
+    expect(getPullRequest(db, "octo/by-app", 1).ci).toEqual(expected);
+  });
+
   it("polls with ETags every minute, even while the pull request list is unchanged", async () => {
     const { pull, pass, ci, run, ciRequests } = await setup();
     pull(1, "d1");
@@ -210,6 +239,37 @@ describe("the CI rollup of linked pull requests", () => {
     expect(ciRequests()).toHaveLength(seen);
     expect(ciRequests().every((r) => r.path.includes("/commits/e1/"))).toBe(true);
     expect(ci()?.state).toBe("passing");
+  });
+
+  it("leaves a removed link out of the issue, the polling and live events", async () => {
+    const { db, repo, pull, pass, run, ciRequests } = await setup();
+    createIssue(db, person, "ASH", { type: "task", title: "Two" }, T0);
+    pull(1, "r1", { title: "ASH-1 and ASH-2" });
+    await pass();
+    const url = `https://github.com/${repo}/pull/1`;
+    removePullRequestLink(db, person, "ASH-1", { url });
+    await Promise.resolve();
+    expect(getIssue(db, "ASH-1")).toMatchObject({ pullRequests: [], linkedPullRequests: [] });
+    const events: unknown[] = [];
+    onLiveEvent(db, (event) => events.push(event));
+    run("r1", "unit", "success");
+    await pass();
+    expect(events).toEqual([{ event: "issue.changed", boardKey: "ASH", issueKey: "ASH-2" }]);
+
+    removePullRequestLink(db, person, "ASH-2", { url });
+    const seen = ciRequests().length;
+    await pass();
+    expect(ciRequests()).toHaveLength(seen);
+  });
+
+  it("reads a commit two pull requests share once, a draft's too", async () => {
+    const { pull, pass, ci, run, ciRequests } = await setup();
+    pull(1, "s1");
+    pull(2, "s1", { draft: true });
+    run("s1", "unit", "success");
+    expect((await pass()).ciChanged).toBe(2);
+    expect(ciRequests()).toHaveLength(2);
+    expect([ci(1)?.state, ci(2)?.state]).toEqual(["passing", "passing"]);
   });
 
   it("reads every page of check runs", async () => {
