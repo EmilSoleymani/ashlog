@@ -423,6 +423,10 @@
             "type": "boolean",
             "description": "Computed on every read: some issue it is blocked by is still open"
           },
+          "needsRework": {
+            "type": "boolean",
+            "description": "Computed on every read: changes were requested on an open linked pull request since the last done hand-back"
+          },
           "claim": {
             "$ref": "#/components/schemas/Claim"
           },
@@ -431,6 +435,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "linkedPullRequests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PullRequest"
+            },
+            "description": "The pull requests in pullRequests as Ashlog last saw them on GitHub, each with its CI rollup"
           },
           "questions": {
             "type": "array",
@@ -477,8 +488,10 @@
           "repos",
           "reposSource",
           "blocked",
+          "needsRework",
           "claim",
           "pullRequests",
+          "linkedPullRequests",
           "questions",
           "version",
           "archivedAt",
@@ -532,6 +545,118 @@
           "since"
         ],
         "description": "Who holds the issue and since when; null when nobody does"
+      },
+      "PullRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string",
+            "description": "owner/name",
+            "example": "octo/game"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "draft",
+              "open",
+              "merged",
+              "closed",
+              null
+            ],
+            "description": "Null, like the fields after it, until Ashlog first sees it on GitHub"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "branch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "headSha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The GitHub login that opened it",
+            "example": "octo"
+          },
+          "ci": {
+            "$ref": "#/components/schemas/CiRollup"
+          }
+        },
+        "required": [
+          "id",
+          "repo",
+          "number",
+          "url",
+          "state",
+          "title",
+          "branch",
+          "headSha",
+          "author",
+          "ci"
+        ]
+      },
+      "CiRollup": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "passing",
+              "failing",
+              "pending",
+              "none"
+            ],
+            "description": "failing when any check run or status fails, else pending while any is unfinished, else passing; none when the commit has no CI"
+          },
+          "failing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the failing check runs and status contexts",
+            "example": [
+              "unit tests"
+            ]
+          },
+          "statusesOnly": {
+            "type": "boolean",
+            "description": "True when check runs are left out, because the connection is a fine-grained token, which can't read them"
+          }
+        },
+        "required": [
+          "state",
+          "failing",
+          "statusesOnly"
+        ],
+        "description": "The CI rollup of its head commit, read while it is open and linked to an issue; null until Ashlog has read that commit's CI"
       },
       "Question": {
         "type": "object",
@@ -2000,6 +2125,13 @@
               "since"
             ]
           },
+          "linkedPullRequests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PullRequest"
+            },
+            "description": "Its linked pull requests, each with its CI rollup"
+          },
           "blockedBy": {
             "type": "array",
             "items": {
@@ -2048,6 +2180,7 @@
           "modelTier",
           "blocked",
           "claim",
+          "linkedPullRequests",
           "blockedBy",
           "subIssues",
           "openQuestions",
@@ -4168,6 +4301,9 @@
               "blocked": {
                 "type": "boolean"
               },
+              "needsRework": {
+                "type": "boolean"
+              },
               "claim": {
                 "type": [
                   "object",
@@ -4213,6 +4349,106 @@
                 "type": "array",
                 "items": {
                   "type": "string"
+                }
+              },
+              "linkedPullRequests": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "repo": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "integer"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "draft",
+                        "open",
+                        "merged",
+                        "closed",
+                        null
+                      ]
+                    },
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "branch": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "headSha": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "author": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ci": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "passing",
+                            "failing",
+                            "pending",
+                            "none"
+                          ]
+                        },
+                        "failing": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "statusesOnly": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "failing",
+                        "statusesOnly"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "repo",
+                    "number",
+                    "url",
+                    "state",
+                    "title",
+                    "branch",
+                    "headSha",
+                    "author",
+                    "ci"
+                  ]
                 }
               },
               "questions": {
@@ -4454,8 +4690,10 @@
               "repos",
               "reposSource",
               "blocked",
+              "needsRework",
               "claim",
               "pullRequests",
+              "linkedPullRequests",
               "questions",
               "version",
               "archivedAt",
@@ -4738,6 +4976,39 @@
               ]
             }
           },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "author": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "body": {
+                  "type": "string"
+                },
+                "submittedAt": {
+                  "type": "string"
+                },
+                "pullRequest": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url",
+                "author",
+                "body",
+                "submittedAt",
+                "pullRequest"
+              ]
+            }
+          },
           "message": {
             "type": "string"
           }
@@ -4747,6 +5018,7 @@
           "issue",
           "comments",
           "answeredQuestions",
+          "reviews",
           "message"
         ]
       },
@@ -4909,6 +5181,9 @@
               "blocked": {
                 "type": "boolean"
               },
+              "needsRework": {
+                "type": "boolean"
+              },
               "claim": {
                 "type": [
                   "object",
@@ -4954,6 +5229,106 @@
                 "type": "array",
                 "items": {
                   "type": "string"
+                }
+              },
+              "linkedPullRequests": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "repo": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "integer"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "draft",
+                        "open",
+                        "merged",
+                        "closed",
+                        null
+                      ]
+                    },
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "branch": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "headSha": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "author": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ci": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "passing",
+                            "failing",
+                            "pending",
+                            "none"
+                          ]
+                        },
+                        "failing": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "statusesOnly": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "failing",
+                        "statusesOnly"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "repo",
+                    "number",
+                    "url",
+                    "state",
+                    "title",
+                    "branch",
+                    "headSha",
+                    "author",
+                    "ci"
+                  ]
                 }
               },
               "questions": {
@@ -5195,8 +5570,10 @@
               "repos",
               "reposSource",
               "blocked",
+              "needsRework",
               "claim",
               "pullRequests",
+              "linkedPullRequests",
               "questions",
               "version",
               "archivedAt",
@@ -6711,6 +7088,27 @@
           },
           {
             "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              ],
+              "description": "true: only issues that need rework; false: only issues that do not"
+            },
+            "required": false,
+            "description": "true: only issues that need rework; false: only issues that do not",
+            "name": "needsRework",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "string",
               "enum": [
                 "all",
@@ -7005,6 +7403,27 @@
             "required": false,
             "description": "Only this epic's group (the epic and its issues), by key; repeat it for several. A key that is not an epic on this board matches nothing",
             "name": "epic",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              ],
+              "description": "true: only issues that need rework; false: only issues that do not"
+            },
+            "required": false,
+            "description": "true: only issues that need rework; false: only issues that do not",
+            "name": "needsRework",
             "in": "query"
           },
           {
@@ -8801,6 +9220,27 @@
           },
           {
             "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              ],
+              "description": "true: only issues that need rework; false: only issues that do not"
+            },
+            "required": false,
+            "description": "true: only issues that need rework; false: only issues that do not",
+            "name": "needsRework",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "string",
               "enum": [
                 "all",
@@ -10015,7 +10455,7 @@
     "/runs/claim-next": {
       "post": {
         "summary": "Claim the next pickable issue for the run the call carries",
-        "description": "In one step: picks the highest-ranked pickable issue on the named boards (only the named model tiers when given, higher tier first, never falling back), claims it for the run and moves it to In progress. Returns the comments made since its last done hand-back, marked new. A run holds one claim at a time.",
+        "description": "In one step: picks the highest-ranked pickable issue on the named boards, rework before fresh issues (only the named model tiers when given, higher tier first, never falling back), claims it for the run and moves it to In progress. Returns the comments made since its last done hand-back, marked new, and for rework the reviews that asked for changes. A run holds one claim at a time.",
         "requestBody": {
           "required": true,
           "content": {
@@ -10406,6 +10846,73 @@
           },
           "404": {
             "description": "No such board, or the board does not watch the repo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pull-requests/{owner}/{name}/{number}": {
+      "get": {
+        "summary": "Get a pull request as Ashlog last saw it, with its CI rollup",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "octo"
+            },
+            "required": true,
+            "name": "owner",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "game"
+            },
+            "required": true,
+            "name": "name",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "example": 12
+            },
+            "required": true,
+            "name": "number",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The pull request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The number is not a whole number from 1 (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ashlog has no such pull request",
             "content": {
               "application/json": {
                 "schema": {

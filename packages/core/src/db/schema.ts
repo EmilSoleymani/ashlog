@@ -212,10 +212,18 @@ export const issueKeyAliases = sqliteTable(
 // The states a pull request can be in on GitHub, merged told apart from closed.
 export const PULL_REQUEST_STATES = ["draft", "open", "merged", "closed"] as const;
 
+// The states of a CI rollup; none means the commit has no CI.
+export const CI_ROLLUP_STATES = ["passing", "failing", "pending", "none"] as const;
+
 // Ashlog's record of a GitHub pull request (CONTEXT.md: Linked pull request,
 // ADR 0007), kept up to date by the poller. `repo` is owner/name. A pull request
 // first known from a done hand-back has a null `state` until the poller sees it.
 // `run_id` is the run its `Ashlog-Run` trailer names, and so its agent.
+// The `ci_*` columns hold the CI rollup of the commit `ci_sha`; `ci_failing` is a
+// JSON list of names.
+// `changes_requested` is a JSON list of its changes-requested reviews, oldest
+// first, and `changes_requested_at` when the latest was submitted (ISO with
+// milliseconds, like every time Ashlog writes, so the two compare as text).
 export const pullRequests = sqliteTable(
   "pull_requests",
   {
@@ -235,6 +243,12 @@ export const pullRequests = sqliteTable(
     githubUpdatedAt: text("github_updated_at"),
     syncedAt: text("synced_at"),
     createdAt: text("created_at").notNull(),
+    ciSha: text("ci_sha"),
+    ciState: text("ci_state", { enum: CI_ROLLUP_STATES }),
+    ciFailing: text("ci_failing"),
+    ciStatusesOnly: integer("ci_statuses_only", { mode: "boolean" }),
+    changesRequested: text("changes_requested"),
+    changesRequestedAt: text("changes_requested_at"),
   },
   (t) => [uniqueIndex("pull_requests_repo_number").on(sql`lower(${t.repo})`, t.number)],
 );

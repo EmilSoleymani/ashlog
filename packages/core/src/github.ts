@@ -55,6 +55,8 @@ export interface GitHubClient {
     path: string,
     body?: unknown,
   ) => Promise<GitHubResponse<T>>;
+  /** Drops the held answers and ETags of every path that matches. */
+  forget: (matches: (path: string) => boolean) => void;
   /** Requests sent to GitHub so far, retries included. */
   readonly sent: number;
 }
@@ -182,6 +184,13 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
   return {
     get: (path) => request("GET", path),
     request,
+    forget(matches) {
+      for (const held of [cache, pollAfter]) {
+        for (const url of [...held.keys()]) {
+          if (matches(url.slice(baseUrl.length))) held.delete(url);
+        }
+      }
+    },
     get sent() {
       return sent;
     },

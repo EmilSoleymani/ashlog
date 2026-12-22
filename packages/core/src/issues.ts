@@ -1,18 +1,4 @@
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gt,
-  inArray,
-  isNull,
-  lt,
-  max,
-  min,
-  ne,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, max, min, ne, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { created, diff, recordActivity } from "./activity.ts";
 import { type Actor, checkActor } from "./actors.ts";
@@ -25,8 +11,6 @@ import {
   issueKeyAliases,
   issues,
   MODEL_TIERS,
-  pullRequestLinks,
-  pullRequests,
   READINESS,
   STATUS_CATEGORIES,
   TICKET_TYPES,
@@ -43,6 +27,7 @@ import { checkWrite } from "./held-issue.ts";
 import { IssueRepoSchema, REPOS_SOURCES, reposByIssue } from "./issue-repo-rows.ts";
 import { labelNamesByIssue } from "./labels.ts";
 import { checkParent } from "./parent-rules.ts";
+import { linkedPullRequestsByIssue, needsRework, PullRequestSchema } from "./pull-request-rows.ts";
 import { QuestionSchema, questionsByIssue } from "./question-rows.ts";
 import { rankBetween } from "./rank.ts";
 
@@ -102,10 +87,14 @@ export const IssueSchema = z.object({
   reposSource: z.enum(REPOS_SOURCES),
   /** Computed on every read: some issue it is blocked by is still open. */
   blocked: z.boolean(),
+  /** Computed on every read: an open linked pull request got changes requested since its last done hand-back. */
+  needsRework: z.boolean(),
   /** Who holds it and since when; null when nobody does. */
   claim: ClaimSchema.nullable(),
   /** The URLs of its linked pull requests, however they were linked, oldest first. */
   pullRequests: z.array(z.string()),
+  /** The same pull requests as Ashlog last saw them on GitHub, each with its CI rollup. */
+  linkedPullRequests: z.array(PullRequestSchema),
   /** Its questions, oldest first, open or not. While any is open, readiness is Needs info. */
   questions: z.array(QuestionSchema),
   version: z.number().int(),
@@ -188,6 +177,7 @@ export const issueFields = {
   blocked: sql<number>`exists (select 1 from issue_links l
     join issues b on b.id = l.blocker_id join columns c on c.id = b.column_id
     where l.issue_id = ${issues.id} and c.category not in ('done', 'canceled'))`,
+  needsRework,
   claimKind: issues.claimActorKind,
   claimId: issues.claimActorId,
   claimRunId: issues.claimRunId,
@@ -207,14 +197,17 @@ type IssueRow = Omit<
   | "labels"
   | "parentKey"
   | "blocked"
+  | "needsRework"
   | "claim"
   | "pullRequests"
+  | "linkedPullRequests"
   | "questions"
   | "repos"
   | "reposSource"
 > & {
   parentNumber: number | null;
   blocked: number | boolean;
+  needsRework: number | boolean;
   claimKind: Claim["kind"] | null;
   claimId: string | null;
   claimRunId: number | null;
@@ -222,32 +215,18 @@ type IssueRow = Omit<
   claimSessionLink: string | null;
 };
 
-/** The pull request links of each issue, oldest first, keyed by issue id. */
-function pullRequestsByIssue(db: Database, issueIds: number[]): Map<number, string[]> {
-  const byIssue = new Map<number, string[]>();
-  if (issueIds.length === 0) return byIssue;
-  const rows = db
-    .select({ issueId: pullRequestLinks.issueId, url: pullRequests.url })
-    .from(pullRequestLinks)
-    .innerJoin(pullRequests, eq(pullRequests.id, pullRequestLinks.pullRequestId))
-    .where(and(inArray(pullRequestLinks.issueId, issueIds), isNull(pullRequestLinks.removedAt)))
-    .orderBy(asc(pullRequestLinks.createdAt), asc(pullRequests.url))
-    .all();
-  for (const { issueId, url } of rows) byIssue.set(issueId, [...(byIssue.get(issueId) ?? []), url]);
-  return byIssue;
-}
-
 /** Completes issue rows with their keys, parent keys and labels. */
 export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
   const ids = rows.map((r) => r.id);
   const names = labelNamesByIssue(db, ids);
-  const pulls = pullRequestsByIssue(db, ids);
+  const pulls = linkedPullRequestsByIssue(db, ids);
   const asked = questionsByIssue(db, ids);
   const repos = reposByIssue(db, ids);
   return rows.map(
     ({
       parentNumber,
       blocked,
+      needsRework,
       claimKind,
       claimId,
       claimRunId,
@@ -258,6 +237,7 @@ export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
       key: `${row.boardKey}-${row.number}`,
       ...row,
       blocked: Boolean(blocked),
+      needsRework: Boolean(needsRework),
       claim:
         claimKind && claimId && claimedAt
           ? {
@@ -270,7 +250,8 @@ export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
           : null,
       parentKey: parentNumber === null ? null : `${row.boardKey}-${parentNumber}`,
       labels: names.get(row.id) ?? [],
-      pullRequests: pulls.get(row.id) ?? [],
+      pullRequests: (pulls.get(row.id) ?? []).map((p) => p.url),
+      linkedPullRequests: pulls.get(row.id) ?? [],
       questions: asked.get(row.id) ?? [],
       repos: repos.get(row.id)?.repos ?? [],
       reposSource: repos.get(row.id)?.reposSource ?? "none",
