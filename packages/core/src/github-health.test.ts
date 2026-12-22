@@ -254,6 +254,25 @@ describe("GitHub connection health", () => {
     expect(removed.pull()).toMatchObject({ state: "open", notSyncedSince: iso(0) });
   });
 
+  it("announces it to every board when a repo is unwatched or watched, or a connection removed", async () => {
+    const { db, id } = await withToken();
+    await Promise.resolve();
+    const events: LiveEvent[] = [];
+    onLiveEvent(db, (e) => events.push(e));
+    const change = { event: "board.changed", boardKey: null, issueKey: null };
+    const steps = [
+      () => unwatchRepo(db, person, "ASH", "octo/game"),
+      () => watchRepo(db, person, "ASH", { repo: "octo/game" }),
+      () => removeGitHubConnection(db, person, id),
+    ];
+    for (const step of steps) {
+      events.length = 0;
+      step();
+      await Promise.resolve();
+      expect(events).toEqual([change]);
+    }
+  });
+
   it("announces a break and a recovery to every board, once each, and never bumps updatedAt", async () => {
     const { db, pollAt } = await withToken();
     await pollAt(0);

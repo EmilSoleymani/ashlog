@@ -14,7 +14,7 @@ import {
   watchedRepos,
 } from "./db/schema.ts";
 import { GitHubError } from "./github.ts";
-import { type Change, publishChange } from "./live.ts";
+import { publishChange, SYNC_CHANGED } from "./live.ts";
 import type { Notifier } from "./notifications.ts";
 
 export type GitHubFailure = (typeof GITHUB_FAILURES)[number];
@@ -73,9 +73,6 @@ function failureOf(
   }
   return error.githubStatus === 403 || error.githubStatus === 404 ? "repo_unreachable" : undefined;
 }
-
-/** Pull requests on any board may have become, or stopped being, not synced. */
-const SYNC_CHANGED: Change = { event: "board.changed", boardId: null };
 
 const failureOn = (db: Database, repo: string): GitHubFailure | null =>
   db

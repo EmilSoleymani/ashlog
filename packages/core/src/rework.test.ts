@@ -3,6 +3,7 @@ import { type FakeGitHub, startFakeGitHub } from "./github-fake.ts";
 import {
   type Actor,
   addGitHubConnection,
+  archiveIssue,
   claimIssue,
   claimNext,
   createBoard,
@@ -10,17 +11,21 @@ import {
   createPullRequestPoller,
   createTestDatabase,
   createToken,
+  type Database,
   DEFAULT_PERSON,
   ephemeralSecretBox,
   firstColumnId,
+  getBoardView,
   getIssue,
   handBack,
   listIssueRows,
   listIssues,
   moveIssue,
   onLiveEvent,
+  REWORK_PAGE_SIZE,
   releaseIssue,
   removePullRequestLink,
+  reworkIssues,
   searchIssues,
   startRun,
   updateIssue,
@@ -436,3 +441,118 @@ describe("claim next with rework", () => {
 
 const sendBacks = (db: ReturnType<typeof createTestDatabase>) =>
   db.get<{ n: number }>("select send_backs as n from issues where number = 1")?.n;
+
+describe("the review decision", () => {
+  const decision = (db: Database) => getIssue(db, "ASH-1").linkedPullRequests[0]?.reviewDecision;
+
+  it("is changes requested while any request stands, else approved once someone approved", async () => {
+    const { db, pull, pass, review } = await setup();
+    pull(1, "ASH-1");
+    review(1, "COMMENTED");
+    await pass();
+    expect(decision(db)).toBeNull();
+    review(1, "APPROVED", "", "ann");
+    expect(await pass()).toMatchObject({ reviewsChanged: 1 });
+    expect(decision(db)).toBe("approved");
+    review(1, "CHANGES_REQUESTED", "", "bob");
+    await pass();
+    expect(decision(db)).toBe("changes_requested");
+    review(1, "DISMISSED", "", "bob");
+    await pass();
+    expect(decision(db)).toBe("approved");
+    review(1, "DISMISSED", "", "ann");
+    await pass();
+    expect(decision(db)).toBeNull();
+  });
+});
+
+describe("the agent behind a pull request", () => {
+  const agent = (db: Database) => getIssue(db, "ASH-1").linkedPullRequests[0]?.agent;
+
+  it("comes from the trailer's run, and rather from the run that handed it back", async () => {
+    const { db, run, next, done, pull, pass } = await setup();
+    createToken(db, person, { kind: "agent", name: "day", agent: "day-loop" });
+    const other = startRun(db, { kind: "agent", id: "day-loop" }, RUN, T0);
+    pull(1, "ASH-1");
+    await pass();
+    expect(agent(db)).toBeNull();
+    pull(1, "ASH-1", { body: `Fix.\n\nAshlog-Run: ${other.id}`, updated_at: "2027-01-02" });
+    await pass();
+    expect(agent(db)).toBe("day-loop");
+    const actor = run();
+    next(actor);
+    done(actor, 1);
+    expect(agent(db)).toBe("night-loop");
+  });
+});
+
+describe("the needs rework view", () => {
+  it("lists issues across boards by rank with the reviews since the last done hand-back", async () => {
+    const s = await setup(2);
+    createBoard(s.db, person, { key: "OPS", name: "Ops" }, T0);
+    watchRepo(s.db, person, "OPS", { repo: s.repo }, T0);
+    createIssue(s.db, person, "OPS", { type: "bug", title: "Deploy" }, T0);
+    s.db.run("update issues set rank = 'zz' where title = 'Deploy'");
+    expect(reworkIssues(s.db)).toEqual({ issues: [], total: 0, nextCursor: null });
+
+    const actor = s.run();
+    s.next(actor);
+    s.pull(1, "ASH-1");
+    s.pull(2, "OPS-1");
+    s.pull(3, "ASH-2");
+    s.review(1, "CHANGES_REQUESTED", "Old.");
+    s.done(actor, 1);
+    s.review(1, "CHANGES_REQUESTED", "Handle the empty list.");
+    s.review(2, "CHANGES_REQUESTED", "Wrong region.");
+    s.review(3, "APPROVED");
+    await s.pass();
+    const page = reworkIssues(s.db);
+    expect(page).toMatchObject({
+      total: 2,
+      nextCursor: null,
+      issues: [
+        { key: "OPS-1", boardKey: "OPS", claim: null, reviews: [{ body: "Wrong region." }] },
+        {
+          key: "ASH-1",
+          status: "In review",
+          linkedPullRequests: [{ number: 1, agent: "night-loop" }],
+          reviews: [{ pullRequest: s.url(1), body: "Handle the empty list." }],
+        },
+      ],
+    });
+    // The card and the row say it too.
+    const cards = getBoardView(s.db, "ASH").rows.flatMap((r) => r.cards);
+    expect(cards.map((c) => [c.key, c.needsRework])).toEqual([
+      ["ASH-1", true],
+      ["ASH-2", false],
+    ]);
+    const rows = listIssueRows(s.db, "ASH").rows;
+    expect(rows.find((r) => r.key === "ASH-1")?.needsRework).toBe(true);
+
+    // Being reworked, it stays listed with its claim until the hand-back.
+    const again = s.run();
+    s.next(again);
+    expect(reworkIssues(s.db).issues[1]).toMatchObject({ key: "ASH-1", claim: { kind: "agent" } });
+    s.done(again, 1);
+    expect(reworkIssues(s.db).issues.map((i) => i.key)).toEqual(["OPS-1"]);
+    archiveIssue(s.db, person, "OPS-1", T0);
+    expect(reworkIssues(s.db)).toMatchObject({ issues: [], total: 0 });
+  });
+
+  it("pages by rank, and refuses a cursor it did not make", async () => {
+    const count = REWORK_PAGE_SIZE + 2;
+    const s = await setup(count);
+    for (let n = 1; n <= count; n++) s.pull(n, `ASH-${n}`);
+    for (let n = 1; n <= count; n++) s.review(n, "CHANGES_REQUESTED");
+    await s.pass();
+    const first = reworkIssues(s.db);
+    expect(first.issues).toHaveLength(REWORK_PAGE_SIZE);
+    expect(first.total).toBe(count);
+    const second = reworkIssues(s.db, { cursor: first.nextCursor as string });
+    expect(second).toMatchObject({ total: count, nextCursor: null });
+    expect([...first.issues, ...second.issues].map((i) => i.key)).toEqual(
+      Array.from({ length: count }, (_, i) => `ASH-${i + 1}`),
+    );
+    expect(() => reworkIssues(s.db, { cursor: "nope" })).toThrow(/cursor/);
+  });
+});

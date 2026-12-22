@@ -16,6 +16,7 @@ describe("command palette items", () => {
       "Pages: Board",
       "Pages: Epics",
       "Pages: Questions",
+      "Pages: Needs rework",
       "Pages: Roster",
       "Pages: Settings",
       "Boards: Ashlog",
@@ -24,6 +25,7 @@ describe("command palette items", () => {
     expect(fixedItems([], undefined, "dark").map((i) => i.label)).toEqual([
       "Switch to light theme",
       "Questions",
+      "Needs rework",
       "Roster",
       "Settings",
     ]);

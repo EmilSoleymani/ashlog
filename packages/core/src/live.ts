@@ -67,6 +67,9 @@ export function liveEventFor(action: ActivityAction): LiveEventName {
   return `${kind}.changed` as LiveEventName;
 }
 
+/** Pull requests on any board may have become, or stopped being, not synced. */
+export const SYNC_CHANGED: Change = { event: "board.changed", boardId: null };
+
 /** Calls `listener` with every change published on this database. Returns the unsubscribe. */
 export function onLiveEvent(db: Database, listener: Listener): () => void {
   const feed = feedOf(db);

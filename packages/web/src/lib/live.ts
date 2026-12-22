@@ -12,11 +12,11 @@ export function staleKeys(
   switch (event) {
     case "board.changed":
       // Also sent to every board when a GitHub connection breaks or recovers.
-      return [["boards"], ["issues"], ["github"]];
+      return [["boards"], ["issues"], ["github"], ["needs-rework"]];
     case "column.changed":
-      return [["boards"], ["issues"]];
+      return [["boards"], ["issues"], ["needs-rework"]];
     case "issue.changed":
-      return [["boards", board], ["issues"], ["search"], ["roster"]];
+      return [["boards", board], ["issues"], ["search"], ["roster"], ["needs-rework"]];
     case "label.changed":
       return [["boards", board], ["label-colors"], ["issues"]];
     case "comment.added":

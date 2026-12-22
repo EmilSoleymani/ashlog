@@ -25,7 +25,7 @@ import {
 import type { Notifier } from "./notifications.ts";
 import { openLinkedHeads } from "./pull-request-rows.ts";
 import { type GitHubPull, syncPullRequest } from "./pull-requests.ts";
-import { fetchChangeRequests, forgetOldReviews, storeChangeRequests } from "./rework.ts";
+import { fetchReviews, forgetOldReviews, storeReviews } from "./rework.ts";
 
 export const OPEN_POLL_MS = 60_000;
 export const CLOSED_POLL_MS = 5 * 60_000;
@@ -241,9 +241,9 @@ export function createPullRequestPoller(
     let longest = 0;
     for (const { id, number } of pulls) {
       try {
-        const { changeRequests, pollInterval } = await fetchChangeRequests(client, repo, number);
+        const { pollInterval, ...reviews } = await fetchReviews(client, repo, number);
         longest = Math.max(longest, pollInterval);
-        if (storeChangeRequests(db, id, changeRequests)) result.reviewsChanged++;
+        if (storeReviews(db, id, reviews)) result.reviewsChanged++;
       } catch (error) {
         result.failed.push({ list: `${repo}#${number} reviews`, error });
       }

@@ -15,6 +15,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { TypeIcon } from "@/components/issue-badges.tsx";
 import { READINESS } from "@/components/issue-view.tsx";
 import { type Move, MoveMenu, useBoardMoves } from "@/components/move-menu.tsx";
+import { PullRequestBadge, ReworkBadge } from "@/components/pull-request-badges.tsx";
 import { type Cells, cellId, cellsOf, dropMove, keyStep, type Step } from "@/lib/board-moves.ts";
 import { type BoardCard, type BoardRow, type BoardView, boardViewQuery } from "@/lib/queries.ts";
 import { stored, useStored } from "@/lib/stored.ts";
@@ -151,6 +152,8 @@ function Card({ card, epic, cell, index, view, boardKey, now, onMove }: CardProp
             Blocked · {card.blockedBy.join(", ")}
           </Badge>
         )}
+        {card.needsRework && <ReworkBadge />}
+        <PullRequestBadge pulls={card.linkedPullRequests} />
         {card.openQuestions > 0 && (
           <Badge className="flex items-center gap-0.5" title="Open questions">
             <CircleHelp className="size-3" aria-hidden />

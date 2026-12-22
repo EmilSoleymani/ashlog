@@ -33,6 +33,15 @@ export const PullRequestSchema = CorePullRequestSchema.extend({
   author: CorePullRequestSchema.shape.author
     .clone()
     .openapi({ description: "The GitHub login that opened it", example: "octo" }),
+  agent: CorePullRequestSchema.shape.agent.clone().openapi({
+    description:
+      "The agent behind it: from the run that handed it back or linked it, else the run its Ashlog-Run trailer names; null when no run tells",
+    example: "night-loop",
+  }),
+  reviewDecision: CorePullRequestSchema.shape.reviewDecision.clone().openapi({
+    description:
+      "changes_requested while any reviewer's request stands, else approved once someone approved; null before that. Read while it is open and linked to an issue",
+  }),
   ci: CiRollupSchema.nullable().openapi({
     description:
       "The CI rollup of its head commit, read while it is open and linked to an issue; null until Ashlog has read that commit's CI",

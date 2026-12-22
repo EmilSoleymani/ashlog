@@ -16,6 +16,7 @@ import { safeRedirect, sessionQuery } from "./lib/session.ts";
 import { BoardPage } from "./routes/board.tsx";
 import { EPIC_TABS, EpicPage, EpicsPage, type EpicTab } from "./routes/epics.tsx";
 import { IssueList } from "./routes/issue-list.tsx";
+import { NeedsRework } from "./routes/needs-rework.tsx";
 import { NotFound } from "./routes/not-found.tsx";
 import { BoardNotFound, NoBoards } from "./routes/placeholder.tsx";
 import { Questions } from "./routes/questions.tsx";
@@ -161,6 +162,20 @@ const questionsRoute = createRoute({
   },
 });
 
+/** The Needs rework view across boards; `issue` names the issue open in the modal over it. */
+const needsReworkRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "needs-rework",
+  staticData: { crumb: "Needs rework" },
+  validateSearch: (search: Record<string, unknown>): { issue?: string } =>
+    typeof search.issue === "string" ? { issue: search.issue.toUpperCase() } : {},
+  component: function NeedsReworkPage() {
+    const { issue } = needsReworkRoute.useSearch();
+    const navigate = needsReworkRoute.useNavigate();
+    return <NeedsRework issue={issue} onCloseIssue={() => navigate({ search: {} })} />;
+  },
+});
+
 const epicsRoute = createRoute({
   getParentRoute: () => boardRoute,
   path: "epics",
@@ -242,6 +257,7 @@ const routeTree = rootRoute.addChildren([
     homeRoute,
     boardRoute.addChildren([boardIndexRoute, listRoute, boardViewRoute, epicsRoute, epicRoute]),
     questionsRoute,
+    needsReworkRoute,
     rosterRoute,
     settingsRoute,
     githubAppRoute,
