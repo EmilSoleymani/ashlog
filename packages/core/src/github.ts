@@ -1,6 +1,6 @@
 // The one GitHub client every GitHub feature uses (ADR 0006). It is read-only
-// in code: anything but GET throws unless write-back is on for the call's
-// connection. GETs send the last ETag for their URL and treat a 304 as "no
+// in code: anything but GET throws, except the one write each write-back toggle
+// of the call's connection allows while it is on. GETs send the last ETag for their URL and treat a 304 as "no
 // change"; GitHub's poll-interval and rate-limit headers delay the next
 // request instead of failing it.
 import { AshlogError } from "./errors.ts";
@@ -13,13 +13,24 @@ export function githubApiUrl(env: Record<string, string | undefined> = process.e
   return (url || DEFAULT_GITHUB_API_URL).replace(/\/+$/, "");
 }
 
+/** What write-back can do for a connection, each behind its own toggle (ADR 0006). */
+export const WRITE_BACK_FEATURES = ["comments", "statuses"] as const;
+export type WriteBackFeature = (typeof WRITE_BACK_FEATURES)[number];
+export type WriteBackToggles = Record<WriteBackFeature, boolean>;
+
+/** GitHub asks for at least a second between writes. */
+export const WRITE_GAP_MS = 1000;
+
 export interface GitHubClientOptions {
   /** The credential a connection hands the client: a token, or a function that fetches one; "" sends none. */
   credential: string | (() => string | Promise<string>);
   /** The API base URL; defaults to `githubApiUrl()`. */
   baseUrl?: string;
-  /** Write-back is on for this connection; only then may a request be anything but GET. */
-  writeBack?: boolean;
+  /**
+   * The connection's write-back toggles, asked before every write: each one that
+   * is on allows its own request (WRITE_BACK_POSTS) and no other.
+   */
+  writeBack?: () => WriteBackToggles;
   /** How many times a rate-limited request is retried after waiting; default 3. */
   maxRetries?: number;
   fetch?: typeof fetch;
@@ -81,6 +92,17 @@ const AUTH_POSTS = [
 const isAuthPost = (verb: string, path: string) =>
   verb === "POST" && AUTH_POSTS.some((re) => re.test(path.split("?")[0] ?? ""));
 
+/** The one request each write-back toggle allows. */
+const WRITE_BACK_POSTS: Record<WriteBackFeature, RegExp> = {
+  comments: /^\/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/,
+  statuses: /^\/repos\/[^/]+\/[^/]+\/statuses\/[^/]+$/,
+};
+
+function isAllowedWrite(verb: string, path: string, toggles?: WriteBackToggles): boolean {
+  if (verb !== "POST" || !toggles) return false;
+  return WRITE_BACK_FEATURES.some((f) => toggles[f] && WRITE_BACK_POSTS[f].test(path));
+}
+
 /** How long GitHub asks us to wait, in ms, from rate-limit headers; undefined when it does not. */
 function rateLimitWait(headers: Headers, now: number): number | undefined {
   const retryAfter = headers.get("retry-after");
@@ -107,10 +129,12 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
   let pausedUntil = 0;
   /** Per URL: no request before this time (x-poll-interval). */
   const pollAfter = new Map<string, number>();
+  /** No write before this time. */
+  let writeAfter = 0;
   let sent = 0;
 
-  async function waitFor(url: string): Promise<void> {
-    const until = Math.max(pausedUntil, pollAfter.get(url) ?? 0);
+  async function waitFor(url: string, write: boolean): Promise<void> {
+    const until = Math.max(pausedUntil, pollAfter.get(url) ?? 0, write ? writeAfter : 0);
     const wait = until - now();
     if (wait > 0) await sleep(wait);
   }
@@ -127,17 +151,21 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
     body?: unknown,
   ): Promise<GitHubResponse<T>> {
     const verb = method.toUpperCase();
-    if (verb !== "GET" && !options.writeBack && !isAuthPost(verb, path)) {
+    const write = verb !== "GET" && !isAuthPost(verb, path);
+    const checkWrite = () => {
+      if (!write || isAllowedWrite(verb, path, options.writeBack?.())) return;
       throw new AshlogError(
         "github_read_only",
         `Ashlog is read-only on GitHub: refused ${verb} ${path}.`,
-        "Turn on write-back for this GitHub connection to let Ashlog write to GitHub.",
+        "Write-back in Settings lets Ashlog comment on linked pull requests and set their " +
+          "commit status, and nothing else.",
       );
-    }
+    };
+    checkWrite();
     const url = `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
     const cached = verb === "GET" ? cache.get(url) : undefined;
     for (let attempt = 0; ; attempt++) {
-      await waitFor(url);
+      await waitFor(url, write);
       const headers: Record<string, string> = {
         accept: "application/vnd.github+json",
         "x-github-api-version": "2022-11-28",
@@ -146,6 +174,9 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
       if (secret) headers.authorization = `Bearer ${secret}`;
       if (cached) headers["if-none-match"] = cached.etag;
       if (body !== undefined) headers["content-type"] = "application/json";
+      // Last thing before sending: the toggle may have gone off during a wait.
+      checkWrite();
+      if (write) writeAfter = now() + WRITE_GAP_MS;
       sent++;
       const res = await doFetch(url, {
         method: verb,

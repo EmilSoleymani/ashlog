@@ -325,6 +325,10 @@ describe("every core write is guarded", () => {
       code: "person_only",
       call: (db, a) => core.replaceGitHubConnectionToken(db, channels, a, 1, { token: "ghp_x" }),
     },
+    setGitHubWriteBack: {
+      code: "person_only",
+      call: (db, a) => core.setGitHubWriteBack(db, channels, a, 1, { comments: true }),
+    },
     removeGitHubConnection: {
       code: "person_only",
       call: (db, a) => core.removeGitHubConnection(db, a, 1),

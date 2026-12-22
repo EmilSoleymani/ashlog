@@ -10,7 +10,13 @@ import { readEnvSecret, SECRET_MASK } from "./channels.ts";
 import type { Database } from "./db/index.ts";
 import { GITHUB_CONNECTION_KINDS, GITHUB_TOKEN_TYPES, githubConnections } from "./db/schema.ts";
 import { AshlogError, notFound } from "./errors.ts";
-import { createGitHubClient, GitHubError, githubApiUrl } from "./github.ts";
+import {
+  createGitHubClient,
+  GitHubError,
+  githubApiUrl,
+  WRITE_BACK_FEATURES,
+  type WriteBackFeature,
+} from "./github.ts";
 import { parse } from "./issues.ts";
 import type { SecretBox } from "./secrets.ts";
 
@@ -57,6 +63,16 @@ const AppSchema = z.object({
   /** Where the person installs the App and picks its repos. */
   installUrl: z.string(),
   installed: z.boolean(),
+  /** Where the App's owner changes what it asks for; null until its install is checked. */
+  permissionsUrl: z.string().nullable(),
+  /** The install's page, where new permissions are approved; null until its install is checked. */
+  installationUrl: z.string().nullable(),
+});
+
+const WriteBackFeatureSchema = z.object({
+  enabled: z.boolean(),
+  /** What is missing on GitHub while it is on and can't write; null when nothing is known to be. */
+  problem: z.string().nullable(),
 });
 
 export const GitHubConnectionSchema = z.object({
@@ -75,6 +91,13 @@ export const GitHubConnectionSchema = z.object({
   /** The repos (`owner/name`) the token reached when it was saved. */
   repos: z.array(z.string()),
   warnings: z.array(WarningSchema),
+  /** The write-back toggles (ADR 0006), all off by default. */
+  writeBack: z.object({
+    /** One back-link comment per link on an open linked pull request. */
+    comments: WriteBackFeatureSchema,
+    /** An "Ashlog: ASH-42" commit status on each head of an open linked pull request. */
+    statuses: WriteBackFeatureSchema,
+  }),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -149,6 +172,63 @@ function warningsOf(row: Row, now: Date): GitHubConnection["warnings"] {
   return warnings;
 }
 
+/** The write-back toggles as saved. */
+export const writeBackToggles = (row: Row): Record<WriteBackFeature, boolean> => ({
+  comments: row.writeBackComments,
+  statuses: row.writeBackStatuses,
+});
+
+/** The GitHub permissions that allow each feature, any one of them, as an install reports them. */
+const WRITE_PERMISSIONS: Record<WriteBackFeature, string[]> = {
+  comments: ["pull_requests", "issues"],
+  statuses: ["statuses"],
+};
+const FEATURE_TEXT: Record<WriteBackFeature, { cannot: string; permission: string }> = {
+  comments: { cannot: "comment on pull requests", permission: "Pull requests" },
+  statuses: { cannot: "set commit statuses", permission: "Commit statuses" },
+};
+
+/** Whether an App's install may write for a feature, as far as its last check tells. */
+export function installMayWrite(row: Row, feature: WriteBackFeature): boolean {
+  const granted = JSON.parse(row.installationPermissions ?? "{}") as Record<string, string>;
+  return WRITE_PERMISSIONS[feature].some((p) => granted[p] === "write");
+}
+
+/** Whether GitHub last refused a feature because the credential lacks its permission. */
+export const wasRefused = (row: Row, feature: WriteBackFeature): boolean =>
+  (JSON.parse(row.writeBackRefused) as string[]).includes(feature);
+
+function writeBackProblem(row: Row, feature: WriteBackFeature): string | null {
+  if (!writeBackToggles(row)[feature]) return null;
+  const { cannot, permission } = FEATURE_TEXT[feature];
+  if (row.kind === "app") {
+    // Not installed has its own warning.
+    if (row.installationId === null) return null;
+    if (installMayWrite(row, feature) && !wasRefused(row, feature)) return null;
+    return (
+      `The App may not ${cannot} yet. Set its ${permission} permission to Read and write ` +
+      "on GitHub, approve the change for the install, then check the install."
+    );
+  }
+  if (!wasRefused(row, feature)) return null;
+  return row.tokenType === "classic"
+    ? `GitHub refused to let this token ${cannot}. Replace it with one that has the repo scope.`
+    : `GitHub refused to let this token ${cannot}. Replace it with one whose ${permission} ` +
+        "permission is Read and write.";
+}
+
+const writeBackOf = (row: Row) =>
+  Object.fromEntries(
+    WRITE_BACK_FEATURES.map((f) => [
+      f,
+      { enabled: writeBackToggles(row)[f], problem: writeBackProblem(row, f) },
+    ]),
+  ) as GitHubConnection["writeBack"];
+
+/** The App's permissions page, beside its install's: /settings/... or /organizations/x/settings/... */
+const permissionsUrl = (installationUrl: string | null, slug: string) =>
+  installationUrl?.replace(/\/installations\/\d+$/, `/apps/${slug}/permissions`) ?? null;
+
 export function toConnection(row: Row, now: Date): GitHubConnection {
   const app =
     row.kind === "app" && row.appId !== null && row.appSlug && row.appUrl
@@ -158,6 +238,8 @@ export function toConnection(row: Row, now: Date): GitHubConnection {
           url: row.appUrl,
           installUrl: `${row.appUrl}/installations/new`,
           installed: row.installationId !== null,
+          permissionsUrl: permissionsUrl(row.installationUrl, row.appSlug),
+          installationUrl: row.installationUrl,
         }
       : null;
   return {
@@ -170,6 +252,7 @@ export function toConnection(row: Row, now: Date): GitHubConnection {
     expiresAt: row.expiresAt,
     repos: JSON.parse(row.repos),
     warnings: warningsOf(row, now),
+    writeBack: writeBackOf(row),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -188,8 +271,11 @@ interface RepoInfo {
   permissions?: { admin?: boolean; maintain?: boolean; push?: boolean };
 }
 
-/** Asks GitHub about a token and applies the token rules; returns what is stored about it. */
-async function inspectToken(ctx: GitHubConnectionContext, value: string) {
+/**
+ * Asks GitHub about a token and applies the token rules; returns what is stored
+ * about it. A fine-grained token may write only for a connection with write-back on.
+ */
+async function inspectToken(ctx: GitHubConnectionContext, value: string, mayWrite: boolean) {
   const tokenType = value.startsWith("github_pat_")
     ? "fine_grained"
     : value.startsWith("ghp_")
@@ -228,16 +314,17 @@ async function inspectToken(ctx: GitHubConnectionContext, value: string) {
     repos.push(...data);
     if (data.length < 100) break;
   }
-  if (tokenType === "fine_grained") {
+  if (tokenType === "fine_grained" && !mayWrite) {
     const writes = repos.filter(
       (r) => r.permissions?.push || r.permissions?.maintain || r.permissions?.admin,
     );
     if (writes.length > 0) {
       throw refused(
         `This token can write to ${writes.map((r) => r.full_name).join(", ")}, ` +
-          "and Ashlog only reads from GitHub.",
+          "and this connection only reads from GitHub.",
         "Make a fine-grained token with read-only permissions (Metadata, Pull requests, " +
-          "Commit statuses and Issues: Read-only).",
+          "Commit statuses and Issues: Read-only). A token that writes is only for a " +
+          "connection with write-back on.",
       );
     }
   }
@@ -250,9 +337,9 @@ async function inspectToken(ctx: GitHubConnectionContext, value: string) {
 }
 
 /** Checks a token with GitHub and turns it into what is stored: sealed, or an env reference. */
-async function storeToken(ctx: GitHubConnectionContext, raw: string) {
+async function storeToken(ctx: GitHubConnectionContext, raw: string, mayWrite = false) {
   const ref = readEnvSecret(raw, ctx.env);
-  const info = await inspectToken(ctx, ref?.value ?? raw);
+  const info = await inspectToken(ctx, ref?.value ?? raw, mayWrite);
   return {
     ...info,
     tokenBox: ref ? null : ctx.box.seal(raw),
@@ -317,16 +404,18 @@ export async function replaceGitHubConnectionToken(
 ): Promise<GitHubConnection> {
   requirePerson(actor);
   const fields = parse(ReplaceGitHubTokenSchema, input, HINT);
-  if (getRow(db, id).kind === "app") {
+  const before = getRow(db, id);
+  if (before.kind === "app") {
     throw refused(
       "This is a GitHub App connection: it has no token to replace.",
       "Change an App's repos on GitHub, then check the install again.",
     );
   }
-  const stored = await storeToken(ctx, fields.token);
+  const mayWrite = Object.values(writeBackToggles(before)).includes(true);
+  const stored = await storeToken(ctx, fields.token, mayWrite);
   const row = db
     .update(githubConnections)
-    .set({ ...stored, updatedAt: now.toISOString() })
+    .set({ ...stored, writeBackRefused: "[]", updatedAt: now.toISOString() })
     .where(eq(githubConnections.id, id))
     .returning()
     .get() as Row;

@@ -27,7 +27,7 @@ import { parse } from "./issues.ts";
 export const MANIFEST_TTL_MS = 60 * 60 * 1000;
 /** An installation token is replaced this long before it expires. */
 export const TOKEN_REFRESH_MS = 5 * 60 * 1000;
-/** What every Ashlog App asks for: read only (ADR 0006). */
+/** What every Ashlog App asks for at first: read only (ADR 0006). Write-back needs more. */
 export const GITHUB_APP_PERMISSIONS = {
   metadata: "read",
   pull_requests: "read",
@@ -282,6 +282,40 @@ export async function installationToken(
   return data.token;
 }
 
+interface Installation {
+  id: number;
+  account: { login: string } | null;
+  html_url?: string;
+  permissions?: Record<string, string>;
+}
+
+/**
+ * Reads an App connection's install from GitHub and stores its id, page and
+ * granted permissions. The held token goes, since a token keeps the
+ * permissions it was made with.
+ */
+export async function refreshInstall(
+  db: Database,
+  ctx: GitHubConnectionContext,
+  id: number,
+  now = new Date(),
+): Promise<Installation | undefined> {
+  const row = appRow(db, id);
+  const jwt = appJwt(row.appId, ctx.box.open(row.keyBox), now);
+  // A private App installs only on its owner's account, so it has one install at most.
+  const install = (await client(ctx, jwt).get<Installation[]>("/app/installations")).data[0];
+  tokenCache.get(db)?.delete(id);
+  db.update(githubConnections)
+    .set({
+      installationId: install?.id ?? null,
+      installationUrl: install?.html_url ?? null,
+      installationPermissions: install ? JSON.stringify(install.permissions ?? {}) : null,
+    })
+    .where(eq(githubConnections.id, id))
+    .run();
+  return install;
+}
+
 /**
  * Asks GitHub where an App connection is installed and which repos the install
  * reaches, and stores both. Not installed (or uninstalled): the connection says
@@ -295,18 +329,9 @@ export async function checkGitHubAppInstall(
   now = new Date(),
 ): Promise<GitHubConnection> {
   requirePerson(actor);
-  const row = appRow(db, id);
-  const jwt = appJwt(row.appId, ctx.box.open(row.keyBox), now);
-  const installs = (
-    await client(ctx, jwt).get<{ id: number; account: { login: string } | null }[]>(
-      "/app/installations",
-    )
-  ).data;
-  // A private App installs only on its owner's account, so it has one install at most.
-  const install = installs[0];
-  const set: Partial<Row> = { installationId: install?.id ?? null, updatedAt: now.toISOString() };
+  const install = await refreshInstall(db, ctx, id, now);
+  const set: Partial<Row> = { writeBackRefused: "[]", updatedAt: now.toISOString() };
   if (install) {
-    db.update(githubConnections).set(set).where(eq(githubConnections.id, id)).run();
     const reader = client(ctx, await installationToken(db, ctx, id, now));
     const repos: string[] = [];
     for (let page = 1; page <= MAX_REPO_PAGES; page++) {

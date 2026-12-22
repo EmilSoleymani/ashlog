@@ -29,7 +29,7 @@ export interface StartOptions {
   allowedOrigins?: readonly string[] | undefined;
   /** Where ASHLOG_SECRET_KEY and channel secrets' env: references are read. */
   env?: Record<string, string | undefined>;
-  /** Where links in notifications point (ASHLOG_PUBLIC_URL); defaults to the listen address. */
+  /** Where links in notifications and GitHub write-back point (ASHLOG_PUBLIC_URL); defaults to the listen address. */
   publicUrl?: string | undefined;
   /** The built SPA to serve at `/`; defaults to `packages/web/dist`. */
   webRoot?: string | undefined;
@@ -68,10 +68,9 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
     return Promise.reject(err);
   }
   const channels = { box, env };
-  const notifier = createNotifier(database.db, channels, {
-    publicUrl:
-      options.publicUrl ?? `${tls ? "https" : "http"}://${options.hostname}:${options.port}`,
-  });
+  const publicUrl =
+    options.publicUrl ?? `${tls ? "https" : "http"}://${options.hostname}:${options.port}`;
+  const notifier = createNotifier(database.db, channels, { publicUrl });
   const app = createApp({
     db: database.db,
     channels,
@@ -84,7 +83,7 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
   // Stale and dead runs are found by a timer in this process (ADR 0011).
   const stopSweeps = startSweeps(database.db, { notifier });
   // So is the pull request poller (ADR 0006), through every GitHub connection.
-  const stopPoller = startPullRequestPoller(database.db, channels);
+  const stopPoller = startPullRequestPoller(database.db, channels, { publicUrl });
   const stopTimers = async () => {
     stopSweeps();
     await stopPoller();

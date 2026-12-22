@@ -4,6 +4,7 @@ import { ShieldAlert, TriangleAlert } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { api, ok } from "@/lib/api.ts";
 import { AppActions, CreateAppForm } from "./github-app.tsx";
+import { WriteBack } from "./github-write-back.tsx";
 import {
   buttonClass,
   InlineError,
@@ -16,13 +17,16 @@ import {
 type Connection = InferResponseType<typeof api.github.connections.$get, 200>["connections"][number];
 
 const TOKEN_HINT =
-  "A fine-grained token (github_pat_...) with read-only permissions and an expiry, or " +
+  "A fine-grained token (github_pat_...) with an expiry, and read-only permissions unless this " +
+  "connection writes to GitHub, or " +
   "env:ASHLOG_SECRET_<NAME> to read it from the server. Never shown again.";
 
 export const connectionsQuery = queryOptions({
   queryKey: ["github", "connections"],
   queryFn: async () =>
     (await ok<{ connections: Connection[] }>(await api.github.connections.$get())).connections,
+  // The poller finds a missing GitHub permission, so an open page shows it.
+  refetchInterval: 30_000,
 });
 
 const dateOf = (iso: string) =>
@@ -157,6 +161,7 @@ function ConnectionRow({ connection }: { connection: Connection }) {
       {connection.repos.length > 0 && (
         <p className="text-xs text-muted-foreground">{connection.repos.join(", ")}</p>
       )}
+      <WriteBack connection={connection} />
       {replacing ? (
         <form onSubmit={submit} aria-label={`Replace ${name}`} className="flex flex-col gap-3">
           <TokenField
@@ -223,7 +228,8 @@ export function GitHubConnections() {
   return (
     <Section title="GitHub connections">
       <p className="text-sm text-muted-foreground">
-        Ashlog reads pull requests and CI from GitHub through these. It never writes to GitHub.
+        Ashlog reads pull requests and CI from GitHub through these. It writes only what you turn on
+        below a connection.
       </p>
       <InlineError error={connections.error} />
       {connections.isSuccess && list.length === 0 && !adding && (

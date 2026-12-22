@@ -70,6 +70,25 @@ describe("GitHub connections over HTTP", () => {
     });
   });
 
+  it("turns write-back on and off", async () => {
+    const { send } = setup();
+    const { id } = (await (await send("POST", "/github/connections", { token: FINE })).json()) as {
+      id: number;
+    };
+    const path = `/github/connections/${id}/write-back`;
+    const on = await send("PATCH", path, { comments: true });
+    expect(on.status).toBe(200);
+    expect(await on.json()).toMatchObject({
+      writeBack: { comments: { enabled: true }, statuses: { enabled: false } },
+    });
+    const off = await send("PATCH", path, { comments: false });
+    expect(await off.json()).toMatchObject({ writeBack: { comments: { enabled: false } } });
+    expect((await send("PATCH", path, {})).status).toBe(400);
+    expect((await send("PATCH", "/github/connections/99/write-back", {})).status).toBe(400);
+    const missing = await send("PATCH", "/github/connections/99/write-back", { statuses: true });
+    expect(missing.status).toBe(404);
+  });
+
   it("refuses agent tokens", async () => {
     const { db, send } = setup();
     const { secret } = createToken(db, DEFAULT_PERSON, { kind: "agent", name: "b", agent: "x" });

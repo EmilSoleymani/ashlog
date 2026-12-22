@@ -8,7 +8,9 @@
 // It also plays GitHub's App pages: posting a manifest to /settings/apps/new
 // creates the App at once (as if the person clicked "Create GitHub App") and
 // redirects back with a code; /apps/{slug}/installations/new installs it on
-// every repo of its owner. JWTs and installation tokens are checked for real.
+// every repo of its owner. Opening the App's permissions page makes it ask for
+// the write-back permissions and approves them (as if the person did both).
+// The writes write-back makes are checked against the credential's permissions. JWTs and installation tokens are checked for real.
 import { createHash, generateKeyPairSync, randomBytes, verify } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -21,6 +23,8 @@ interface FakeRepo {
   reviews: Map<number, Json[]>;
   checkRuns: Map<string, Json[]>;
   statuses: Map<string, Json[]>;
+  /** Conversation comments of pull requests (and issues), by number. */
+  comments: Map<number, Json[]>;
 }
 
 /** A personal access token the fake knows: whose it is, its expiry and what it reaches. */
@@ -32,6 +36,8 @@ export interface FakeToken {
   repos?: string[];
   /** The `permissions` GitHub reports on each repo for this token; default read only. */
   permissions?: { admin?: boolean; maintain?: boolean; push?: boolean };
+  /** The write-back permissions the token has; default none. */
+  writes?: ("comments" | "statuses")[];
 }
 
 export interface CannedResponse {
@@ -49,7 +55,8 @@ interface FakeApp {
   pem: string;
   publicKey: string;
   webhookSecret: string;
-  installations: { id: number; account: string; repos: string[] }[];
+  installations: { id: number; account: string; repos: string[]; permissions: Json }[];
+  organization: boolean;
 }
 
 export interface FakeGitHub {
@@ -68,6 +75,12 @@ export interface FakeGitHub {
   addReview: (fullName: string, pull: number, review: Json) => void;
   addCheckRun: (fullName: string, sha: string, run: Json) => void;
   addStatus: (fullName: string, sha: string, status: Json) => void;
+  /** The comments on a pull request, oldest first. */
+  commentsOn: (fullName: string, pull: number) => Json[];
+  /** The statuses of a commit, oldest first. */
+  statusesOf: (fullName: string, sha: string) => Json[];
+  /** Locks a pull request's conversation, so nobody can comment on it. */
+  lock: (fullName: string, pull: number) => void;
   /** Lets GET /user and GET /user/repos answer for this token (others get 401). */
   addToken: (token: string, info: FakeToken) => void;
   /** The next request (whatever it is) gets this answer instead. */
@@ -88,7 +101,12 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   /** Manifest codes not yet converted, and the App each one makes. */
   const codes = new Map<string, number>();
   /** Installation tokens handed out, and their installation and expiry. */
-  const installTokens = new Map<string, { installation: number; expires: number }>();
+  const installTokens = new Map<
+    string,
+    { installation: number; expires: number; permissions: Json }
+  >();
+  /** Locked pull requests, as `<repo>#<number>`. */
+  const locked = new Set<string>();
   let nextId = 1;
 
   function repoOf(fullName: string): FakeRepo {
@@ -128,7 +146,12 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     if (kind === "pulls" && sub === "reviews" && parts.length === 6) {
       return pageOf(repo.reviews.get(Number(id)) ?? [], query);
     }
+    if (kind === "issues" && sub === "comments" && parts.length === 6) {
+      return pageOf(repo.comments.get(Number(id)) ?? [], query);
+    }
     if (kind === "commits" && id !== undefined && parts.length === 6) {
+      // Every status, newest first; `status` below combines them.
+      if (sub === "statuses") return pageOf([...(repo.statuses.get(id) ?? [])].reverse(), query);
       if (sub === "check-runs") {
         const runs = repo.checkRuns.get(id) ?? [];
         return { total_count: runs.length, check_runs: pageOf(runs, query) };
@@ -204,6 +227,32 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     res.end();
   };
 
+  /** The writes write-back makes: a comment on a pull request, a status on a commit. */
+  function writeRoute(path: string, body: string, auth?: string): CannedResponse | undefined {
+    const match = path.match(
+      /^\/repos\/([^/]+\/[^/]+)\/(?:issues\/(\d+)\/comments|statuses\/(\w+))$/,
+    );
+    const repo = repos.get(match?.[1]?.toLowerCase() ?? "");
+    if (!match || !repo) return undefined;
+    const [, name = "", number, sha = ""] = match;
+    const installation = installTokens.get(bearer(auth));
+    const token = tokens.get(bearer(auth));
+    const permission = number ? "pull_requests" : "statuses";
+    const may = installation
+      ? installation.permissions[permission] === "write"
+      : token?.writes?.includes(number ? "comments" : "statuses");
+    const by = installation ? "integration" : "personal access token";
+    const refuse = (message: string) => ({ status: 403, headers, body: { message } });
+    if (!may) return refuse(`Resource not accessible by ${by}`);
+    if (number && locked.has(`${name.toLowerCase()}#${number}`)) {
+      return refuse("Unable to create comment because issue is locked.");
+    }
+    const made = { id: nextId++, ...(JSON.parse(body) as Json) };
+    if (number) list(repo.comments, Number(number)).push(made);
+    else list(repo.statuses, sha).push(made);
+    return { status: 201, headers, body: made };
+  }
+
   /** The App pages and App API; undefined when the request is not one of them. */
   function appRoute(req: IncomingMessage, url: URL, body: string): CannedResponse | undefined {
     const path = url.pathname;
@@ -224,6 +273,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         publicKey: publicKey.export({ type: "spki", format: "pem" }).toString(),
         webhookSecret: randomBytes(20).toString("hex"),
         installations: [],
+        organization: created[1] !== undefined,
       });
       const code = randomBytes(10).toString("hex");
       codes.set(code, id);
@@ -252,11 +302,21 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       const owned = [...repos.values()]
         .map((r) => String(r.repo.full_name))
         .filter((name) => name.toLowerCase().startsWith(`${app.owner.toLowerCase()}/`));
-      const installation = { id: nextId++, account: app.owner, repos: owned };
+      const permissions = { ...(app.manifest.default_permissions as Json) };
+      const installation = { id: nextId++, account: app.owner, repos: owned, permissions };
       app.installations = [installation];
       const setup = app.manifest.setup_url;
       const to = setup ? `${setup}?installation_id=${installation.id}&setup_action=install` : "/";
       return { status: 302, headers: { location: to } };
+    }
+    const asks = path.match(/^(?:\/organizations\/[^/]+)?\/settings\/apps\/([^/]+)\/permissions$/);
+    if (req.method === "GET" && asks) {
+      const app = [...apps.values()].find((a) => a.slug === asks[1]);
+      if (!app) return { status: 404, headers, body: { message: "Not Found" } };
+      for (const installation of app.installations) {
+        Object.assign(installation.permissions, { pull_requests: "write", statuses: "write" });
+      }
+      return { status: 200, headers, body: { message: "Permissions changed and approved." } };
     }
     if (req.method === "GET" && path === "/app/installations") {
       const app = appOfJwt(req.headers.authorization);
@@ -266,6 +326,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         id: i.id,
         app_id: app.id,
         account: { login: i.account },
+        html_url: `${fake.url}${app.organization ? `/organizations/${app.owner}` : ""}/settings/installations/${i.id}`,
+        permissions: i.permissions,
       }));
       return { status: 200, headers, body };
     }
@@ -278,7 +340,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       }
       const token = `ghs_${randomBytes(12).toString("hex")}`;
       const expires = Date.now() + 60 * 60 * 1000;
-      installTokens.set(token, { installation: id, expires });
+      const permissions = { ...installationOf(id)?.permissions };
+      installTokens.set(token, { installation: id, expires, permissions });
       return { status: 201, headers, body: { token, expires_at: new Date(expires).toISOString() } };
     }
     if (req.method === "GET" && path === "/installation/repositories") {
@@ -306,7 +369,12 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       ...(typeof ifNoneMatch === "string" ? { ifNoneMatch } : {}),
     });
     const next = canned.shift();
-    const app = next ? undefined : appRoute(req, url, body);
+    const app = next
+      ? undefined
+      : (appRoute(req, url, body) ??
+        (req.method === "POST"
+          ? writeRoute(url.pathname, body, req.headers.authorization)
+          : undefined));
     if (next) {
       send(res, next.status, next.headers ?? {}, next.body);
     } else if (app?.status === 302) {
@@ -314,7 +382,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     } else if (app) {
       send(res, app.status, app.headers ?? {}, app.body);
     } else if (req.method !== "GET") {
-      send(res, 405, headers, { message: "The fake GitHub only answers GET." });
+      send(res, 405, headers, { message: "The fake GitHub does not answer this." });
     } else if (url.pathname === "/user" || url.pathname === "/user/repos") {
       const answer = userRoute(url.pathname, url.searchParams, req.headers.authorization);
       send(res, answer.status, answer.headers ?? {}, answer.body);
@@ -354,6 +422,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         reviews: new Map(),
         checkRuns: new Map(),
         statuses: new Map(),
+        comments: new Map(),
       });
     },
     addPull(fullName, pull) {
@@ -370,6 +439,11 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     },
     addStatus(fullName, sha, status) {
       list(repoOf(fullName).statuses, sha).push({ id: nextId++, ...status });
+    },
+    commentsOn: (fullName, pull) => repoOf(fullName).comments.get(pull) ?? [],
+    statusesOf: (fullName, sha) => repoOf(fullName).statuses.get(sha) ?? [],
+    lock(fullName, pull) {
+      locked.add(`${fullName.toLowerCase()}#${pull}`);
     },
     addToken(token, info) {
       tokens.set(token, info);

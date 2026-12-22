@@ -64,12 +64,55 @@ describe("read-only", () => {
     expect((err as AshlogError).code).toBe("github_read_only");
   });
 
-  it("lets a write through when write-back is on for the connection", async () => {
+  it("lets through only the write whose write-back toggle is on, and at once stops when it goes off", async () => {
+    const toggles = { comments: true, statuses: false };
+    const c = client({ writeBack: () => toggles });
+    const comments = `/repos/${REPO}/issues/7/comments`;
+    const statuses = `/repos/${REPO}/statuses/abc`;
+    const codeOf = (method: string, path: string) =>
+      c.request(method, path, {}).then(
+        () => "sent",
+        (e: AshlogError) => e.code,
+      );
     github.respondOnce({ status: 201, body: { id: 1 } });
-    const c = client({ writeBack: true });
-    const res = await c.request("POST", `/repos/${REPO}/issues/7/comments`, { body: "hi" });
+    const res = await c.request("POST", comments, { body: "hi" });
     expect(res).toMatchObject({ status: 201, data: { id: 1 }, changed: true });
-    expect(github.requests[0]?.method).toBe("POST");
+    expect(await codeOf("POST", statuses)).toBe("github_read_only");
+    // Nothing else is allowed, whatever is on.
+    toggles.statuses = true;
+    for (const [method, path] of [
+      ["DELETE", comments],
+      ["PATCH", `/repos/${REPO}/issues/comments/1`],
+      ["PUT", `/repos/${REPO}/pulls/7/merge`],
+      ["POST", `/repos/${REPO}/pulls`],
+      ["POST", `/repos/${REPO}/issues`],
+    ] as const) {
+      expect(await codeOf(method, path)).toBe("github_read_only");
+    }
+    toggles.comments = false;
+    expect(await codeOf("POST", comments)).toBe("github_read_only");
+    expect(github.requests).toHaveLength(1);
+  });
+
+  it("leaves a second between writes, and does not send one turned off meanwhile", async () => {
+    const toggles = { comments: true, statuses: false };
+    const c = client({
+      writeBack: () => toggles,
+      sleep: async (ms) => {
+        waits.push(ms);
+        clock += ms;
+        toggles.comments = waits.length < 2;
+      },
+    });
+    const path = `/repos/${REPO}/issues/7/comments`;
+    github.respondOnce({ status: 201, body: {} });
+    github.respondOnce({ status: 201, body: {} });
+    await c.request("POST", path, {});
+    await c.request("POST", path, {});
+    expect(waits).toEqual([1000]);
+    const err = await c.request("POST", path, {}).catch((e) => e);
+    expect((err as AshlogError).code).toBe("github_read_only");
+    expect(github.requests).toHaveLength(2);
   });
 });
 

@@ -6005,6 +6005,18 @@
               },
               "installed": {
                 "type": "boolean"
+              },
+              "permissionsUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "installationUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -6012,7 +6024,9 @@
               "slug",
               "url",
               "installUrl",
-              "installed"
+              "installed",
+              "permissionsUrl",
+              "installationUrl"
             ]
           },
           "expiresAt": {
@@ -6061,6 +6075,51 @@
             },
             "description": "classic_token (danger: the red 'not recommended' banner), never_expires, expires_soon (from 7 days before), expired, or not_installed (an App)"
           },
+          "writeBack": {
+            "type": "object",
+            "properties": {
+              "comments": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "problem": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "problem"
+                ]
+              },
+              "statuses": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "problem": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "problem"
+                ]
+              }
+            },
+            "required": [
+              "comments",
+              "statuses"
+            ]
+          },
           "createdAt": {
             "type": "string"
           },
@@ -6078,6 +6137,7 @@
           "expiresAt",
           "repos",
           "warnings",
+          "writeBack",
           "createdAt",
           "updatedAt"
         ]
@@ -6109,6 +6169,21 @@
         "required": [
           "token"
         ]
+      },
+      "GitHubWriteBack": {
+        "type": "object",
+        "properties": {
+          "comments": {
+            "type": "boolean"
+          },
+          "statuses": {
+            "type": "boolean"
+          }
+        },
+        "description": "The toggles to change; at least one",
+        "example": {
+          "comments": true
+        }
       },
       "GitHubAppManifest": {
         "type": "object",
@@ -11427,6 +11502,88 @@
           },
           "404": {
             "description": "No such connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github/connections/{id}/write-back": {
+      "patch": {
+        "summary": "Turn a GitHub connection's write-back on or off (people only)",
+        "description": "Off by default. comments: one back-link comment per linked issue on each open linked pull request. statuses: an \"Ashlog: ASH-42\" commit status on each of its heads. The credential needs GitHub's write permission for them; a missing one shows as the feature's problem.",
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 1
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubWriteBack"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The connection with its toggles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot see or set up GitHub connections (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub could not be reached or failed (github_failed)",
             "content": {
               "application/json": {
                 "schema": {

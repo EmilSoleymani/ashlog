@@ -4,7 +4,8 @@
 // list is fetched on its own, so a merge shows within a minute. A longer x-poll-interval
 // from GitHub stretches a repo's wait; rate limits make the client wait and
 // retry. Each pull request that changed goes to syncPullRequest. With each open
-// list the CI rollup and reviews of the open linked pull requests are read. It runs in the
+// list the CI rollup and reviews of the open linked pull requests are read, and
+// write-back writes what its toggles ask for (github-write-back.ts). It runs in the
 // server process beside the sweeps (ADR 0011) and stops cleanly on shutdown.
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { fetchCiRollup, forgetOldCommits, storeCiRollup } from "./ci-rollup.ts";
@@ -12,7 +13,8 @@ import type { Database } from "./db/index.ts";
 import { githubConnections, pullRequests, watchedRepos } from "./db/schema.ts";
 import { createGitHubClient, type GitHubClient, githubApiUrl } from "./github.ts";
 import { installationToken } from "./github-apps.ts";
-import type { GitHubConnectionContext } from "./github-connections.ts";
+import { type GitHubConnectionContext, writeBackToggles } from "./github-connections.ts";
+import { createWriteBack } from "./github-write-back.ts";
 import { openLinkedHeads } from "./pull-request-rows.ts";
 import { type GitHubPull, syncPullRequest } from "./pull-requests.ts";
 import { fetchChangeRequests, forgetOldReviews, storeChangeRequests } from "./rework.ts";
@@ -35,7 +37,9 @@ export interface PollResult {
   ciChanged: number;
   /** Pull requests whose change requests changed. */
   reviewsChanged: number;
-  /** Lists that failed, and `<repo>#<number> CI` or `reviews`, with why; the next due time still applies. */
+  /** Back-link comments and commit statuses written to GitHub. */
+  written: number;
+  /** Lists that failed, and `<repo>#<number> CI`, `reviews`, `comments` or `statuses`, with why; the next due time still applies. */
   failed: { list: string; error: unknown }[];
 }
 
@@ -43,6 +47,8 @@ export interface PullRequestPollerOptions {
   clock?: () => Date;
   /** How the GitHub client waits out rate limits; defaults to a timer. */
   sleep?: (ms: number) => Promise<void>;
+  /** Where write-back's links point: the issue at <publicUrl>/issues/<key>. */
+  publicUrl?: string | undefined;
 }
 
 export interface PullRequestPoller {
@@ -121,12 +127,23 @@ export function createPullRequestPoller(
       credential: credential(row),
       baseUrl: ctx.apiUrl ?? githubApiUrl(env),
       now: () => clock().getTime(),
+      // Read at each write, so a toggle turned off counts at once.
+      writeBack: () => {
+        const current = db
+          .select()
+          .from(githubConnections)
+          .where(eq(githubConnections.id, row.id))
+          .get();
+        return current ? writeBackToggles(current) : { comments: false, statuses: false };
+      },
       ...(ctx.fetch ? { fetch: ctx.fetch } : {}),
       ...(options.sleep ? { sleep: options.sleep } : {}),
     });
     clients.set(row.id, { version, client });
     return client;
   }
+
+  const writeBack = createWriteBack(db, ctx, { clock, clientFor, publicUrl: options.publicUrl });
 
   async function pollList(
     client: GitHubClient,
@@ -226,6 +243,7 @@ export function createPullRequestPoller(
       synced: 0,
       ciChanged: 0,
       reviewsChanged: 0,
+      written: 0,
       failed: [],
     };
     for (const { connection, repo } of watchedByConnection(db)) {
@@ -244,6 +262,9 @@ export function createPullRequestPoller(
           if (which === "open") {
             intervals.push(await pollCi(connection, repo, result));
             intervals.push(await pollReviews(connection, repo, result));
+            const { written, failed } = await writeBack(repo);
+            result.written += written;
+            result.failed.push(...failed);
           }
           const wait = Math.max(...intervals) * 1000;
           if (wait > every) due.set(key, now + wait);
@@ -270,10 +291,12 @@ export function startPullRequestPoller(
   {
     everyMs = POLL_TICK_MS,
     clock,
+    publicUrl,
     onError = (err: unknown) => console.error("Pull request poll failed:", err),
   }: {
     everyMs?: number;
     clock?: () => Date;
+    publicUrl?: string;
     onError?: (err: unknown) => void;
   } = {},
 ): () => Promise<void> {
@@ -299,7 +322,11 @@ export function startPullRequestPoller(
       timer.unref();
       waits.add(cancel);
     });
-  const poller = createPullRequestPoller(db, ctx, { sleep, ...(clock ? { clock } : {}) });
+  const poller = createPullRequestPoller(db, ctx, {
+    sleep,
+    publicUrl,
+    ...(clock ? { clock } : {}),
+  });
   const tick = () => {
     if (stopped || running) return;
     running = poller

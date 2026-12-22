@@ -41,7 +41,8 @@ const MEANINGS: Record<ErrorCode, string> = {
   secret_env_missing: "The env: secret's variable is not set on the server.",
   origin_not_allowed: "The request's Origin is not allowed.",
   rate_limited: "Too many bad tokens from this client; wait and retry.",
-  github_read_only: "Ashlog only reads from GitHub while write-back is off.",
+  github_read_only:
+    "Ashlog only reads from GitHub, except what a connection's write-back toggles allow.",
   github_failed: "GitHub refused or failed a request; the message has its status.",
   github_token_refused:
     "A GitHub token was refused for a connection: not a personal access token, refused by GitHub, or a fine-grained token with write permissions or no expiry.",

@@ -168,6 +168,8 @@ export {
   GitHubError,
   type GitHubResponse,
   githubApiUrl,
+  WRITE_BACK_FEATURES,
+  type WriteBackFeature,
 } from "./github.ts";
 export {
   appJwt,
@@ -199,6 +201,12 @@ export {
   removeGitHubConnection,
   replaceGitHubConnectionToken,
 } from "./github-connections.ts";
+export {
+  type GitHubWriteBackInput,
+  GitHubWriteBackSchema,
+  setGitHubWriteBack,
+  WRITE_RETRY_MS,
+} from "./github-write-back.ts";
 export {
   HAND_BACK_OUTCOMES,
   type HandBackInput,
