@@ -50,6 +50,7 @@ describe("AshlogError", () => {
       "origin_not_allowed",
       "outside_held_issue",
       "parent_cycle",
+      "payload_too_large",
       "person_only",
       "question_closed",
       "questions_open",
@@ -64,6 +65,7 @@ describe("AshlogError", () => {
       "unauthorized",
       "update_too_long",
       "validation_failed",
+      "webhook_refused",
     ]);
   });
 });

@@ -4,6 +4,7 @@ import { ShieldAlert, TriangleAlert } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { api, ok } from "@/lib/api.ts";
 import { AppActions, CreateAppForm } from "./github-app.tsx";
+import { GitHubWebhooks } from "./github-webhooks.tsx";
 import {
   buttonClass,
   InlineError,
@@ -23,6 +24,8 @@ export const connectionsQuery = queryOptions({
   queryKey: ["github", "connections"],
   queryFn: async () =>
     (await ok<{ connections: Connection[] }>(await api.github.connections.$get())).connections,
+  // A webhook delivery is no board's change, so nothing announces it: look for it.
+  refetchInterval: (query) => (query.state.data?.some((c) => c.webhooks) ? 5_000 : false),
 });
 
 const dateOf = (iso: string) =>
@@ -157,6 +160,7 @@ function ConnectionRow({ connection }: { connection: Connection }) {
       {connection.repos.length > 0 && (
         <p className="text-xs text-muted-foreground">{connection.repos.join(", ")}</p>
       )}
+      {app && <GitHubWebhooks connection={connection} />}
       {replacing ? (
         <form onSubmit={submit} aria-label={`Replace ${name}`} className="flex flex-col gap-3">
           <TokenField

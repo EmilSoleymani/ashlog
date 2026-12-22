@@ -9,7 +9,14 @@
 // creates the App at once (as if the person clicked "Create GitHub App") and
 // redirects back with a code; /apps/{slug}/installations/new installs it on
 // every repo of its owner. JWTs and installation tokens are checked for real.
-import { createHash, generateKeyPairSync, randomBytes, verify } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+  verify,
+} from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -68,6 +75,12 @@ export interface FakeGitHub {
   addReview: (fullName: string, pull: number, review: Json) => void;
   addCheckRun: (fullName: string, sha: string, run: Json) => void;
   addStatus: (fullName: string, sha: string, status: Json) => void;
+  /** A webhook delivery as GitHub would send it: the body and headers to post, signed with `secret`. */
+  delivery: (
+    event: string,
+    payload: unknown,
+    secret: string,
+  ) => { body: string; headers: Record<string, string> };
   /** Lets GET /user and GET /user/repos answer for this token (others get 401). */
   addToken: (token: string, info: FakeToken) => void;
   /** The next request (whatever it is) gets this answer instead. */
@@ -370,6 +383,19 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     },
     addStatus(fullName, sha, status) {
       list(repoOf(fullName).statuses, sha).push({ id: nextId++, ...status });
+    },
+    delivery(event, payload, secret) {
+      const body = JSON.stringify(payload);
+      const signature = createHmac("sha256", secret).update(body).digest("hex");
+      return {
+        body,
+        headers: {
+          "content-type": "application/json",
+          "x-github-event": event,
+          "x-github-delivery": randomUUID(),
+          "x-hub-signature-256": `sha256=${signature}`,
+        },
+      };
     },
     addToken(token, info) {
       tokens.set(token, info);

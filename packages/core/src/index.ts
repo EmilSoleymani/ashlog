@@ -190,6 +190,7 @@ export {
   type AddGitHubConnectionInput,
   AddGitHubConnectionSchema,
   addGitHubConnection,
+  GITHUB_WEBHOOK_PATH,
   type GitHubConnection,
   type GitHubConnectionContext,
   GitHubConnectionSchema,
@@ -199,6 +200,21 @@ export {
   removeGitHubConnection,
   replaceGitHubConnectionToken,
 } from "./github-connections.ts";
+export {
+  disableGitHubWebhooks,
+  type EnabledGitHubWebhooks,
+  EnabledGitHubWebhooksSchema,
+  type EnableGitHubWebhooksInput,
+  EnableGitHubWebhooksSchema,
+  enableGitHubWebhooks,
+  GITHUB_WEBHOOK_EVENTS,
+  type GitHubChange,
+  type GitHubDelivery,
+  MAX_WEBHOOK_BYTES,
+  onGitHubChange,
+  REPLAY_KEEP_DAYS,
+  receiveGitHubWebhook,
+} from "./github-webhooks.ts";
 export {
   HAND_BACK_OUTCOMES,
   type HandBackInput,

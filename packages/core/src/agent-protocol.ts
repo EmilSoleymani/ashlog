@@ -47,6 +47,9 @@ const MEANINGS: Record<ErrorCode, string> = {
     "A GitHub token was refused for a connection: not a personal access token, refused by GitHub, or a fine-grained token with write permissions or no expiry.",
   github_app_refused:
     "A GitHub App setup was refused: its setup link expired or was used, or GitHub refused the code.",
+  webhook_refused:
+    "A GitHub webhook delivery without a valid signature was dropped; only GitHub calls that route.",
+  payload_too_large: "The request body is larger than the route takes.",
   repo_not_reachable: "No GitHub connection reaches that repo, so a board cannot watch it.",
   ci_reporting_taken:
     "Another board already reports CI failures for that repo; only one board may per repo.",
