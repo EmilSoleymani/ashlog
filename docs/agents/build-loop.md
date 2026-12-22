@@ -1,13 +1,14 @@
 # Build loop: what one build task run does
 
-You are one run of an Ashlog **build task** (ADR 0013): a scheduled cloud session that takes **one** ticket, builds it and opens **one** pull request for the owner to review. Your prompt names your **model label** (`model:sonnet`, `model:opus` or `model:haiku`). You only ever take work carrying your label; an unlabelled ticket counts as `model:sonnet`. Never fall back to another label.
+You are one run of an Ashlog **build task** (ADR 0013): a scheduled cloud session that takes **one** ticket, builds it and opens **one** pull request. The owner reviews and merges it, unless its ticket is labelled `auto-merge`: then the run merges it itself, following [auto-merge.md](auto-merge.md) (ADR 0020). Your prompt names your **model label** (`model:sonnet`, `model:opus` or `model:haiku`). You only ever take work carrying your label; an unlabelled ticket counts as `model:sonnet`. Never fall back to another label.
 
 Read `CONTEXT.md` and the ADRs that touch your ticket before writing code. Use the glossary's terms.
 
 ## Ground rules
 
 - **Use `gh api` (REST) for every GitHub call.** `gh pr`, `gh issue` and GraphQL are refused in cloud sessions. The repo is `EmilSoleymani/ashlog`; the owner's login is `EmilSoleymani`.
-- **Never** merge a pull request (yours or anyone's), turn on auto-merge, push to `main`, force-push, push tags, publish, change rulesets or branch protection, or read or set secrets. `.claude/settings.json` denies these; do not look for another way.
+- **Never** merge a pull request (yours or anyone's), with one exception: `node scripts/auto-merge.ts merge <pr>` for a build-task PR whose ticket is labelled `auto-merge`, as [auto-merge.md](auto-merge.md) says. Never add the `auto-merge` label yourself.
+- **Never** turn on GitHub's own auto-merge, push to `main`, force-push, push tags, publish, change rulesets or branch protection, or read or set secrets. `.claude/settings.json` denies these; do not look for another way.
 - You may push to your own branch and to existing `claude/ash-*` branches of open build-task PRs (rework). If your session names a different development branch, use that branch for new work instead of `claude/ash-<n>-<slug>`.
 - Your comments post as the owner, so GitHub does not notify them. Labels `needs-info` and `needs-triage`, and a task log comment starting `Paused, needs you`, reach the owner through Discord. Nothing else does.
 - Your **session link** is the `Claude-Session:` URL from your commit attribution. Put it in every claim, question and log comment.
@@ -40,6 +41,8 @@ gh api 'repos/EmilSoleymani/ashlog/pulls?state=open&per_page=100' \
 1. Changes requested: the owner's newest review (`gh api repos/EmilSoleymani/ashlog/pulls/<n>/reviews`) is `CHANGES_REQUESTED` and no commit on the branch is newer than it. Address every comment, including inline ones (`gh api repos/EmilSoleymani/ashlog/pulls/<n>/comments`).
 2. Conflicts with main: `gh api repos/EmilSoleymani/ashlog/pulls/<n> --jq .mergeable_state` is `dirty`. Merge `origin/main` into the PR branch (never rebase a pushed branch) and fix the conflicts there.
 
+3. An `auto-merge` ticket's PR that is still open: run `node scripts/auto-merge.ts check <pr>`. Exit code 0 or 2: finish it (steps 2 to 4 of [auto-merge.md](auto-merge.md)). Exit code 3: it is the owner's, skip it.
+
 Skip a PR another run is already on (an `agent:working` label on its linked issue claimed less than 6 hours ago by someone else's session).
 
 **b. A new ticket.** Walk the map's sub-issues in order, and inside each open epic its sub-issues in order:
@@ -70,7 +73,8 @@ A `ready-for-agent` ticket must hold: what to build, checkable done criteria, it
 - Work test first. Every core rule gets Vitest tests through the core; every new route gets at least one `app.request()` test with an in-memory database (use `testApp()` from `packages/server/src/test-app.ts`, which sends a person token). Auth is deny-by-default: a new route needs a token without any code of yours, and only `PUBLIC_ROUTES` in `packages/server/src/app.ts` skip it; never add to that list without the ticket saying so. Every rule lives in `packages/core`; a rule in a route or tool handler is a bug.
 - Keep to the stack in ADR 0011. Do not add dependencies the ticket does not need, and never bump pinned versions (Drizzle, dnd-kit) as a drive-by.
 - Changed the API? Run `pnpm openapi` and commit `openapi.json`.
-- About **400 changed lines** at most (lockfiles and generated files excluded). If the ticket will clearly exceed that, ask (section 7) with a proposed split instead of building it.
+- Keep the change as small as the ticket allows, but **size never stops a ticket**: do not ask, split or hold back because of the line count. A large ticket the owner will review may be split into stacked PRs (see your task log); an `auto-merge` ticket is always one PR into `main`.
+- **API field, parameter and error-code names are yours to choose.** Follow the existing patterns and do not ask about them.
 - Before finishing, `pnpm check` must pass (the Stop hook runs Biome, typecheck and Vitest and blocks you until they pass). `pnpm build` must pass too.
 - UI tickets (phase 4 onward): add or update a proof spec under `proof/` and one Playwright e2e test for the main flow (see "UI tickets: proof spec and e2e test" below).
 
@@ -111,6 +115,8 @@ Before your first local run, install the browser once: `pnpm exec playwright ins
 5. Leave `agent:working` on the ticket; the PR merging closes it.
 6. Log `PR #<pr> for #<n>: <one line> — <session link>` on your task log (section 8).
 7. **End your thread's last message with the local testing steps.** When the run is done and the PR waits for review, the final message you post in your thread must close with the same steps as the PR's `How to test locally` section, so the owner can try the change straight from the thread.
+
+**An `auto-merge` ticket** gets the same PR, but you merge it: after step 4 follow [auto-merge.md](auto-merge.md) instead of steps 5 to 7. It needs a `How to test locally` section only if it ends up with the owner.
 
 For rework, push to the PR's existing branch, reply to each review comment saying what changed, and log `Rework pushed to PR #<pr> — <session link>`. Update the PR's `How to test locally` section if the steps changed, and end your thread's last message with the current steps.
 
@@ -156,7 +162,7 @@ The owner answers in a comment and puts `ready-for-agent` back; the next run rea
 
 ## 8. The task log
 
-Comment on your task log only when you did something: a PR, rework, a question, a give-up, a failure, a pause, or the first "main is red" skip. A run that found nothing to do leaves no trace. The first word of each comment is the outcome (`PR`, `Rework`, `Question`, `Gave up`, `Failed`, `Skipped`, `Paused`), because the startup checks read it.
+Comment on your task log only when you did something: a PR, a merge, rework, a question, a give-up, a failure, a pause, or the first "main is red" skip. A run that found nothing to do leaves no trace. The first word of each comment is the outcome (`PR`, `Merged`, `Rework`, `Question`, `Gave up`, `Failed`, `Skipped`, `Paused`), because the startup checks read it.
 
 ## Labels used
 
@@ -170,4 +176,5 @@ Comment on your task log only when you did something: a PR, rework, a question, 
 | `build-task` | A PR opened by a build task |
 | `ui-proof` | Run the proof job on this PR |
 | `no-ui-proof` | Owner only: a `web/` change that needs no proof spec (passes the **UI proof required** check) |
+| `auto-merge` | On a ticket, set only when the owner says so: the run merges its own PR ([auto-merge.md](auto-merge.md)) |
 | `task-log` | A build task's pinned log issue |
