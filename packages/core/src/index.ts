@@ -229,6 +229,13 @@ export {
   listIssues,
 } from "./issue-list.ts";
 export {
+  type IssueRepo,
+  IssueRepoSchema,
+  REPOS_SOURCES,
+  type ReposSource,
+} from "./issue-repo-rows.ts";
+export { IssueReposInputSchema, REPOS_MAX } from "./issue-repos.ts";
+export {
   type IssueRow,
   type IssueRowPage,
   IssueRowSchema,

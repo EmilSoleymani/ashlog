@@ -8,6 +8,7 @@ import {
   DescriptionEditor,
   IssueMenu,
   LabelsField,
+  ReposField,
   SelectField,
   StatusField,
   TitleEditor,
@@ -149,6 +150,9 @@ export function Fields({ issue, modal }: { issue: IssueDetail; modal: boolean })
       </Field>
       <Field label="Labels">
         <LabelsField issue={issue} />
+      </Field>
+      <Field label="Repos">
+        <ReposField issue={issue} />
       </Field>
       <Field label="Parent">
         <ParentField issue={issue} link={(key) => <IssueLink issueKey={key} modal={modal} />} />

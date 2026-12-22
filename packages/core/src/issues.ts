@@ -26,6 +26,7 @@ import {
   validationFailed,
 } from "./errors.ts";
 import { checkWrite } from "./held-issue.ts";
+import { IssueRepoSchema, REPOS_SOURCES, reposByIssue } from "./issue-repo-rows.ts";
 import { labelNamesByIssue } from "./labels.ts";
 import { checkParent } from "./parent-rules.ts";
 import { QuestionSchema, questionsByIssue } from "./question-rows.ts";
@@ -81,6 +82,10 @@ export const IssueSchema = z.object({
   parentKey: z.string().nullable(),
   /** The names of its labels, sorted. */
   labels: z.array(z.string()),
+  /** Its effective repos: its own list, else its nearest ancestor's, else the board's default repo. */
+  repos: z.array(IssueRepoSchema),
+  /** set on the issue, inherited from an ancestor, the board default, or none at all. */
+  reposSource: z.enum(REPOS_SOURCES),
   /** Computed on every read: some issue it is blocked by is still open. */
   blocked: z.boolean(),
   /** Who holds it and since when; null when nobody does. */
@@ -184,7 +189,15 @@ export const issueFields = {
 
 type IssueRow = Omit<
   Issue,
-  "key" | "labels" | "parentKey" | "blocked" | "claim" | "pullRequests" | "questions"
+  | "key"
+  | "labels"
+  | "parentKey"
+  | "blocked"
+  | "claim"
+  | "pullRequests"
+  | "questions"
+  | "repos"
+  | "reposSource"
 > & {
   parentNumber: number | null;
   blocked: number | boolean;
@@ -216,6 +229,7 @@ export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
   const names = labelNamesByIssue(db, ids);
   const pulls = pullRequestsByIssue(db, ids);
   const asked = questionsByIssue(db, ids);
+  const repos = reposByIssue(db, ids);
   return rows.map(
     ({
       parentNumber,
@@ -244,6 +258,8 @@ export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
       labels: names.get(row.id) ?? [],
       pullRequests: pulls.get(row.id) ?? [],
       questions: asked.get(row.id) ?? [],
+      repos: repos.get(row.id)?.repos ?? [],
+      reposSource: repos.get(row.id)?.reposSource ?? "none",
     }),
   );
 }
