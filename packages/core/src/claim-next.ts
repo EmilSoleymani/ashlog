@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, ne, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { recordActivity } from "./activity.ts";
 import type { Actor } from "./actors.ts";
@@ -9,13 +9,14 @@ import type { Database } from "./db/index.ts";
 import { boards, columns, issues, MODEL_TIERS } from "./db/schema.ts";
 import { AshlogError } from "./errors.ts";
 import { effectiveModelTier, getIssue, IssueSchema, issueFields, parse } from "./issues.ts";
+import { ReworkReviewSchema, reworkReviews } from "./pull-request-rows.ts";
 import { QuestionSchema } from "./question-rows.ts";
 import { requireAgent, requireRun } from "./runs.ts";
 
 // Claim next (CONTEXT.md: Claim next, Pickable; ADR 0003, ADR 0008). The one
 // call an agent run makes to get work: in a single transaction the server picks
-// the highest-ranked pickable issue on the boards the run names, claims it for
-// the run and moves it to In progress. A run holds at most one claim.
+// the highest-ranked pickable issue on the boards the run names, rework before
+// fresh issues (ADR 0007), claims it for the run and moves it to In progress. A run holds at most one claim.
 
 const BOARDS_MAX = 50;
 
@@ -39,6 +40,8 @@ export const ClaimNextResultSchema = z.object({
   comments: z.array(NewCommentSchema),
   /** Questions answered since the issue's last done hand-back, oldest first: the decisions to build on. */
   answeredQuestions: z.array(QuestionSchema),
+  /** For rework, the changes-requested reviews since the last done hand-back, oldest first, each with its pull request; else empty. */
+  reviews: z.array(ReworkReviewSchema),
   /** What happened, in a sentence. */
   message: z.string(),
 });
@@ -50,11 +53,13 @@ const HINT = `boards: 1-${BOARDS_MAX} board keys; modelTiers: optional, any of $
 const OPEN = sql`not in ('done', 'canceled')`;
 
 // Pickable (CONTEXT.md). An archived child or blocker still counts as open
-// until it is closed, as everywhere else. The In review + needs rework case
-// arrives with GitHub (phase 5).
+// until it is closed, as everywhere else.
 const pickable = [
   eq(issues.readiness, "ready_for_agent"),
-  eq(columns.category, "todo"),
+  or(
+    eq(columns.category, "todo"),
+    and(eq(columns.category, "in_review"), sql`${issueFields.needsRework} = 1`),
+  ),
   sql`${issueFields.blocked} = 0`,
   isNull(issues.claimActorKind),
   isNull(issues.archivedAt),
@@ -64,16 +69,17 @@ const pickable = [
     where ch.parent_id = ${issues.id} and cc.category ${OPEN})`,
 ];
 
-/** Rework comes before fresh issues (ADR 0007): phase 5 adds its order term here. Until then every issue is fresh. */
-const reworkFirst: SQL[] = [];
+/** Rework comes before fresh issues (ADR 0007), also when a send-back put it in Todo. */
+const reworkFirst = desc(issueFields.needsRework);
 
 /** Frontier, then Standard, then Light. */
 const tierOrder = sql`case ${effectiveModelTier} when 'frontier' then 0 when 'standard' then 1 else 2 end`;
 
 /**
- * Claims the next pickable issue for the run the actor carries. Without tiers
- * the highest rank across the named boards wins; with tiers only issues of
- * those tiers count, higher tier first, then rank. A run that already holds a
+ * Claims the next pickable issue for the run the actor carries. Issues that need
+ * rework come before fresh ones. Then, without tiers the highest rank across the
+ * named boards wins; with tiers only issues of those tiers count, rework too,
+ * higher tier first, then rank. A run that already holds a
  * claim is refused. When nothing is pickable the result carries no issue and
  * the code nothing_pickable.
  */
@@ -118,12 +124,7 @@ export function claimNext(
             tiers ? inArray(effectiveModelTier, tiers) : undefined,
           ),
         )
-        .orderBy(
-          ...reworkFirst,
-          ...(tiers ? [asc(tierOrder)] : []),
-          desc(issues.rank),
-          asc(issues.id),
-        )
+        .orderBy(reworkFirst, ...(tiers ? [asc(tierOrder)] : []), desc(issues.rank), asc(issues.id))
         .get();
       const tierText = tiers ? ` of tier ${tiers.join(", ")}` : "";
       if (!next) {
@@ -132,6 +133,7 @@ export function claimNext(
           issue: null,
           comments: [],
           answeredQuestions: [],
+          reviews: [],
           message: `No issue${tierText} is pickable on ${query.boards.join(", ")}.`,
         };
       }
@@ -162,6 +164,7 @@ export function claimNext(
         .from(issues)
         .where(eq(issues.id, issue.id))
         .get();
+      const reviews = reworkReviews(db, issue.id, since?.at ?? null);
       return {
         code: "claimed" as const,
         issue: claimed,
@@ -172,7 +175,12 @@ export function claimNext(
         answeredQuestions: claimed.questions.filter(
           (q) => q.answer !== null && (since?.at == null || q.answer.at > since.at),
         ),
-        message: `Claimed ${claimed.key} for run ${runId}.`,
+        reviews,
+        message: `Claimed ${claimed.key} for run ${runId}.${
+          reviews.length > 0
+            ? " It needs rework: address the reviews on its existing pull requests, then hand back done again."
+            : ""
+        }`,
       };
     },
     { behavior: "immediate" },

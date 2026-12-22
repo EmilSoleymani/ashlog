@@ -4,7 +4,7 @@
 // list is fetched on its own, so a merge shows within a minute. A longer x-poll-interval
 // from GitHub stretches a repo's wait; rate limits make the client wait and
 // retry. Each pull request that changed goes to syncPullRequest. With each open
-// list the CI rollup of the open linked pull requests is read. It runs in the
+// list the CI rollup and reviews of the open linked pull requests are read. It runs in the
 // server process beside the sweeps (ADR 0011) and stops cleanly on shutdown.
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { fetchCiRollup, forgetOldCommits, storeCiRollup } from "./ci-rollup.ts";
@@ -15,6 +15,7 @@ import { installationToken } from "./github-apps.ts";
 import type { GitHubConnectionContext } from "./github-connections.ts";
 import { openLinkedHeads } from "./pull-request-rows.ts";
 import { type GitHubPull, syncPullRequest } from "./pull-requests.ts";
+import { fetchChangeRequests, forgetOldReviews, storeChangeRequests } from "./rework.ts";
 
 export const OPEN_POLL_MS = 60_000;
 export const CLOSED_POLL_MS = 5 * 60_000;
@@ -32,7 +33,9 @@ export interface PollResult {
   synced: number;
   /** CI rollups that changed. */
   ciChanged: number;
-  /** Lists that failed, and `<repo>#<number> CI`, with why; the next due time still applies. */
+  /** Pull requests whose change requests changed. */
+  reviewsChanged: number;
+  /** Lists that failed, and `<repo>#<number> CI` or `reviews`, with why; the next due time still applies. */
   failed: { list: string; error: unknown }[];
 }
 
@@ -191,8 +194,40 @@ export function createPullRequestPoller(
     return longest;
   }
 
+  /** Reads the reviews of a repo's open linked pull requests; one that fails does not stop the rest. */
+  async function pollReviews(
+    connection: ConnectionRow,
+    repo: string,
+    result: PollResult,
+  ): Promise<number> {
+    const client = clientFor(connection);
+    const pulls = openLinkedHeads(db, repo);
+    let longest = 0;
+    for (const { id, number } of pulls) {
+      try {
+        const { changeRequests, pollInterval } = await fetchChangeRequests(client, repo, number);
+        longest = Math.max(longest, pollInterval);
+        if (storeChangeRequests(db, id, changeRequests)) result.reviewsChanged++;
+      } catch (error) {
+        result.failed.push({ list: `${repo}#${number} reviews`, error });
+      }
+    }
+    forgetOldReviews(
+      client,
+      repo,
+      pulls.map((p) => p.number),
+    );
+    return longest;
+  }
+
   async function poll(): Promise<PollResult> {
-    const result: PollResult = { polled: [], synced: 0, ciChanged: 0, failed: [] };
+    const result: PollResult = {
+      polled: [],
+      synced: 0,
+      ciChanged: 0,
+      reviewsChanged: 0,
+      failed: [],
+    };
     for (const { connection, repo } of watchedByConnection(db)) {
       for (const which of ["open", "closed"] as const) {
         const list = `${repo} ${which}`;
@@ -205,8 +240,12 @@ export function createPullRequestPoller(
         try {
           const { synced, pollInterval } = await pollList(clientFor(connection), repo, which);
           result.synced += synced;
-          const ciInterval = which === "open" ? await pollCi(connection, repo, result) : 0;
-          const wait = Math.max(pollInterval, ciInterval) * 1000;
+          const intervals = [pollInterval];
+          if (which === "open") {
+            intervals.push(await pollCi(connection, repo, result));
+            intervals.push(await pollReviews(connection, repo, result));
+          }
+          const wait = Math.max(...intervals) * 1000;
           if (wait > every) due.set(key, now + wait);
         } catch (error) {
           result.failed.push({ list, error });

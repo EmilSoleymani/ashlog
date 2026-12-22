@@ -27,7 +27,7 @@ import { checkWrite } from "./held-issue.ts";
 import { IssueRepoSchema, REPOS_SOURCES, reposByIssue } from "./issue-repo-rows.ts";
 import { labelNamesByIssue } from "./labels.ts";
 import { checkParent } from "./parent-rules.ts";
-import { linkedPullRequestsByIssue, PullRequestSchema } from "./pull-request-rows.ts";
+import { linkedPullRequestsByIssue, needsRework, PullRequestSchema } from "./pull-request-rows.ts";
 import { QuestionSchema, questionsByIssue } from "./question-rows.ts";
 import { rankBetween } from "./rank.ts";
 
@@ -87,6 +87,8 @@ export const IssueSchema = z.object({
   reposSource: z.enum(REPOS_SOURCES),
   /** Computed on every read: some issue it is blocked by is still open. */
   blocked: z.boolean(),
+  /** Computed on every read: an open linked pull request got changes requested since its last done hand-back. */
+  needsRework: z.boolean(),
   /** Who holds it and since when; null when nobody does. */
   claim: ClaimSchema.nullable(),
   /** The URLs of its linked pull requests, however they were linked, oldest first. */
@@ -175,6 +177,7 @@ export const issueFields = {
   blocked: sql<number>`exists (select 1 from issue_links l
     join issues b on b.id = l.blocker_id join columns c on c.id = b.column_id
     where l.issue_id = ${issues.id} and c.category not in ('done', 'canceled'))`,
+  needsRework,
   claimKind: issues.claimActorKind,
   claimId: issues.claimActorId,
   claimRunId: issues.claimRunId,
@@ -194,6 +197,7 @@ type IssueRow = Omit<
   | "labels"
   | "parentKey"
   | "blocked"
+  | "needsRework"
   | "claim"
   | "pullRequests"
   | "linkedPullRequests"
@@ -203,6 +207,7 @@ type IssueRow = Omit<
 > & {
   parentNumber: number | null;
   blocked: number | boolean;
+  needsRework: number | boolean;
   claimKind: Claim["kind"] | null;
   claimId: string | null;
   claimRunId: number | null;
@@ -221,6 +226,7 @@ export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
     ({
       parentNumber,
       blocked,
+      needsRework,
       claimKind,
       claimId,
       claimRunId,
@@ -231,6 +237,7 @@ export function withKeys(db: Database, rows: IssueRow[]): Issue[] {
       key: `${row.boardKey}-${row.number}`,
       ...row,
       blocked: Boolean(blocked),
+      needsRework: Boolean(needsRework),
       claim:
         claimKind && claimId && claimedAt
           ? {

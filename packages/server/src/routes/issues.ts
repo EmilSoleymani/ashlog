@@ -107,6 +107,10 @@ export const IssueSchema = CoreIssueSchema.extend({
   blocked: CoreIssueSchema.shape.blocked.clone().openapi({
     description: "Computed on every read: some issue it is blocked by is still open",
   }),
+  needsRework: CoreIssueSchema.shape.needsRework.clone().openapi({
+    description:
+      "Computed on every read: changes were requested on an open linked pull request since the last done hand-back",
+  }),
   claim: ClaimSchema.nullable().openapi({
     description: "Who holds the issue and since when; null when nobody does",
   }),
@@ -343,6 +347,11 @@ export const ListIssuesQuery = z.object({
   blocked: ListIssuesSchema.shape.blocked
     .clone()
     .openapi(query("blocked", "true: only Blocked issues; false: only issues that are not")),
+  needsRework: ListIssuesSchema.shape.needsRework
+    .clone()
+    .openapi(
+      query("needsRework", "true: only issues that need rework; false: only issues that do not"),
+    ),
   labelMatch: ListIssuesSchema.shape.labelMatch
     .clone()
     .openapi(
@@ -521,6 +530,11 @@ const ListIssueRowsQuery = z.object({
         "epic",
         "Only this epic's group (the epic and its issues), by key; repeat it for several. A key that is not an epic on this board matches nothing",
       ),
+    ),
+  needsRework: ListIssueRowsSchema.shape.needsRework
+    .clone()
+    .openapi(
+      query("needsRework", "true: only issues that need rework; false: only issues that do not"),
     ),
   limit: ListIssueRowsSchema.shape.limit.clone().openapi(query("limit", "Rows per page, 1-100")),
   cursor: ListIssueRowsSchema.shape.cursor

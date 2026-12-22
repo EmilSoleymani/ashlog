@@ -77,10 +77,11 @@ const claimNextRoute = createRoute({
   path: "/runs/claim-next",
   summary: "Claim the next pickable issue for the run the call carries",
   description:
-    "In one step: picks the highest-ranked pickable issue on the named boards (only the " +
+    "In one step: picks the highest-ranked pickable issue on the named boards, rework before " +
+    "fresh issues (only the " +
     "named model tiers when given, higher tier first, never falling back), claims it for " +
     "the run and moves it to In progress. Returns the comments made since its last done " +
-    "hand-back, marked new. A run holds one claim at a time.",
+    "hand-back, marked new, and for rework the reviews that asked for changes. A run holds one claim at a time.",
   request: {
     body: { required: true, content: { "application/json": { schema: ClaimNextSchema } } },
   },

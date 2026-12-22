@@ -55,6 +55,10 @@ export const ListIssuesSchema = z.object({
   blocked: z
     .union([z.boolean(), z.enum(["true", "false"]).transform((b) => b === "true")])
     .optional(),
+  /** true: only issues that need rework; false: only issues that do not. */
+  needsRework: z
+    .union([z.boolean(), z.enum(["true", "false"]).transform((b) => b === "true")])
+    .optional(),
   /** true: archived issues, and the issues of an archived board, are listed too. */
   includeArchived: z
     .union([z.boolean(), z.enum(["true", "false"]).transform((b) => b === "true")])
@@ -110,6 +114,9 @@ export function issueFilters(query: IssueFilters): SQL[] {
   if (query.blocked !== undefined) {
     where.push(sql`${issueFields.blocked} = ${query.blocked ? 1 : 0}`);
   }
+  if (query.needsRework !== undefined) {
+    where.push(sql`${issueFields.needsRework} = ${query.needsRework ? 1 : 0}`);
+  }
   return where;
 }
 
@@ -122,7 +129,7 @@ export function listIssues(db: Database, boardKey: string, input: ListIssuesInpu
   const query = parse(
     ListIssuesSchema,
     input,
-    `Filters are status (a column id), statusCategory, type, readiness, modelTier, blocked, includeArchived (both true or false) and label (labelMatch all or any); limit is 1-${PAGE_MAX}.`,
+    `Filters are status (a column id), statusCategory, type, readiness, modelTier, blocked, needsRework, includeArchived (all three true or false) and label (labelMatch all or any); limit is 1-${PAGE_MAX}.`,
   );
   // An archived board's issues are hidden like archived issues are.
   if (board.archivedAt !== null && !query.includeArchived) return { issues: [], nextCursor: null };

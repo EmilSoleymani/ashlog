@@ -126,7 +126,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       return repo.pulls.find((p) => p.number === Number(id));
     }
     if (kind === "pulls" && sub === "reviews" && parts.length === 6) {
-      return repo.reviews.get(Number(id)) ?? [];
+      return pageOf(repo.reviews.get(Number(id)) ?? [], query);
     }
     if (kind === "commits" && id !== undefined && parts.length === 6) {
       if (sub === "check-runs") {
