@@ -328,6 +328,17 @@ export {
   TIMESTAMP_HEADER,
 } from "./notifications.ts";
 export {
+  getPullRequestsInFlight,
+  type InFlightGroup,
+  InFlightGroupSchema,
+  type InFlightIssue,
+  InFlightIssueSchema,
+  type InFlightPullRequest,
+  InFlightPullRequestSchema,
+  type PullRequestsInFlight,
+  PullRequestsInFlightSchema,
+} from "./prs-in-flight.ts";
+export {
   CLOSED_POLL_MS,
   createPullRequestPoller,
   OPEN_POLL_MS,
