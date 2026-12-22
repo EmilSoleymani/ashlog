@@ -4,7 +4,7 @@
 // issues whose keys it names (only keys of boards that watch its repo) and to
 // the run its `Ashlog-Run` trailer names, and records what changed on each
 // linked issue with the actor GitHub. A done hand-back links by URL instead.
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { type Changes, recordActivity } from "./activity.ts";
 import { GITHUB_ACTOR } from "./actors.ts";
 import type { Database } from "./db/index.ts";
@@ -18,6 +18,7 @@ import {
   watchedRepos,
 } from "./db/schema.ts";
 import { getIssue } from "./issues.ts";
+import { findPullRequestRow } from "./pull-request-rows.ts";
 
 export type PullRequestState = (typeof PULL_REQUEST_STATES)[number];
 type LinkSource = (typeof PULL_REQUEST_LINK_SOURCES)[number];
@@ -67,18 +68,6 @@ export function pullRequestState(pull: GitHubPull): PullRequestState {
   return pull.draft ? "draft" : "open";
 }
 
-const findRow = (db: Database, repo: string, number: number): Row | undefined =>
-  db
-    .select()
-    .from(pullRequests)
-    .where(
-      and(
-        eq(sql`lower(${pullRequests.repo})`, repo.toLowerCase()),
-        eq(pullRequests.number, number),
-      ),
-    )
-    .get();
-
 /** owner/name and number of a https://github.com/<owner>/<repo>/pull/<n> URL. */
 function parseUrl(url: string): { repo: string; number: number } {
   const [owner, name, , number] = new URL(url).pathname.split("/").filter(Boolean);
@@ -88,7 +77,7 @@ function parseUrl(url: string): { repo: string; number: number } {
 /** The record of the pull request at a URL, made (not yet synced) when Ashlog has none. */
 export function ensurePullRequest(db: Database, url: string, at: string): number {
   const { repo, number } = parseUrl(url);
-  const found = findRow(db, repo, number);
+  const found = findPullRequestRow(db, repo, number);
   if (found) return found.id;
   return db.insert(pullRequests).values({ repo, number, url, createdAt: at }).returning().get().id;
 }
@@ -157,7 +146,7 @@ export function syncPullRequest(
 ): SyncedPullRequest {
   const at = now.toISOString();
   return db.transaction((): SyncedPullRequest => {
-    const before = findRow(db, repo, pull.number);
+    const before = findPullRequestRow(db, repo, pull.number);
     const trailerRun = runIdInTrailer(pull.body);
     const runId =
       trailerRun !== undefined &&

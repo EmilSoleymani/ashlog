@@ -103,6 +103,13 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     return items;
   }
 
+  /** One page of a list, by the per_page and page of the query. */
+  function pageOf<T>(items: T[], query: URLSearchParams): T[] {
+    const perPage = Number(query.get("per_page") ?? 30);
+    const page = Number(query.get("page") ?? 1);
+    return items.slice((page - 1) * perPage, page * perPage);
+  }
+
   /** What GitHub would answer for a GET, or undefined for a 404. */
   function route(path: string, query: URLSearchParams): unknown {
     const parts = path.split("/").filter(Boolean);
@@ -124,7 +131,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     if (kind === "commits" && id !== undefined && parts.length === 6) {
       if (sub === "check-runs") {
         const runs = repo.checkRuns.get(id) ?? [];
-        return { total_count: runs.length, check_runs: runs };
+        return { total_count: runs.length, check_runs: pageOf(runs, query) };
       }
       if (sub === "status") {
         const statuses = repo.statuses.get(id) ?? [];
@@ -133,7 +140,12 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
           : statuses.some((s) => s.state === "pending") || statuses.length === 0
             ? "pending"
             : "success";
-        return { state, sha: id, total_count: statuses.length, statuses };
+        return {
+          state,
+          sha: id,
+          total_count: statuses.length,
+          statuses: pageOf(statuses, query),
+        };
       }
     }
     return undefined;

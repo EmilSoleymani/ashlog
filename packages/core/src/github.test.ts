@@ -202,3 +202,17 @@ describe("the fake GitHub", () => {
     expect(all.data).toHaveLength(2);
   });
 });
+
+describe("forgetting", () => {
+  it("drops the held answers of matching paths only", async () => {
+    const c = client();
+    const status = `/repos/${REPO}/commits/abc/status`;
+    const pulls = `/repos/${REPO}/pulls`;
+    await c.get(status);
+    await c.get(pulls);
+    c.forget((path) => path === status);
+    expect((await c.get(status)).changed).toBe(true);
+    expect(github.requests.at(-1)?.ifNoneMatch).toBeUndefined();
+    expect((await c.get(pulls)).changed).toBe(false);
+  });
+});

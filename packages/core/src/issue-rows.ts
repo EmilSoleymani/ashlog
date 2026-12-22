@@ -29,6 +29,7 @@ export const IssueRowSchema = IssueSchema.pick({
   parentKey: true,
   blocked: true,
   claim: true,
+  linkedPullRequests: true,
 }).extend({
   /** The keys of the open issues it is blocked by, by key; empty unless it is Blocked. */
   blockedBy: z.array(z.string()),
