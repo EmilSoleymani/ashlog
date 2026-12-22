@@ -94,6 +94,50 @@ describe("watched repos over HTTP", () => {
   });
 });
 
+describe("CI reporting over HTTP", () => {
+  it("turns it on with an ignore list, and refuses a second board naming the first", async () => {
+    const { send } = await setup();
+    await send("POST", "/boards/ASH/repos", { repo: "octo/game" });
+    await send("POST", "/boards/GAME/repos", { repo: "octo/game" });
+    const on = await send("PATCH", "/boards/ASH/repos/octo/game", {
+      reportCi: true,
+      ciIgnore: ["codecov/*"],
+    });
+    expect(on.status).toBe(200);
+    expect(await on.json()).toMatchObject({
+      repo: "octo/game",
+      isDefault: true,
+      reportCi: true,
+      ciIgnore: ["codecov/*"],
+      ciWarning: expect.stringContaining("Only commit statuses are visible"),
+    });
+    const second = await send("PATCH", "/boards/GAME/repos/octo/game", { reportCi: true });
+    expect(second.status).toBe(409);
+    expect(await second.json()).toMatchObject({
+      code: "ci_reporting_taken",
+      message: "Board ASH already reports CI failures for octo/game.",
+    });
+    expect((await send("PATCH", "/boards/GAME/repos/octo/game", {})).status).toBe(400);
+  });
+
+  it("refuses agent tokens", async () => {
+    const { db, send } = await setup();
+    await send("POST", "/boards/ASH/repos", { repo: "octo/game" });
+    const { secret } = createToken(db, DEFAULT_PERSON, { kind: "agent", name: "b", agent: "x" });
+    const bearer = { authorization: `Bearer ${secret}` };
+    const run = await send(
+      "POST",
+      "/runs",
+      { harness: "test", host: "h", sessionLink: "https://claude.ai/s/1" },
+      bearer,
+    );
+    const auth = { ...bearer, "ashlog-run": String(((await run.json()) as { id: number }).id) };
+    const refused = await send("PATCH", "/boards/ASH/repos/octo/game", { reportCi: true }, auth);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: "person_only" });
+  });
+});
+
 describe("issue repos over HTTP", () => {
   it("sets, inherits, marks unwatched and refuses repos the board does not watch", async () => {
     const { send } = await setup();

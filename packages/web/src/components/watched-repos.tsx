@@ -26,14 +26,82 @@ export const watchedReposQuery = (key: string) =>
         .repos,
   });
 
-function RepoRow({ board, repo }: { board: Board; repo: WatchedRepo }) {
+type Update = { default?: true; reportCi?: boolean; ciIgnore?: string[] };
+
+const paramOf = (board: Board, repo: WatchedRepo) => {
   const [owner = "", name = ""] = repo.repo.split("/");
-  const param = { key: board.key, owner, name };
-  const makeDefault = useSettingsWrite(async () =>
-    ok<WatchedRepo>(
-      await api.boards[":key"].repos[":owner"][":name"].$patch({ param, json: { default: true } }),
-    ),
+  return { key: board.key, owner, name };
+};
+
+function useUpdateRepo(board: Board, repo: WatchedRepo) {
+  const param = paramOf(board, repo);
+  return useSettingsWrite(async (json: Update) =>
+    ok<WatchedRepo>(await api.boards[":key"].repos[":owner"][":name"].$patch({ param, json })),
   );
+}
+
+/**
+ * CI reporting (ADR 0016): the toggle, the fine-grained token warning and the
+ * ignore list of check-name globs. The core refuses a second board per repo.
+ */
+function CiReporting({ board, repo }: { board: Board; repo: WatchedRepo }) {
+  const toggle = useUpdateRepo(board, repo);
+  const save = useUpdateRepo(board, repo);
+  const [ignore, setIgnore] = useState(repo.ciIgnore.join(", "));
+  // Shown at once and put back when the core refuses (another board reports it).
+  const [on, setOn] = useState(repo.reportCi);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const ciIgnore = ignore
+      .split(/[,\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    save.mutate({ ciIgnore });
+  };
+  return (
+    <div className="flex w-full flex-col gap-2 pl-1">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="accent-primary"
+          checked={on}
+          disabled={toggle.isPending}
+          onChange={(e) => {
+            const next = e.target.checked;
+            setOn(next);
+            toggle.mutate({ reportCi: next }, { onError: () => setOn(!next) });
+          }}
+        />
+        Report CI failures
+      </label>
+      {repo.ciWarning && (
+        <p role="note" className="text-xs text-amber-700 dark:text-amber-400">
+          {repo.ciWarning}
+        </p>
+      )}
+      <InlineError error={toggle.error} />
+      <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
+        <label className="flex flex-1 items-center gap-2 text-sm">
+          Ignored checks
+          <input
+            value={ignore}
+            onChange={(e) => setIgnore(e.target.value)}
+            placeholder="codecov/*, lint"
+            className={`${inputClass} min-w-48 flex-1 font-mono`}
+          />
+        </label>
+        <button type="submit" disabled={save.isPending} className={buttonClass}>
+          Save ignored checks
+        </button>
+      </form>
+      <InlineError error={save.error} />
+    </div>
+  );
+}
+
+function RepoRow({ board, repo }: { board: Board; repo: WatchedRepo }) {
+  const param = paramOf(board, repo);
+  const makeDefault = useUpdateRepo(board, repo);
   const unwatch = useSettingsWrite(async () => {
     const res = await api.boards[":key"].repos[":owner"][":name"].$delete({ param });
     if (!res.ok) await ok(res);
@@ -49,7 +117,7 @@ function RepoRow({ board, repo }: { board: Board; repo: WatchedRepo }) {
         <button
           type="button"
           disabled={makeDefault.isPending}
-          onClick={() => makeDefault.mutate()}
+          onClick={() => makeDefault.mutate({ default: true })}
           className={buttonClass}
         >
           Make default
@@ -64,6 +132,7 @@ function RepoRow({ board, repo }: { board: Board; repo: WatchedRepo }) {
         Unwatch
       </button>
       <InlineError error={makeDefault.error ?? unwatch.error} />
+      <CiReporting board={board} repo={repo} />
     </li>
   );
 }
@@ -97,7 +166,9 @@ export function WatchedRepos({ board }: { board: Board }) {
     <Section title="Watched repos">
       <p className="text-sm text-muted-foreground">
         The GitHub repos this board follows. Issues with no repos of their own work in the default
-        repo. Unwatching keeps links and the last pull request state.
+        repo. Unwatching keeps links and the last pull request state. With Report CI failures on,
+        failing checks on the default branch and tags become CI failure issues here; only one board
+        may report each repo.
       </p>
       <InlineError error={watched.error} />
       {watched.isSuccess && list.length === 0 && (
@@ -106,7 +177,11 @@ export function WatchedRepos({ board }: { board: Board }) {
       {list.length > 0 && (
         <ul aria-label="Watched repos" className="divide-y">
           {list.map((r) => (
-            <RepoRow key={`${r.repo}-${r.isDefault}`} board={board} repo={r} />
+            <RepoRow
+              key={`${r.repo}-${r.isDefault}-${r.ciIgnore.join(",")}`}
+              board={board}
+              repo={r}
+            />
           ))}
         </ul>
       )}

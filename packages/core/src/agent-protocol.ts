@@ -48,6 +48,8 @@ const MEANINGS: Record<ErrorCode, string> = {
   github_app_refused:
     "A GitHub App setup was refused: its setup link expired or was used, or GitHub refused the code.",
   repo_not_reachable: "No GitHub connection reaches that repo, so a board cannot watch it.",
+  ci_reporting_taken:
+    "Another board already reports CI failures for that repo; only one board may per repo.",
   repo_not_watched: "The issue's board does not watch that repo, so it cannot go on the issue.",
   internal: "A server fault; retrying may help.",
 };
