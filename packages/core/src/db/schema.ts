@@ -522,7 +522,12 @@ export const runs = sqliteTable(
 );
 
 export const CHANNEL_KINDS = ["webhook", "discord", "telegram"] as const;
-export const CHANNEL_EVENTS = ["question_asked", "run_stale", "run_dead"] as const;
+export const CHANNEL_EVENTS = [
+  "question_asked",
+  "run_stale",
+  "run_dead",
+  "github_connection_failing",
+] as const;
 
 // One destination on a board and the events it receives (CONTEXT.md:
 // Notification channel, ADR 0005). Its channel secret (webhook URL or bot
@@ -576,6 +581,14 @@ export const notificationAttempts = sqliteTable(
 
 export const GITHUB_CONNECTION_KINDS = ["token", "app"] as const;
 export const GITHUB_TOKEN_TYPES = ["fine_grained", "classic"] as const;
+/** Why syncing through a GitHub connection fails: its credential, or one repo it lost. */
+export const GITHUB_FAILURES = [
+  "token_expired",
+  "token_refused",
+  "app_uninstalled",
+  "credential_unavailable",
+  "repo_unreachable",
+] as const;
 
 // One link between Ashlog and one GitHub account (CONTEXT.md: GitHub
 // connection, ADR 0006). Install-wide, not per board. A token connection's
@@ -601,8 +614,24 @@ export const githubConnections = sqliteTable("github_connections", {
   keyBox: text("key_box"),
   webhookSecretBox: text("webhook_secret_box"),
   installationId: integer("installation_id"),
+  // Health, written by the poller (github-health.ts) and never touching
+  // `updated_at`. The three failure columns are set together while it fails.
+  lastSyncedAt: text("last_synced_at"),
+  failingSince: text("failing_since"),
+  failure: text("failure", { enum: GITHUB_FAILURES }),
+  failureMessage: text("failure_message"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
+});
+
+// How syncing one repo goes, whichever boards watch it. `repo` is lowercase
+// owner/name and `connection_id` the connection that last asked GitHub for it.
+// `synced_at` outlives a broken connection: pull requests are "not synced since" it.
+export const githubRepoSyncs = sqliteTable("github_repo_syncs", {
+  repo: text("repo").primaryKey(),
+  connectionId: integer("connection_id").notNull(),
+  syncedAt: text("synced_at"),
+  failure: text("failure", { enum: GITHUB_FAILURES }),
 });
 
 // A GitHub App manifest sent to GitHub and not yet converted (ADR 0006). The

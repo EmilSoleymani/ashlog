@@ -84,7 +84,7 @@ export function startServer(options: StartOptions): Promise<StartedServer> {
   // Stale and dead runs are found by a timer in this process (ADR 0011).
   const stopSweeps = startSweeps(database.db, { notifier });
   // So is the pull request poller (ADR 0006), through every GitHub connection.
-  const stopPoller = startPullRequestPoller(database.db, channels);
+  const stopPoller = startPullRequestPoller(database.db, channels, { notifier });
   const stopTimers = async () => {
     stopSweeps();
     await stopPoller();

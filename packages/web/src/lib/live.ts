@@ -11,6 +11,8 @@ export function staleKeys(
   const issue: QueryKey = issueKey ? ["issues", issueKey.toUpperCase()] : ["issues"];
   switch (event) {
     case "board.changed":
+      // Also sent to every board when a GitHub connection breaks or recovers.
+      return [["boards"], ["issues"], ["github"]];
     case "column.changed":
       return [["boards"], ["issues"]];
     case "issue.changed":
