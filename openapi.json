@@ -107,6 +107,10 @@
             "description": "Minutes without a heartbeat before that run is dead and its claim is sent back",
             "example": 720
           },
+          "doneOnMerge": {
+            "type": "boolean",
+            "description": "Whether an In review issue moves to the first Done column once every linked pull request is closed and at least one was merged; on by default"
+          },
           "archivedAt": {
             "type": [
               "string",
@@ -137,6 +141,7 @@
           "allowPrivateDestinations",
           "staleAfterMinutes",
           "deadAfterMinutes",
+          "doneOnMerge",
           "archivedAt",
           "createdAt",
           "updatedAt",
@@ -243,6 +248,10 @@
             "minimum": 1,
             "maximum": 43200,
             "description": "Person only. Whole minutes, 1-43200; must stay above staleAfterMinutes"
+          },
+          "doneOnMerge": {
+            "type": "boolean",
+            "description": "false stops In review issues moving to Done when their linked pull requests are merged"
           }
         }
       },
@@ -605,6 +614,12 @@
           },
           "ci": {
             "$ref": "#/components/schemas/CiRollup"
+          },
+          "notSyncedSince": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -617,7 +632,8 @@
           "branch",
           "headSha",
           "author",
-          "ci"
+          "ci",
+          "notSyncedSince"
         ]
       },
       "CiRollup": {
@@ -2536,6 +2552,127 @@
           "waiting"
         ]
       },
+      "PullRequestsInFlight": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InFlightGroup"
+            },
+            "description": "One group per agent by name, then the group of pull requests no run names an agent for (agent null). Only pull requests linked to an issue are grouped"
+          },
+          "unlinked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InFlightPullRequest"
+            },
+            "description": "Open pull requests linked to no issue. Link one with POST /issues/{ref}/pull-requests, and it moves into its agent's group"
+          }
+        },
+        "required": [
+          "groups",
+          "unlinked"
+        ]
+      },
+      "InFlightGroup": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pullRequests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InFlightPullRequest"
+            }
+          }
+        },
+        "required": [
+          "agent",
+          "pullRequests"
+        ]
+      },
+      "InFlightPullRequest": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "draft"
+            ]
+          },
+          "branch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "openedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InFlightIssue"
+            }
+          }
+        },
+        "required": [
+          "repo",
+          "number",
+          "url",
+          "title",
+          "state",
+          "branch",
+          "author",
+          "openedAt",
+          "issues"
+        ]
+      },
+      "InFlightIssue": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title"
+        ]
+      },
       "Roster": {
         "type": "object",
         "properties": {
@@ -4314,6 +4451,12 @@
                         "failing",
                         "statusesOnly"
                       ]
+                    },
+                    "notSyncedSince": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
@@ -4326,7 +4469,8 @@
                     "branch",
                     "headSha",
                     "author",
-                    "ci"
+                    "ci",
+                    "notSyncedSince"
                   ]
                 }
               },
@@ -5194,6 +5338,12 @@
                         "failing",
                         "statusesOnly"
                       ]
+                    },
+                    "notSyncedSince": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
@@ -5206,7 +5356,8 @@
                     "branch",
                     "headSha",
                     "author",
-                    "ci"
+                    "ci",
+                    "notSyncedSince"
                   ]
                 }
               },
@@ -5761,6 +5912,7 @@
               "question_asked",
               "run_stale",
               "run_dead",
+              "github_connection_failing",
               "test"
             ]
           },
@@ -5827,7 +5979,8 @@
               "enum": [
                 "question_asked",
                 "run_stale",
-                "run_dead"
+                "run_dead",
+                "github_connection_failing"
               ]
             }
           },
@@ -5888,7 +6041,8 @@
               "enum": [
                 "question_asked",
                 "run_stale",
-                "run_dead"
+                "run_dead",
+                "github_connection_failing"
               ]
             },
             "minItems": 1
@@ -5927,7 +6081,8 @@
               "enum": [
                 "question_asked",
                 "run_stale",
-                "run_dead"
+                "run_dead",
+                "github_connection_failing"
               ]
             },
             "minItems": 1
@@ -6101,6 +6256,42 @@
             },
             "description": "classic_token (danger: the red 'not recommended' banner), never_expires, expires_soon (from 7 days before), expired, or not_installed (an App)"
           },
+          "lastSyncedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failure": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "token_expired",
+                  "token_refused",
+                  "app_uninstalled",
+                  "credential_unavailable",
+                  "repo_unreachable"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "since": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "since"
+            ],
+            "description": "Why syncing fails, null while it works: token_expired, token_refused (revoked), app_uninstalled, credential_unavailable, or repo_unreachable (a watched repo it lost)"
+          },
           "createdAt": {
             "type": "string"
           },
@@ -6119,6 +6310,8 @@
           "expiresAt",
           "repos",
           "warnings",
+          "lastSyncedAt",
+          "failure",
           "createdAt",
           "updatedAt"
         ]
@@ -6511,7 +6704,7 @@
         }
       },
       "patch": {
-        "summary": "Rename a board, or set its default model tier or its stale and dead times",
+        "summary": "Rename a board, or set its default model tier, stale and dead times, or done on merge",
         "parameters": [
           {
             "schema": {
@@ -9399,6 +9592,24 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pull-requests/in-flight": {
+      "get": {
+        "summary": "PRs in flight: every open pull request on watched repos, grouped by agent",
+        "description": "Open and draft pull requests of every repo any board watches, as the poller last saw them. The agent behind one comes from the run that handed it back or linked it, else from its Ashlog-Run trailer; with neither, it is in the group with no agent and only its GitHub author is known. Pull requests tied to no issue are listed apart, whatever their agent.",
+        "responses": {
+          "200": {
+            "description": "The open pull requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullRequestsInFlight"
                 }
               }
             }

@@ -17,6 +17,7 @@ describe("command palette items", () => {
       "Pages: Epics",
       "Pages: Questions",
       "Pages: Roster",
+      "Pages: PRs in flight",
       "Pages: Settings",
       "Boards: Ashlog",
       "Boards: Website",
@@ -25,6 +26,7 @@ describe("command palette items", () => {
       "Switch to light theme",
       "Questions",
       "Roster",
+      "PRs in flight",
       "Settings",
     ]);
   });

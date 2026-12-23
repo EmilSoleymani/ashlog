@@ -200,6 +200,7 @@ export {
   removeGitHubConnection,
   replaceGitHubConnectionToken,
 } from "./github-connections.ts";
+export type { GitHubFailure } from "./github-health.ts";
 export {
   disableGitHubWebhooks,
   type EnabledGitHubWebhooks,
@@ -326,9 +327,11 @@ export {
 export { checkListenAddress, checkOrigin, isLoopbackHost, type ListenSafety } from "./network.ts";
 export {
   type ChannelEvent,
+  type ConnectionNotice,
   createNotifier,
   DEFAULT_RETRY_DELAYS_MS,
   EVENT_HEADER,
+  type IssueNotice,
   listNotificationAttempts,
   type Notice,
   type NotificationAttempt,
@@ -343,6 +346,17 @@ export {
   TestSendResultSchema,
   TIMESTAMP_HEADER,
 } from "./notifications.ts";
+export {
+  getPullRequestsInFlight,
+  type InFlightGroup,
+  InFlightGroupSchema,
+  type InFlightIssue,
+  InFlightIssueSchema,
+  type InFlightPullRequest,
+  InFlightPullRequestSchema,
+  type PullRequestsInFlight,
+  PullRequestsInFlightSchema,
+} from "./prs-in-flight.ts";
 export {
   CLOSED_POLL_MS,
   createPullRequestPoller,

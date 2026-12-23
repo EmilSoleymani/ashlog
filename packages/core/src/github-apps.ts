@@ -243,6 +243,11 @@ interface CachedToken {
 }
 const tokenCache = new WeakMap<Database, Map<number, CachedToken>>();
 
+/** Drops the held installation token, so the next call asks GitHub for a fresh one. */
+export function forgetInstallationToken(db: Database, id: number): void {
+  tokenCache.get(db)?.delete(id);
+}
+
 /**
  * An installation token for an installed App connection: the cached one until
  * TOKEN_REFRESH_MS before it expires, else a fresh one from GitHub. The

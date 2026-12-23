@@ -8,7 +8,12 @@ import { z } from "zod";
 import { type Actor, checkActor } from "./actors.ts";
 import { readEnvSecret, SECRET_MASK } from "./channels.ts";
 import type { Database } from "./db/index.ts";
-import { GITHUB_CONNECTION_KINDS, GITHUB_TOKEN_TYPES, githubConnections } from "./db/schema.ts";
+import {
+  GITHUB_CONNECTION_KINDS,
+  GITHUB_FAILURES,
+  GITHUB_TOKEN_TYPES,
+  githubConnections,
+} from "./db/schema.ts";
 import { AshlogError, notFound } from "./errors.ts";
 import { createGitHubClient, GitHubError, githubApiUrl } from "./github.ts";
 import { parse } from "./issues.ts";
@@ -78,6 +83,14 @@ export type GitHubWebhooks = z.infer<typeof WebhooksSchema>;
 /** The path GitHub posts webhook deliveries to, on every install. */
 export const GITHUB_WEBHOOK_PATH = "/github/webhooks";
 
+const FailureSchema = z.object({
+  code: z.enum(GITHUB_FAILURES),
+  /** What broke and how to fix it. */
+  message: z.string(),
+  /** When this failure episode began. */
+  since: z.string(),
+});
+
 export const GitHubConnectionSchema = z.object({
   id: z.number().int(),
   kind: z.enum(GITHUB_CONNECTION_KINDS),
@@ -96,6 +109,10 @@ export const GitHubConnectionSchema = z.object({
   /** The repos (`owner/name`) the token reached when it was saved. */
   repos: z.array(z.string()),
   warnings: z.array(WarningSchema),
+  /** When a watched repo was last read through it; null until the first time. */
+  lastSyncedAt: z.string().nullable(),
+  /** Why it fails now; null while it works. */
+  failure: FailureSchema.nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -203,6 +220,11 @@ export function toConnection(row: Row, now: Date): GitHubConnection {
     expiresAt: row.expiresAt,
     repos: JSON.parse(row.repos),
     warnings: warningsOf(row, now),
+    lastSyncedAt: row.lastSyncedAt,
+    failure:
+      row.failure && row.failingSince
+        ? { code: row.failure, message: row.failureMessage ?? "", since: row.failingSince }
+        : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

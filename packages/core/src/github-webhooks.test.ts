@@ -335,6 +335,18 @@ describe("the poller with webhooks", () => {
     expect((await poller.poll()).polled).toEqual([`${repo} open`]);
   });
 
+  it("notes a broken connection on the poll after a delivery it could not read", async () => {
+    const { db, ctx, repo, on, deliver } = await setup();
+    const poller = createPullRequestPoller(db, ctx, { clock: () => T0 });
+    await deliver("pull_request", pullEvent(repo, 1), on().secret as string);
+    asToken(db);
+    await poller.poll();
+    github.revokeToken(`ghp_hooks${count}`);
+    expect((await poller.refresh({ repo, number: 1 })).failed).toHaveLength(1);
+    await poller.poll();
+    expect(listGitHubConnections(db, person)[0]?.failure).toMatchObject({ code: "token_refused" });
+  });
+
   it("polls every 10 minutes once deliveries arrive, and at its usual pace before and after", async () => {
     const { db, ctx, id, repo, on, deliver } = await setup();
     let now = T0;
@@ -360,6 +372,8 @@ describe("the poller with webhooks", () => {
     db.update(githubConnections).set({ kind: "app", tokenType: null }).run();
     disableGitHubWebhooks(db, person, id, now);
     asToken(db);
-    expect(await polledAt(22)).toEqual(["open"]);
+    // Turning them off changes the connection, so both lists are read at once.
+    expect(await polledAt(22)).toEqual(["open", "closed"]);
+    expect(await polledAt(23)).toEqual(["open"]);
   });
 });
