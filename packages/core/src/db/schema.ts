@@ -46,6 +46,9 @@ export const boards = sqliteTable(
     // (CONTEXT.md: Heartbeat, ADR 0003). Dead is always the longer one.
     staleAfterMinutes: integer("stale_after_minutes").notNull().default(60),
     deadAfterMinutes: integer("dead_after_minutes").notNull().default(720),
+    // Moves an issue from In review to Done once its linked pull requests are
+    // closed and at least one was merged (CONTEXT.md: Done on merge, ADR 0007).
+    doneOnMerge: integer("done_on_merge", { mode: "boolean" }).notNull().default(true),
     // Set while the board is archived (CONTEXT.md: Archived). Its issues are then
     // hidden from lists but still found by key.
     archivedAt: text("archived_at"),

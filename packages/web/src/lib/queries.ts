@@ -81,6 +81,19 @@ export const rosterQuery = queryOptions({
   refetchInterval: 30_000,
 });
 
+export type PullRequestsInFlight = InferResponseType<
+  (typeof api)["pull-requests"]["in-flight"]["$get"],
+  200
+>;
+export type InFlightPullRequest = PullRequestsInFlight["unlinked"][number];
+
+/** Open pull requests on watched repos, by agent. The poller moves them on its own, so it refetches every 30 seconds. */
+export const pullRequestsInFlightQuery = queryOptions({
+  queryKey: ["pull-requests", "in-flight"],
+  queryFn: async () => ok<PullRequestsInFlight>(await api["pull-requests"]["in-flight"].$get()),
+  refetchInterval: 30_000,
+});
+
 /** The roster entries that hold an issue right now. */
 export const working = (agents: RosterEntry[]) => agents.filter((a) => a.state === "working");
 

@@ -18,6 +18,7 @@ describe("command palette items", () => {
       "Pages: Questions",
       "Pages: Needs rework",
       "Pages: Roster",
+      "Pages: PRs in flight",
       "Pages: Settings",
       "Boards: Ashlog",
       "Boards: Website",
@@ -27,6 +28,7 @@ describe("command palette items", () => {
       "Questions",
       "Needs rework",
       "Roster",
+      "PRs in flight",
       "Settings",
     ]);
   });

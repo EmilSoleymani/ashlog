@@ -222,6 +222,10 @@ _Avoid_: Repository field, target repo
 A GitHub pull request tied to an issue: by the issue key in its branch name, title or body, by a run's done hand-back, or by hand. An issue may have many and a pull request may link many issues. An automatic link a person removes stays removed.
 _Avoid_: Attached PR, related PR
 
+**Done on merge**:
+A per-board setting, on by default: an issue in an In review column moves to the board's first Done column once every linked pull request is closed and at least one was merged. It never fires from another column, nor while a run holds the claim, and the move shows as GitHub's.
+_Avoid_: Auto-close, auto-done, Auto-merge (that merges pull requests)
+
 **Needs rework**:
 Computed, never set: an issue needs rework while the latest changes-requested review on any of its open linked pull requests is newer than its last done hand-back. Such an issue stays in its In review column and is pickable there.
 _Avoid_: Changes requested (GitHub's term for the review itself), reopened, rejected

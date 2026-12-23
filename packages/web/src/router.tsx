@@ -19,6 +19,7 @@ import { IssueList } from "./routes/issue-list.tsx";
 import { NeedsRework } from "./routes/needs-rework.tsx";
 import { NotFound } from "./routes/not-found.tsx";
 import { BoardNotFound, NoBoards } from "./routes/placeholder.tsx";
+import { PullRequestsInFlight } from "./routes/pull-requests.tsx";
 import { Questions } from "./routes/questions.tsx";
 import { Roster } from "./routes/roster.tsx";
 import { Settings } from "./routes/settings.tsx";
@@ -211,6 +212,13 @@ const rosterRoute = createRoute({
   component: Roster,
 });
 
+const pullRequestsRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "pull-requests",
+  staticData: { crumb: "PRs in flight" },
+  component: PullRequestsInFlight,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "settings",
@@ -259,6 +267,7 @@ const routeTree = rootRoute.addChildren([
     questionsRoute,
     needsReworkRoute,
     rosterRoute,
+    pullRequestsRoute,
     settingsRoute,
     githubAppRoute,
   ]),
