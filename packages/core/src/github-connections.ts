@@ -8,7 +8,12 @@ import { z } from "zod";
 import { type Actor, checkActor } from "./actors.ts";
 import { readEnvSecret, SECRET_MASK } from "./channels.ts";
 import type { Database } from "./db/index.ts";
-import { GITHUB_CONNECTION_KINDS, GITHUB_TOKEN_TYPES, githubConnections } from "./db/schema.ts";
+import {
+  GITHUB_CONNECTION_KINDS,
+  GITHUB_FAILURES,
+  GITHUB_TOKEN_TYPES,
+  githubConnections,
+} from "./db/schema.ts";
 import { AshlogError, notFound } from "./errors.ts";
 import {
   createGitHubClient,
@@ -18,6 +23,7 @@ import {
   type WriteBackFeature,
 } from "./github.ts";
 import { parse } from "./issues.ts";
+import { publishChange, SYNC_CHANGED } from "./live.ts";
 import type { SecretBox } from "./secrets.ts";
 
 const ENV_PREFIX = "env:";
@@ -75,6 +81,33 @@ const WriteBackFeatureSchema = z.object({
   problem: z.string().nullable(),
 });
 
+const WebhooksSchema = z.object({
+  /** Where GitHub sends deliveries: the App's Webhook URL. */
+  url: z.string(),
+  /** The newest delivery whose signature held; null until the first. */
+  lastDelivery: z
+    .object({
+      at: z.string(),
+      /** GitHub's event name, such as `pull_request`. */
+      event: z.string(),
+      /** The repo it was about (`owner/name`), when it was about one. */
+      repo: z.string().nullable(),
+    })
+    .nullable(),
+});
+export type GitHubWebhooks = z.infer<typeof WebhooksSchema>;
+
+/** The path GitHub posts webhook deliveries to, on every install. */
+export const GITHUB_WEBHOOK_PATH = "/github/webhooks";
+
+const FailureSchema = z.object({
+  code: z.enum(GITHUB_FAILURES),
+  /** What broke and how to fix it. */
+  message: z.string(),
+  /** When this failure episode began. */
+  since: z.string(),
+});
+
 export const GitHubConnectionSchema = z.object({
   id: z.number().int(),
   kind: z.enum(GITHUB_CONNECTION_KINDS),
@@ -86,6 +119,8 @@ export const GitHubConnectionSchema = z.object({
   token: z.string().nullable(),
   /** An App connection's App; its private key and webhook secret are never returned. */
   app: AppSchema.nullable(),
+  /** An App connection's webhooks; null while they are off, and for a token. */
+  webhooks: WebhooksSchema.nullable(),
   /** When the token expires; null when it never does. */
   expiresAt: z.string().nullable(),
   /** The repos (`owner/name`) the token reached when it was saved. */
@@ -98,6 +133,10 @@ export const GitHubConnectionSchema = z.object({
     /** An "Ashlog: ASH-42" commit status on each head of an open linked pull request. */
     statuses: WriteBackFeatureSchema,
   }),
+  /** When a watched repo was last read through it; null until the first time. */
+  lastSyncedAt: z.string().nullable(),
+  /** Why it fails now; null while it works. */
+  failure: FailureSchema.nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -229,6 +268,17 @@ const writeBackOf = (row: Row) =>
 const permissionsUrl = (installationUrl: string | null, slug: string) =>
   installationUrl?.replace(/\/installations\/\d+$/, `/apps/${slug}/permissions`) ?? null;
 
+/** A connection's webhooks as they are stored; null while they are off. */
+export function webhooksOf(
+  row: Pick<Row, "webhookUrl" | "webhookLastDelivery">,
+): GitHubWebhooks | null {
+  if (row.webhookUrl === null) return null;
+  return {
+    url: `${row.webhookUrl}${GITHUB_WEBHOOK_PATH}`,
+    lastDelivery: row.webhookLastDelivery ? JSON.parse(row.webhookLastDelivery) : null,
+  };
+}
+
 export function toConnection(row: Row, now: Date): GitHubConnection {
   const app =
     row.kind === "app" && row.appId !== null && row.appSlug && row.appUrl
@@ -249,10 +299,16 @@ export function toConnection(row: Row, now: Date): GitHubConnection {
     tokenType: row.tokenType,
     token: row.kind === "app" ? null : row.tokenEnv ? `${ENV_PREFIX}${row.tokenEnv}` : SECRET_MASK,
     app,
+    webhooks: webhooksOf(row),
     expiresAt: row.expiresAt,
     repos: JSON.parse(row.repos),
     warnings: warningsOf(row, now),
     writeBack: writeBackOf(row),
+    lastSyncedAt: row.lastSyncedAt,
+    failure:
+      row.failure && row.failingSince
+        ? { code: row.failure, message: row.failureMessage ?? "", since: row.failingSince }
+        : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -430,4 +486,5 @@ export function removeGitHubConnection(db: Database, actor: Actor, id: number): 
   requirePerson(actor);
   getRow(db, id);
   db.delete(githubConnections).where(eq(githubConnections.id, id)).run();
+  publishChange(db, SYNC_CHANGED);
 }

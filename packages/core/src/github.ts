@@ -51,11 +51,14 @@ export interface GitHubResponse<T> {
 /** A failed GitHub request (code github_failed), with GitHub's own status. */
 export class GitHubError extends AshlogError {
   readonly githubStatus: number;
+  /** GitHub refused it over a rate limit, not over the credential or the path. */
+  readonly rateLimited: boolean;
 
-  constructor(githubStatus: number, message: string, hint: string) {
+  constructor(githubStatus: number, message: string, hint: string, rateLimited = false) {
     super("github_failed", message, hint);
     this.name = "GitHubError";
     this.githubStatus = githubStatus;
+    this.rateLimited = rateLimited;
   }
 }
 
@@ -203,6 +206,8 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
           res.status === 401
             ? "The connection's credential was refused; check or replace it."
             : "Check the connection and that it can reach this repository.",
+          // A secondary rate limit may come without headers and only say so.
+          RETRY_STATUSES.has(res.status) && (wait !== undefined || /rate limit/i.test(text)),
         );
       }
       const data = (res.status === 204 ? undefined : await res.json()) as T;

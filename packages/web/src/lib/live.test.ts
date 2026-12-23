@@ -58,6 +58,7 @@ describe("staleKeys", () => {
       ["issues"],
       ["search"],
       ["roster"],
+      ["needs-rework"],
     ]);
   });
 

@@ -192,6 +192,7 @@ export {
   type AddGitHubConnectionInput,
   AddGitHubConnectionSchema,
   addGitHubConnection,
+  GITHUB_WEBHOOK_PATH,
   type GitHubConnection,
   type GitHubConnectionContext,
   GitHubConnectionSchema,
@@ -201,6 +202,22 @@ export {
   removeGitHubConnection,
   replaceGitHubConnectionToken,
 } from "./github-connections.ts";
+export type { GitHubFailure } from "./github-health.ts";
+export {
+  disableGitHubWebhooks,
+  type EnabledGitHubWebhooks,
+  EnabledGitHubWebhooksSchema,
+  type EnableGitHubWebhooksInput,
+  EnableGitHubWebhooksSchema,
+  enableGitHubWebhooks,
+  GITHUB_WEBHOOK_EVENTS,
+  type GitHubChange,
+  type GitHubDelivery,
+  MAX_WEBHOOK_BYTES,
+  onGitHubChange,
+  REPLAY_KEEP_DAYS,
+  receiveGitHubWebhook,
+} from "./github-webhooks.ts";
 export {
   type GitHubWriteBackInput,
   GitHubWriteBackSchema,
@@ -318,9 +335,11 @@ export {
 export { checkListenAddress, checkOrigin, isLoopbackHost, type ListenSafety } from "./network.ts";
 export {
   type ChannelEvent,
+  type ConnectionNotice,
   createNotifier,
   DEFAULT_RETRY_DELAYS_MS,
   EVENT_HEADER,
+  type IssueNotice,
   listNotificationAttempts,
   type Notice,
   type NotificationAttempt,
@@ -335,6 +354,17 @@ export {
   TestSendResultSchema,
   TIMESTAMP_HEADER,
 } from "./notifications.ts";
+export {
+  getPullRequestsInFlight,
+  type InFlightGroup,
+  InFlightGroupSchema,
+  type InFlightIssue,
+  InFlightIssueSchema,
+  type InFlightPullRequest,
+  InFlightPullRequestSchema,
+  type PullRequestsInFlight,
+  PullRequestsInFlightSchema,
+} from "./prs-in-flight.ts";
 export {
   CLOSED_POLL_MS,
   createPullRequestPoller,
@@ -401,6 +431,16 @@ export {
   WithdrawQuestionSchema,
   withdrawQuestion,
 } from "./questions.ts";
+export {
+  REWORK_PAGE_SIZE,
+  type ReworkItem,
+  ReworkItemSchema,
+  type ReworkPage,
+  ReworkPageSchema,
+  type ReworkQuery,
+  ReworkQuerySchema,
+  reworkIssues,
+} from "./rework-view.ts";
 export {
   getRoster,
   ROSTER_STATES,

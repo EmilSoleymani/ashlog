@@ -49,6 +49,10 @@ export const BoardSchema = CoreBoardSchema.extend({
     description: "Minutes without a heartbeat before that run is dead and its claim is sent back",
     example: 720,
   }),
+  doneOnMerge: CoreBoardSchema.shape.doneOnMerge.clone().openapi({
+    description:
+      "Whether an In review issue moves to the first Done column once every linked pull request is closed and at least one was merged; on by default",
+  }),
   archivedAt: CoreBoardSchema.shape.archivedAt.clone().openapi({
     description: "When it was archived; null unless it is archived",
   }),
@@ -91,6 +95,10 @@ const UpdateBoardSchema = CoreUpdateBoardSchema.extend({
   }),
   deadAfterMinutes: CoreUpdateBoardSchema.shape.deadAfterMinutes.clone().openapi({
     description: "Person only. Whole minutes, 1-43200; must stay above staleAfterMinutes",
+  }),
+  doneOnMerge: CoreUpdateBoardSchema.shape.doneOnMerge.clone().openapi({
+    description:
+      "false stops In review issues moving to Done when their linked pull requests are merged",
   }),
 }).openapi("UpdateBoard");
 
@@ -188,7 +196,7 @@ const getBoardRoute = createRoute({
 const updateBoardRoute = createRoute({
   method: "patch",
   path: "/boards/{key}",
-  summary: "Rename a board, or set its default model tier or its stale and dead times",
+  summary: "Rename a board, or set its default model tier, stale and dead times, or done on merge",
   request: {
     params: KeyParam,
     body: { required: true, content: { "application/json": { schema: UpdateBoardSchema } } },

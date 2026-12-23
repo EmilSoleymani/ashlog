@@ -1,9 +1,11 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
-import { ShieldAlert, TriangleAlert } from "lucide-react";
+import { CircleAlert, ShieldAlert, TriangleAlert } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { api, ok } from "@/lib/api.ts";
+import { ago } from "@/lib/time.ts";
 import { AppActions, CreateAppForm } from "./github-app.tsx";
+import { GitHubWebhooks } from "./github-webhooks.tsx";
 import { WriteBack } from "./github-write-back.tsx";
 import {
   buttonClass,
@@ -25,12 +27,49 @@ export const connectionsQuery = queryOptions({
   queryKey: ["github", "connections"],
   queryFn: async () =>
     (await ok<{ connections: Connection[] }>(await api.github.connections.$get())).connections,
-  // The poller finds a missing GitHub permission, so an open page shows it.
-  refetchInterval: 30_000,
+  // Nothing announces a sync, a missing permission or a webhook delivery, so an open page looks for them:
+  // the poller syncs every minute, and deliveries come at any time.
+  refetchInterval: (query) => (query.state.data?.some((c) => c.webhooks) ? 5_000 : 30_000),
 });
 
 const dateOf = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+
+/** Warnings the failure already tells, with what to do about it. */
+const SAID_BY_FAILURE: Partial<Record<string, string>> = {
+  token_expired: "expired",
+  app_uninstalled: "not_installed",
+};
+
+/** When the connection last synced, and why it fails when it does. */
+function Health({ connection }: { connection: Connection }) {
+  const { failure, lastSyncedAt } = connection;
+  const synced = lastSyncedAt ? (
+    <>
+      Last synced <time dateTime={lastSyncedAt}>{ago(lastSyncedAt, new Date())}</time>
+    </>
+  ) : (
+    "Not synced yet"
+  );
+  if (!failure) return <p className="text-xs text-muted-foreground">{synced}</p>;
+  return (
+    <div
+      role="alert"
+      className="flex gap-2 rounded-md border border-red-300 bg-red-50 p-2 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200"
+    >
+      <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <div>
+        <p>
+          <span className="font-medium">Failing.</span> {failure.message}
+        </p>
+        <p className="text-xs">
+          {synced} · Failing since{" "}
+          <time dateTime={failure.since}>{ago(failure.since, new Date())}</time>
+        </p>
+      </div>
+    </div>
+  );
+}
 
 /** The token field and its hint, shared by Add and Replace. */
 function TokenField(props: {
@@ -114,6 +153,8 @@ function ConnectionRow({ connection }: { connection: Connection }) {
     });
   };
   const app = connection.app;
+  const said = SAID_BY_FAILURE[connection.failure?.code ?? ""];
+  const warnings = connection.warnings.filter((w) => w.code !== said);
   const name = `${connection.account} ${app ? "app" : "token"}`;
   const repos = `${connection.repos.length} repo${connection.repos.length === 1 ? "" : "s"}`;
   return (
@@ -141,7 +182,8 @@ function ConnectionRow({ connection }: { connection: Connection }) {
           </span>
         )}
       </div>
-      {connection.warnings.map((w) =>
+      <Health connection={connection} />
+      {warnings.map((w) =>
         w.severity === "danger" ? (
           <p
             key={w.code}
@@ -161,6 +203,7 @@ function ConnectionRow({ connection }: { connection: Connection }) {
       {connection.repos.length > 0 && (
         <p className="text-xs text-muted-foreground">{connection.repos.join(", ")}</p>
       )}
+      {app && <GitHubWebhooks connection={connection} />}
       <WriteBack connection={connection} />
       {replacing ? (
         <form onSubmit={submit} aria-label={`Replace ${name}`} className="flex flex-col gap-3">

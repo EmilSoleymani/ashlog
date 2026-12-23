@@ -33,6 +33,8 @@ import { healthRoutes } from "./routes/health.ts";
 import { issueRoutes } from "./routes/issues.ts";
 import { labelRoutes } from "./routes/labels.ts";
 import { liveRoutes } from "./routes/live.ts";
+import { needsReworkRoutes } from "./routes/needs-rework.ts";
+import { prsInFlightRoutes } from "./routes/prs-in-flight.ts";
 import { pullRequestRoutes } from "./routes/pull-requests.ts";
 import { questionRoutes } from "./routes/questions.ts";
 import { rosterRoutes } from "./routes/roster.ts";
@@ -89,7 +91,13 @@ export const DEFAULT_PUBLIC_URL = "http://127.0.0.1:3000";
  * The only routes that answer without a token. Auth is deny-by-default: every
  * other route, including any added later, needs one (a test walks openapi.json).
  */
-export const PUBLIC_ROUTES = ["GET /health", "POST /setup/token", "POST /session"] as const;
+export const PUBLIC_ROUTES = [
+  "GET /health",
+  "POST /setup/token",
+  "POST /session",
+  // GitHub has no token: the core checks each delivery's signature (ADR 0006).
+  "POST /github/webhooks",
+] as const;
 /** Public routes that take a secret: bad attempts count toward the rate limit. */
 const SECRET_ROUTES = ["POST /setup/token", "POST /session"];
 const SIGN_IN_ROUTE = "POST /session";
@@ -130,7 +138,7 @@ export function createApp({
     scheme: "bearer",
     description:
       "An API token. Every route needs one, or the web UI's browser session cookie, except " +
-      "GET /health, POST /setup/token and POST /session. " +
+      "GET /health, POST /setup/token, POST /session and POST /github/webhooks (signed by GitHub). " +
       "An agent token's calls must also carry a live run (`Ashlog-Run` header or `run_id` " +
       "query argument), except POST /runs, which starts one.",
   });
@@ -199,6 +207,8 @@ export function createApp({
     .route("/", labelRoutes(db))
     .route("/", searchRoutes(db))
     .route("/", questionRoutes(db))
+    .route("/", needsReworkRoutes(db))
+    .route("/", prsInFlightRoutes(db))
     .route("/", rosterRoutes(db))
     .route("/", commentRoutes(db))
     .route("/", epicNoteRoutes(db))

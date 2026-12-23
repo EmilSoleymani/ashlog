@@ -42,6 +42,8 @@ export const ERROR_CODES = {
   github_failed: { status: 502 },
   github_token_refused: { status: 400 },
   github_app_refused: { status: 400 },
+  webhook_refused: { status: 401 },
+  payload_too_large: { status: 413 },
   repo_not_reachable: { status: 400 },
   ci_reporting_taken: { status: 409 },
   repo_not_watched: { status: 400 },

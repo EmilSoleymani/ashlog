@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { FilterChip } from "@/components/filter-chip.tsx";
 import { StatusPill, TypeIcon } from "@/components/issue-badges.tsx";
 import { IssueView } from "@/components/issue-view.tsx";
+import { PullRequestBadge, ReworkBadge } from "@/components/pull-request-badges.tsx";
 import { QuickCreate } from "@/components/quick-create.tsx";
 import { filterSearch, TICKET_TYPES } from "@/lib/list-search.ts";
 import {
@@ -127,6 +128,8 @@ function Row({ row, epicKey, boardKey, open }: RowProps) {
           </span>
         )}
       </span>
+      {row.needsRework && <ReworkBadge />}
+      <PullRequestBadge pulls={row.linkedPullRequests} />
       <ClaimTag row={row} />
       <StatusPill status={row.status} category={row.statusCategory} />
     </li>

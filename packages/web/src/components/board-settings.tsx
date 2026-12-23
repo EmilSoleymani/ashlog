@@ -78,7 +78,40 @@ export function NewBoardForm({ focus }: { focus: boolean }) {
   );
 }
 
-/** Rename or archive the board picked in Settings. */
+/** Done on merge (ADR 0007): on by default; the new value shows while it saves and reverts if refused. */
+function DoneOnMerge({ board }: { board: Board }) {
+  const [saving, setSaving] = useState<boolean | null>(null);
+  const toggle = useSettingsWrite(async (doneOnMerge: boolean) =>
+    ok<Board>(
+      await api.boards[":key"].$patch({ param: { key: board.key }, json: { doneOnMerge } }),
+    ),
+  );
+  return (
+    <div className="flex flex-col gap-1 border-t pt-3">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="accent-primary"
+          checked={saving ?? board.doneOnMerge}
+          disabled={saving !== null}
+          aria-describedby="done-on-merge-hint"
+          onChange={(e) => {
+            setSaving(e.target.checked);
+            toggle.mutate(e.target.checked, { onSettled: () => setSaving(null) });
+          }}
+        />
+        Move issues to Done on merge
+      </label>
+      <p id="done-on-merge-hint" className="text-xs text-muted-foreground">
+        An issue in review moves to Done once all its linked pull requests are closed and at least
+        one was merged.
+      </p>
+      <InlineError error={toggle.error} />
+    </div>
+  );
+}
+
+/** Rename, set done on merge for, or archive the board picked in Settings. */
 export function BoardDetails({ board, onArchived }: { board: Board; onArchived: () => void }) {
   const [name, setName] = useState(board.name);
   const [confirming, setConfirming] = useState(false);
@@ -107,6 +140,7 @@ export function BoardDetails({ board, onArchived }: { board: Board; onArchived: 
         </button>
       </form>
       <InlineError error={rename.error} />
+      <DoneOnMerge board={board} />
       <div className="flex flex-wrap items-center gap-2 border-t pt-3 text-sm">
         {confirming ? (
           <>

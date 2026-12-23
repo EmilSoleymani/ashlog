@@ -185,9 +185,9 @@ describe("back-link comments", () => {
     expect(t.comments(1)).toEqual(both);
     expect(t.contexts("a1")).toEqual([]);
 
-    // A link made later gets its own.
+    // A link made later gets its own on the next pass, before the open list is due again.
     addPullRequestLink(t.db, person, "ASH-1", { url: `https://github.com/${t.repo}/pull/2` });
-    expect((await t.poll()).written).toBe(1);
+    expect(await t.poll(10_000)).toMatchObject({ polled: [], written: 1 });
     expect(t.comments(2)).toEqual([both[0]]);
   });
 

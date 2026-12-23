@@ -10,8 +10,16 @@
 // redirects back with a code; /apps/{slug}/installations/new installs it on
 // every repo of its owner. Opening the App's permissions page makes it ask for
 // the write-back permissions and approves them (as if the person did both).
-// The writes write-back makes are checked against the credential's permissions. JWTs and installation tokens are checked for real.
-import { createHash, generateKeyPairSync, randomBytes, verify } from "node:crypto";
+// The writes write-back makes are checked against the credential's permissions. JWTs
+// and installation tokens are checked for real.
+import {
+  createHash,
+  createHmac,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+  verify,
+} from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -64,7 +72,7 @@ export interface FakeGitHub {
   url: string;
   /** Who is signed in to the fake's web pages: the owner of an App made for a personal account. */
   login: string;
-  /** The Apps made from manifests, by id. */
+  /** The Apps made from manifests, by id; change `installations` to uninstall one or remove a repo. */
   apps: Map<number, FakeApp>;
   /** Every request received, in order (method and path with query). */
   requests: { method: string; path: string; authorization?: string; ifNoneMatch?: string }[];
@@ -81,8 +89,19 @@ export interface FakeGitHub {
   statusesOf: (fullName: string, sha: string) => Json[];
   /** Locks a pull request's conversation, so nobody can comment on it. */
   lock: (fullName: string, pull: number) => void;
-  /** Lets GET /user and GET /user/repos answer for this token (others get 401). */
+  /** A webhook delivery as GitHub would send it: the body and headers to post, signed with `secret`. */
+  delivery: (
+    event: string,
+    payload: unknown,
+    secret: string,
+  ) => { body: string; headers: Record<string, string> };
+  /**
+   * Lets GET /user and GET /user/repos answer for this token (others get 401),
+   * and holds it to its expiry and repos on /repos. Adding it again changes it.
+   */
   addToken: (token: string, info: FakeToken) => void;
+  /** Revokes a token: every request with it gets 401 until it is added again. */
+  revokeToken: (token: string) => void;
   /** The next request (whatever it is) gets this answer instead. */
   respondOnce: (response: CannedResponse) => void;
   /** Headers added to every normal answer, such as `x-poll-interval`. */
@@ -97,6 +116,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   const requests: FakeGitHub["requests"] = [];
   const headers: Record<string, string> = {};
   const tokens = new Map<string, FakeToken>();
+  const revoked = new Set<string>();
   const apps = new Map<number, FakeApp>();
   /** Manifest codes not yet converted, and the App each one makes. */
   const codes = new Map<string, number>();
@@ -126,6 +146,30 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     const perPage = Number(query.get("per_page") ?? 30);
     const page = Number(query.get("page") ?? 1);
     return items.slice((page - 1) * perPage, page * perPage);
+  }
+
+  const isExpired = (token: FakeToken) =>
+    token.expiresAt !== undefined &&
+    token.expiresAt !== null &&
+    token.expiresAt.getTime() <= Date.now();
+
+  /**
+   * Why a /repos request is refused: 401 for a revoked or expired token or one of
+   * an uninstalled App, 404 for a repo out of its reach. A token the fake was
+   * never told about reads everything.
+   */
+  function refusal(path: string, auth?: string): CannedResponse | undefined {
+    const secret = bearer(auth);
+    const token = tokens.get(secret);
+    const held = installTokens.get(secret);
+    const install = held && installationOf(held.installation);
+    if (revoked.has(secret) || (token && isExpired(token)) || (held && !install)) {
+      return { status: 401, headers, body: { message: "Bad credentials" } };
+    }
+    const reach = install?.repos ?? (token && (token.repos ?? []));
+    const name = path.split("/").slice(2, 4).join("/").toLowerCase();
+    if (!reach || reach.some((r) => r.toLowerCase() === name)) return undefined;
+    return { status: 404, headers, body: { message: "Not Found" } };
   }
 
   /** What GitHub would answer for a GET, or undefined for a 404. */
@@ -179,8 +223,9 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
 
   /** GET /user and /user/repos, which answer for the token that calls them. */
   function userRoute(path: string, query: URLSearchParams, auth?: string): CannedResponse {
-    const token = tokens.get(auth?.replace(/^(Bearer|token) /i, "") ?? "");
-    if (!token) return { status: 401, headers, body: { message: "Bad credentials" } };
+    const token = tokens.get(bearer(auth));
+    if (!token || isExpired(token))
+      return { status: 401, headers, body: { message: "Bad credentials" } };
     const extra = token.expiresAt
       ? { ...headers, "github-authentication-token-expiration": expiryHeader(token.expiresAt) }
       : headers;
@@ -335,8 +380,9 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     if (req.method === "POST" && access) {
       const app = appOfJwt(req.headers.authorization);
       const id = Number(access[1]);
-      if (!app?.installations.some((i) => i.id === id)) {
-        return { status: 401, headers, body: { message: "Bad credentials" } };
+      if (!app) return { status: 401, headers, body: { message: "Bad credentials" } };
+      if (!app.installations.some((i) => i.id === id)) {
+        return { status: 404, headers, body: { message: "Not Found" } };
       }
       const token = `ghs_${randomBytes(12).toString("hex")}`;
       const expires = Date.now() + 60 * 60 * 1000;
@@ -385,6 +431,9 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       send(res, 405, headers, { message: "The fake GitHub does not answer this." });
     } else if (url.pathname === "/user" || url.pathname === "/user/repos") {
       const answer = userRoute(url.pathname, url.searchParams, req.headers.authorization);
+      send(res, answer.status, answer.headers ?? {}, answer.body);
+    } else if (refusal(url.pathname, req.headers.authorization)) {
+      const answer = refusal(url.pathname, req.headers.authorization) as CannedResponse;
       send(res, answer.status, answer.headers ?? {}, answer.body);
     } else {
       const body = route(url.pathname, url.searchParams);
@@ -445,8 +494,26 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     lock(fullName, pull) {
       locked.add(`${fullName.toLowerCase()}#${pull}`);
     },
+    delivery(event, payload, secret) {
+      const body = JSON.stringify(payload);
+      const signature = createHmac("sha256", secret).update(body).digest("hex");
+      return {
+        body,
+        headers: {
+          "content-type": "application/json",
+          "x-github-event": event,
+          "x-github-delivery": randomUUID(),
+          "x-hub-signature-256": `sha256=${signature}`,
+        },
+      };
+    },
     addToken(token, info) {
+      revoked.delete(token);
       tokens.set(token, info);
+    },
+    revokeToken(token) {
+      tokens.delete(token);
+      revoked.add(token);
     },
     respondOnce(response) {
       canned.push(response);
