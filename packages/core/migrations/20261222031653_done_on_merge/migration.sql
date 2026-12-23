@@ -1,0 +1,1 @@
+ALTER TABLE `boards` ADD `done_on_merge` integer DEFAULT true NOT NULL;
