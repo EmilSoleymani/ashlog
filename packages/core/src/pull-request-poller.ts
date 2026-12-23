@@ -7,6 +7,8 @@
 // list the CI rollup and reviews of the open linked pull requests are read, and the
 // list itself tells whether the connection works (github-health.ts). It runs in the
 // server process beside the sweeps (ADR 0011) and stops cleanly on shutdown.
+// An App connection whose webhooks arrive is only reconciled every 10 minutes:
+// each delivery has the poller read what it is about at once.
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { fetchCiRollup, forgetOldCommits, storeCiRollup } from "./ci-rollup.ts";
 import type { Database } from "./db/index.ts";
@@ -22,6 +24,7 @@ import {
   settleConnections,
   watchedByConnection,
 } from "./github-health.ts";
+import { type GitHubChange, onGitHubChange, webhooksArrive } from "./github-webhooks.ts";
 import type { Notifier } from "./notifications.ts";
 import { openLinkedHeads } from "./pull-request-rows.ts";
 import { type GitHubPull, syncPullRequest } from "./pull-requests.ts";
@@ -29,10 +32,15 @@ import { fetchReviews, forgetOldReviews, storeReviews } from "./rework.ts";
 
 export const OPEN_POLL_MS = 60_000;
 export const CLOSED_POLL_MS = 5 * 60_000;
+/** Both lists, through a connection whose webhooks arrive: GitHub never redelivers a failure. */
+export const RECONCILE_POLL_MS = 10 * 60_000;
 /** How often the poller looks for a repo that is due. */
 export const POLL_TICK_MS = 10_000;
 /** Pages of 100 open pull requests read per repo at most. */
 const MAX_PAGES = 10;
+
+type LinkedHead = ReturnType<typeof openLinkedHeads>[number];
+const all = () => true;
 
 export interface PollResult {
   /** owner/name of the lists that were asked for, `<repo> open` or `<repo> closed`. */
@@ -58,7 +66,20 @@ export interface PullRequestPollerOptions {
 export interface PullRequestPoller {
   /** Polls every list that is due now. */
   poll: () => Promise<PollResult>;
+  /**
+   * Reads what a webhook delivery is about, now: a pull request with its CI and
+   * reviews, or the CI of a commit. Nothing happens for a repo no board watches.
+   */
+  refresh: (change: GitHubChange) => Promise<PollResult>;
 }
+
+const emptyResult = (): PollResult => ({
+  polled: [],
+  synced: 0,
+  ciChanged: 0,
+  reviewsChanged: 0,
+  failed: [],
+});
 
 /** The numbers of a repo's pull requests that Ashlog last saw open or as a draft. */
 function openNumbers(db: Database, repo: string): number[] {
@@ -92,11 +113,28 @@ export function createPullRequestPoller(
   const env = ctx.env ?? process.env;
   /** One client per connection, so ETags carry over; remade when the connection changes. */
   const clients = new Map<number, { version: string; client: GitHubClient }>();
-  /**
-   * When each list may be asked for again, by connection, its version and
-   * `<repo> open|closed`: a replaced token or new install is tried at once.
-   */
-  const due = new Map<string, number>();
+  /** When each list was last asked for, whether that failed and the wait GitHub set, by askedKey. */
+  const asked = new Map<string, { at: number; failed: boolean; wait: number }>();
+  /** A list through a connection's current version: a replaced token or new install is tried at once. */
+  const askedKey = (connection: ConnectionRow, list: string) =>
+    `${connection.id}:${versionOf(connection)} ${list.toLowerCase()}`;
+  /** The last piece of work on each repo (lowercase), so a slow, older read never lands on a newer one. */
+  const tails = new Map<string, Promise<unknown>>();
+  /** Refreshes that wait for their repo; the same one asked again joins it. */
+  const waiting = new Map<string, Promise<PollResult>>();
+
+  /** Runs `work` once everything before it on the repo has ended. */
+  function inTurn<T>(repo: string, work: () => Promise<T>): Promise<T> {
+    const key = repo.toLowerCase();
+    const run = (tails.get(key) ?? Promise.resolve()).then(work);
+    const tail = run
+      .catch(() => undefined)
+      .then(() => {
+        if (tails.get(key) === tail) tails.delete(key);
+      });
+    tails.set(key, tail);
+    return run;
+  }
 
   function credential(row: ConnectionRow): () => Promise<string> {
     return async () => {
@@ -139,6 +177,12 @@ export function createPullRequestPoller(
     return client;
   }
 
+  /** Stores a pull request; true when that created, changed or linked it. */
+  function syncOne(repo: string, pull: GitHubPull): boolean {
+    const result = syncPullRequest(db, repo, pull, clock());
+    return result.created || result.changed.length > 0 || result.linked.length > 0;
+  }
+
   async function pollList(
     client: GitHubClient,
     repo: string,
@@ -154,8 +198,7 @@ export function createPullRequestPoller(
     let changed = false;
     const seen = new Set<number>();
     const sync = (pull: GitHubPull) => {
-      const result = syncPullRequest(db, repo, pull, clock());
-      if (result.created || result.changed.length > 0 || result.linked.length > 0) synced++;
+      if (syncOne(repo, pull)) synced++;
     };
     for (let page = 1; page <= (which === "open" ? MAX_PAGES : 1); page++) {
       const res = await client.get<GitHubPull[]>(`/repos/${repo}/pulls?${query}&page=${page}`);
@@ -201,17 +244,18 @@ export function createPullRequestPoller(
     }
   }
 
-  /** Reads the CI of a repo's open linked pull requests; one that fails does not stop the rest. */
+  /** Reads the CI of a repo's open linked pull requests, or of `only` those; one that fails does not stop the rest. */
   async function pollCi(
     connection: ConnectionRow,
     repo: string,
     result: PollResult,
+    only?: (pull: LinkedHead) => boolean,
   ): Promise<number> {
     const client = clientFor(connection);
     const statusesOnly = connection.tokenType === "fine_grained";
     /** The pull requests at each head commit; two may share one, and it is read once. */
     const heads = new Map<string, { id: number; number: number }[]>();
-    for (const { headSha, ...pull } of openLinkedHeads(db, repo)) {
+    for (const { headSha, ...pull } of openLinkedHeads(db, repo).filter(only ?? all)) {
       heads.set(headSha, [...(heads.get(headSha) ?? []), pull]);
     }
     let longest = 0;
@@ -226,18 +270,19 @@ export function createPullRequestPoller(
         }
       }
     }
-    forgetOldCommits(client, repo, [...heads.keys()]);
+    if (!only) forgetOldCommits(client, repo, [...heads.keys()]);
     return longest;
   }
 
-  /** Reads the reviews of a repo's open linked pull requests; one that fails does not stop the rest. */
+  /** Reads the reviews of a repo's open linked pull requests, or of `only` those; one that fails does not stop the rest. */
   async function pollReviews(
     connection: ConnectionRow,
     repo: string,
     result: PollResult,
+    only?: (pull: LinkedHead) => boolean,
   ): Promise<number> {
     const client = clientFor(connection);
-    const pulls = openLinkedHeads(db, repo);
+    const pulls = openLinkedHeads(db, repo).filter(only ?? all);
     let longest = 0;
     for (const { id, number } of pulls) {
       try {
@@ -248,63 +293,117 @@ export function createPullRequestPoller(
         result.failed.push({ list: `${repo}#${number} reviews`, error });
       }
     }
-    forgetOldReviews(
-      client,
-      repo,
-      pulls.map((p) => p.number),
-    );
+    if (!only) {
+      forgetOldReviews(
+        client,
+        repo,
+        pulls.map((p) => p.number),
+      );
+    }
     return longest;
   }
 
+  /** Polls one of a repo's lists when it is due. */
+  async function pollDue(
+    connection: ConnectionRow,
+    repo: string,
+    which: "open" | "closed",
+    result: PollResult,
+  ): Promise<void> {
+    const list = `${repo} ${which}`;
+    const key = askedKey(connection, list);
+    const now = clock().getTime();
+    const last = asked.get(key);
+    const usual = which === "open" ? OPEN_POLL_MS : CLOSED_POLL_MS;
+    // A reconcile that failed is tried again at the usual pace.
+    const every = webhooksArrive(connection) && !last?.failed ? RECONCILE_POLL_MS : usual;
+    if (last && now < last.at + Math.max(every, last.wait)) return;
+    asked.set(key, { at: now, failed: true, wait: 0 });
+    result.polled.push(list);
+    try {
+      const { synced, pollInterval } =
+        which === "open"
+          ? await pollOpen(connection, repo)
+          : await pollList(clientFor(connection), repo, which, () => {});
+      result.synced += synced;
+      const intervals = [pollInterval];
+      if (which === "open") {
+        intervals.push(await pollCi(connection, repo, result));
+        intervals.push(await pollReviews(connection, repo, result));
+      }
+      asked.set(key, { at: now, failed: false, wait: Math.max(...intervals) * 1000 });
+    } catch (error) {
+      result.failed.push({ list, error });
+    }
+  }
+
   async function poll(): Promise<PollResult> {
-    const result: PollResult = {
-      polled: [],
-      synced: 0,
-      ciChanged: 0,
-      reviewsChanged: 0,
-      failed: [],
-    };
+    const result = emptyResult();
     const watched = watchedByConnection(db);
     const versions = new Set(watched.map(({ connection: c }) => `${c.id}:${versionOf(c)}`));
-    for (const key of due.keys()) {
-      if (!versions.has(key.slice(0, key.indexOf(" ")))) due.delete(key);
+    for (const key of asked.keys()) {
+      if (!versions.has(key.slice(0, key.indexOf(" ")))) asked.delete(key);
     }
     for (const { connection, repo } of watched) {
-      for (const which of ["open", "closed"] as const) {
-        const list = `${repo} ${which}`;
-        const key = `${connection.id}:${versionOf(connection)} ${list.toLowerCase()}`;
-        const now = clock().getTime();
-        if ((due.get(key) ?? 0) > now) continue;
-        const every = which === "open" ? OPEN_POLL_MS : CLOSED_POLL_MS;
-        due.set(key, now + every);
-        result.polled.push(list);
-        try {
-          const { synced, pollInterval } =
-            which === "open"
-              ? await pollOpen(connection, repo)
-              : await pollList(clientFor(connection), repo, which, () => {});
-          result.synced += synced;
-          const intervals = [pollInterval];
-          if (which === "open") {
-            intervals.push(await pollCi(connection, repo, result));
-            intervals.push(await pollReviews(connection, repo, result));
-          }
-          const wait = Math.max(...intervals) * 1000;
-          if (wait > every) due.set(key, now + wait);
-        } catch (error) {
-          result.failed.push({ list, error });
+      await inTurn(repo, async () => {
+        for (const which of ["open", "closed"] as const) {
+          await pollDue(connection, repo, which, result);
         }
-      }
+      });
     }
     settleConnections(db, clock(), options.notifier);
     return result;
   }
 
-  return { poll };
+  async function read(change: GitHubChange): Promise<PollResult> {
+    const result = emptyResult();
+    // The names come from our own connection, never from the delivery.
+    const found = watchedByConnection(db).find(
+      (w) => w.repo.toLowerCase() === change.repo.toLowerCase(),
+    );
+    if (!found) return result;
+    const { connection, repo } = found;
+    try {
+      const only =
+        "sha" in change
+          ? (pull: LinkedHead) => pull.headSha === change.sha
+          : (pull: LinkedHead) => pull.number === change.number;
+      if ("number" in change) {
+        const path = `/repos/${repo}/pulls/${change.number}`;
+        const client = clientFor(connection);
+        const { data } = await client.get<GitHubPull>(path);
+        client.forget((held) => held === path);
+        if (syncOne(repo, data)) result.synced++;
+      }
+      await pollCi(connection, repo, result, only);
+      if ("number" in change) await pollReviews(connection, repo, result, only);
+    } catch (error) {
+      result.failed.push({ list: `${repo}${"sha" in change ? "" : `#${change.number}`}`, error });
+    }
+    // Not all of it is read: the next tick polls rather than the next reconcile, and notes a broken connection.
+    if (result.failed.length > 0) asked.delete(askedKey(connection, `${repo} open`));
+    return result;
+  }
+
+  function refresh(change: GitHubChange): Promise<PollResult> {
+    const what = "sha" in change ? `@${change.sha}` : `#${change.number}`;
+    const key = `${change.repo.toLowerCase()}${what}`;
+    const joined = waiting.get(key);
+    if (joined) return joined;
+    const run = inTurn(change.repo, () => {
+      waiting.delete(key);
+      return read(change);
+    });
+    waiting.set(key, run);
+    return run;
+  }
+
+  return { poll, refresh };
 }
 
 /**
- * Polls every POLL_TICK_MS inside the server process, one pass at a time. A
+ * Polls every POLL_TICK_MS inside the server process, one pass at a time, and
+ * refreshes what each webhook delivery is about as it arrives. A
  * failed list is reported and polled again when next due. Returns a function
  * that stops the timer, cancels any rate-limit wait and resolves once the pass
  * in flight has ended.
@@ -347,27 +446,34 @@ export function startPullRequestPoller(
       waits.add(cancel);
     });
   const poller = createPullRequestPoller(db, ctx, { sleep, notifier, ...(clock ? { clock } : {}) });
-  const tick = () => {
-    if (stopped || running) return;
-    running = poller
-      .poll()
+  const reported = (work: Promise<PollResult>): Promise<void> =>
+    work
       .then((result) => {
         if (!stopped) for (const { list, error } of result.failed) onError({ list, error });
       })
       .catch((err) => {
         if (!stopped) onError(err);
-      })
-      .finally(() => {
-        running = undefined;
       });
+  const tick = () => {
+    if (stopped || running) return;
+    running = reported(poller.poll()).finally(() => {
+      running = undefined;
+    });
   };
+  /** Webhook refreshes still running, so stopping waits for them. */
+  const refreshing = new Set<Promise<void>>();
+  const unsubscribe = onGitHubChange(db, (change) => {
+    const run = reported(poller.refresh(change)).finally(() => refreshing.delete(run));
+    refreshing.add(run);
+  });
   const timer = setInterval(tick, everyMs);
   timer.unref();
   queueMicrotask(tick);
   return async () => {
     stopped = true;
     clearInterval(timer);
+    unsubscribe();
     for (const cancel of [...waits]) cancel();
-    await running;
+    await Promise.all([running, ...refreshing]);
   };
 }

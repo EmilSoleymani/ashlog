@@ -65,6 +65,25 @@ const AppSchema = z.object({
   installed: z.boolean(),
 });
 
+const WebhooksSchema = z.object({
+  /** Where GitHub sends deliveries: the App's Webhook URL. */
+  url: z.string(),
+  /** The newest delivery whose signature held; null until the first. */
+  lastDelivery: z
+    .object({
+      at: z.string(),
+      /** GitHub's event name, such as `pull_request`. */
+      event: z.string(),
+      /** The repo it was about (`owner/name`), when it was about one. */
+      repo: z.string().nullable(),
+    })
+    .nullable(),
+});
+export type GitHubWebhooks = z.infer<typeof WebhooksSchema>;
+
+/** The path GitHub posts webhook deliveries to, on every install. */
+export const GITHUB_WEBHOOK_PATH = "/github/webhooks";
+
 const FailureSchema = z.object({
   code: z.enum(GITHUB_FAILURES),
   /** What broke and how to fix it. */
@@ -84,6 +103,8 @@ export const GitHubConnectionSchema = z.object({
   token: z.string().nullable(),
   /** An App connection's App; its private key and webhook secret are never returned. */
   app: AppSchema.nullable(),
+  /** An App connection's webhooks; null while they are off, and for a token. */
+  webhooks: WebhooksSchema.nullable(),
   /** When the token expires; null when it never does. */
   expiresAt: z.string().nullable(),
   /** The repos (`owner/name`) the token reached when it was saved. */
@@ -167,6 +188,17 @@ function warningsOf(row: Row, now: Date): GitHubConnection["warnings"] {
   return warnings;
 }
 
+/** A connection's webhooks as they are stored; null while they are off. */
+export function webhooksOf(
+  row: Pick<Row, "webhookUrl" | "webhookLastDelivery">,
+): GitHubWebhooks | null {
+  if (row.webhookUrl === null) return null;
+  return {
+    url: `${row.webhookUrl}${GITHUB_WEBHOOK_PATH}`,
+    lastDelivery: row.webhookLastDelivery ? JSON.parse(row.webhookLastDelivery) : null,
+  };
+}
+
 export function toConnection(row: Row, now: Date): GitHubConnection {
   const app =
     row.kind === "app" && row.appId !== null && row.appSlug && row.appUrl
@@ -185,6 +217,7 @@ export function toConnection(row: Row, now: Date): GitHubConnection {
     tokenType: row.tokenType,
     token: row.kind === "app" ? null : row.tokenEnv ? `${ENV_PREFIX}${row.tokenEnv}` : SECRET_MASK,
     app,
+    webhooks: webhooksOf(row),
     expiresAt: row.expiresAt,
     repos: JSON.parse(row.repos),
     warnings: warningsOf(row, now),

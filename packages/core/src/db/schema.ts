@@ -625,6 +625,8 @@ export const githubConnections = sqliteTable("github_connections", {
   keyBox: text("key_box"),
   webhookSecretBox: text("webhook_secret_box"),
   installationId: integer("installation_id"),
+  webhookUrl: text("webhook_url"),
+  webhookLastDelivery: text("webhook_last_delivery"),
   // Health, written by the poller (github-health.ts) and never touching
   // `updated_at`. The three failure columns are set together while it fails.
   lastSyncedAt: text("last_synced_at"),
@@ -634,6 +636,25 @@ export const githubConnections = sqliteTable("github_connections", {
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 });
+
+// The body of every webhook delivery an App connection accepted, as a SHA-256
+// hash, so the same body sent again is dropped (ADR 0006). Rows older than
+// REPLAY_KEEP_DAYS are pruned as new ones arrive.
+export const githubWebhookDeliveries = sqliteTable(
+  "github_webhook_deliveries",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    connectionId: integer("connection_id")
+      .notNull()
+      .references(() => githubConnections.id, { onDelete: "cascade" }),
+    bodyHash: text("body_hash").notNull(),
+    receivedAt: text("received_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("github_webhook_deliveries_body_unique").on(t.connectionId, t.bodyHash),
+    index("github_webhook_deliveries_received_idx").on(t.connectionId, t.receivedAt),
+  ],
+);
 
 // How syncing one repo goes, whichever boards watch it. `repo` is lowercase
 // owner/name and `connection_id` the connection that last asked GitHub for it.

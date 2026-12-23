@@ -5,6 +5,7 @@ import { type FormEvent, useState } from "react";
 import { api, ok } from "@/lib/api.ts";
 import { ago } from "@/lib/time.ts";
 import { AppActions, CreateAppForm } from "./github-app.tsx";
+import { GitHubWebhooks } from "./github-webhooks.tsx";
 import {
   buttonClass,
   InlineError,
@@ -24,8 +25,9 @@ export const connectionsQuery = queryOptions({
   queryKey: ["github", "connections"],
   queryFn: async () =>
     (await ok<{ connections: Connection[] }>(await api.github.connections.$get())).connections,
-  // The poller syncs every minute, so an open page shows it.
-  refetchInterval: 30_000,
+  // Nothing announces a sync or a webhook delivery, so an open page looks for them:
+  // the poller syncs every minute, and deliveries come at any time.
+  refetchInterval: (query) => (query.state.data?.some((c) => c.webhooks) ? 5_000 : 30_000),
 });
 
 const dateOf = (iso: string) =>
@@ -199,6 +201,7 @@ function ConnectionRow({ connection }: { connection: Connection }) {
       {connection.repos.length > 0 && (
         <p className="text-xs text-muted-foreground">{connection.repos.join(", ")}</p>
       )}
+      {app && <GitHubWebhooks connection={connection} />}
       {replacing ? (
         <form onSubmit={submit} aria-label={`Replace ${name}`} className="flex flex-col gap-3">
           <TokenField

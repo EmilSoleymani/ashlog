@@ -14,7 +14,7 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An API token. Every route needs one, or the web UI's browser session cookie, except GET /health, POST /setup/token and POST /session. An agent token's calls must also carry a live run (`Ashlog-Run` header or `run_id` query argument), except POST /runs, which starts one."
+        "description": "An API token. Every route needs one, or the web UI's browser session cookie, except GET /health, POST /setup/token, POST /session and POST /github/webhooks (signed by GitHub). An agent token's calls must also carry a live run (`Ashlog-Run` header or `run_id` query argument), except POST /runs, which starts one."
       }
     },
     "schemas": {
@@ -6416,6 +6416,46 @@
               "installed"
             ]
           },
+          "webhooks": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "lastDelivery": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "at": {
+                    "type": "string"
+                  },
+                  "event": {
+                    "type": "string"
+                  },
+                  "repo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "at",
+                  "event",
+                  "repo"
+                ]
+              }
+            },
+            "required": [
+              "url",
+              "lastDelivery"
+            ]
+          },
           "expiresAt": {
             "type": [
               "string",
@@ -6512,6 +6552,7 @@
           "tokenType",
           "token",
           "app",
+          "webhooks",
           "expiresAt",
           "repos",
           "warnings",
@@ -6606,6 +6647,42 @@
         },
         "required": [
           "code"
+        ]
+      },
+      "EnabledGitHubWebhooks": {
+        "type": "object",
+        "properties": {
+          "connection": {
+            "$ref": "#/components/schemas/GitHubConnection"
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The webhook secret to paste into the App, shown this once; null when unchanged"
+          }
+        },
+        "required": [
+          "connection",
+          "secret"
+        ]
+      },
+      "EnableGitHubWebhooks": {
+        "type": "object",
+        "properties": {
+          "publicUrl": {
+            "type": "string",
+            "description": "The https address GitHub reaches this Ashlog at, such as a tunnel's",
+            "example": "https://ashlog.example.com"
+          },
+          "newSecret": {
+            "type": "boolean",
+            "description": "Make a new webhook secret although webhooks are on; the old one stops working"
+          }
+        },
+        "required": [
+          "publicUrl"
         ]
       }
     },
@@ -12110,6 +12187,198 @@
           },
           "502": {
             "description": "GitHub could not be reached or failed (github_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github/connections/{id}/webhooks": {
+      "put": {
+        "summary": "Turn on a GitHub App connection's webhooks, or change their public URL (people only)",
+        "description": "Turning them on makes a webhook secret. Paste it and the connection's webhooks.url into the App's settings on GitHub. Once deliveries arrive, polling drops to every 10 minutes.",
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 1
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnableGitHubWebhooks"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The connection, and the secret when a new one was made",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnabledGitHubWebhooks"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields (validation_failed), or a token connection, which has no webhooks (github_app_refused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot see or set up GitHub connections (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Turn off a GitHub App connection's webhooks and drop their secret (people only)",
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "example": 1
+            },
+            "required": false,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The connection, polled at the usual pace again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A token connection, which has no webhooks (github_app_refused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent tokens cannot see or set up GitHub connections (person_only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github/webhooks": {
+      "post": {
+        "summary": "Where GitHub sends webhook deliveries (no token: signed by GitHub)",
+        "description": "Takes a delivery whose X-Hub-Signature-256 matches the webhook secret of an App connection with webhooks on. pull_request, pull_request_review, check_suite, check_run and status deliveries make Ashlog read that pull request or commit at once.",
+        "security": [],
+        "responses": {
+          "202": {
+            "description": "accepted, or replayed: this body was already taken, so it was dropped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "accepted",
+                        "replayed"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A signed body that is not JSON (validation_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signature, a wrong one, or no connection has webhooks on (webhook_refused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Larger than 25 MB (payload_too_large)",
             "content": {
               "application/json": {
                 "schema": {

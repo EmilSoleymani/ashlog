@@ -1,16 +1,20 @@
+import { createHmac } from "node:crypto";
 import {
   createPullRequestPoller,
   createTestDatabase,
   createToken,
   DEFAULT_PERSON,
   ephemeralSecretBox,
+  onGitHubChange,
 } from "@ashlog/core";
 import { type FakeGitHub, startFakeGitHub } from "@ashlog/core/github-fake";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "./app.ts";
 import { testApp } from "./test-app.ts";
 
 const FINE = "github_pat_11AAserver";
 const CLASSIC = "ghp_server0123456789";
+const box = ephemeralSecretBox();
 let github: FakeGitHub;
 
 beforeAll(async () => {
@@ -33,15 +37,14 @@ afterAll(() => github.close());
 
 function setup() {
   const db = createTestDatabase();
-  const channels = { box: ephemeralSecretBox() };
-  const app = testApp(db, { githubApiUrl: github.url, channels });
+  const app = testApp(db, { githubApiUrl: github.url, channels: { box } });
   const send = (method: string, path: string, body?: unknown, headers = {}) =>
     app.request(path, {
       method,
       headers: { "content-type": "application/json", ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-  return { db, send, ctx: { ...channels, apiUrl: github.url } };
+  return { db, send, ctx: { box, apiUrl: github.url } };
 }
 
 describe("GitHub connections over HTTP", () => {
@@ -176,5 +179,99 @@ describe("GitHub App connections over HTTP", () => {
     expect(JSON.parse(text).repos).toContain("octo/site");
     expect(text).not.toContain("PRIVATE KEY");
     expect(await (await send("GET", "/github/connections")).text()).not.toContain("PRIVATE KEY");
+  });
+});
+
+describe("GitHub webhooks over HTTP", () => {
+  /** An App connection made through the API, and a post without any token. */
+  async function withApp() {
+    const { db, send } = setup();
+    const started = await send("POST", "/github/app-manifests", {
+      origin: "http://127.0.0.1:3000",
+    });
+    const { state, postUrl, manifest } = (await started.json()) as {
+      state: string;
+      postUrl: string;
+      manifest: Record<string, unknown>;
+    };
+    const onGitHub = await fetch(postUrl, {
+      method: "POST",
+      body: new URLSearchParams({ manifest: JSON.stringify(manifest) }),
+      redirect: "manual",
+    });
+    const code = new URL(onGitHub.headers.get("location") ?? "").searchParams.get("code");
+    const converted = await send("POST", `/github/app-manifests/${state}/conversion`, { code });
+    const { id } = (await converted.json()) as { id: number };
+    // createApp, not testApp: GitHub sends no token.
+    const anonymous = createApp({ db, githubApiUrl: github.url, channels: { box } });
+    const post = (body: string, headers: Record<string, string>) =>
+      anonymous.request("/github/webhooks", { method: "POST", body, headers });
+    return { db, send, post, path: `/github/connections/${id}/webhooks` };
+  }
+
+  it("turns on, takes a signed delivery without a token, drops the rest, turns off", async () => {
+    const { db, send, post, path } = await withApp();
+    const seen: unknown[] = [];
+    onGitHubChange(db, (change) => seen.push(change));
+    const payload = { repository: { full_name: "octo/game" }, pull_request: { number: 7 } };
+    // Off: even GitHub is refused.
+    const early = github.delivery("pull_request", payload, "x");
+    expect((await post(early.body, early.headers)).status).toBe(401);
+
+    const on = await send("PUT", path, { publicUrl: "https://ashlog.example.com" });
+    expect(on.status).toBe(200);
+    const { secret, connection } = (await on.json()) as { secret: string; connection: object };
+    expect(connection).toMatchObject({
+      webhooks: { url: "https://ashlog.example.com/github/webhooks", lastDelivery: null },
+    });
+
+    const { body, headers } = github.delivery("pull_request", payload, secret);
+    const { "x-hub-signature-256": _, ...unsigned } = headers;
+    const wrong = github.delivery("pull_request", payload, "guess").headers;
+    for (const bad of [unsigned, wrong]) {
+      const res = await post(body, bad);
+      expect(res.status).toBe(401);
+      expect(await res.json()).toMatchObject({ code: "webhook_refused" });
+    }
+    expect((await post(`${body} `, headers)).status).toBe(401);
+    expect(seen).toEqual([]);
+
+    const taken = await post(body, headers);
+    expect(taken.status).toBe(202);
+    expect(await taken.json()).toEqual({ status: "accepted" });
+    const again = await post(body, { ...headers, "x-github-delivery": "another" });
+    expect(await again.json()).toEqual({ status: "replayed" });
+    expect(seen).toEqual([{ repo: "octo/game", number: 7 }]);
+
+    const list = await (await send("GET", "/github/connections")).text();
+    expect(JSON.parse(list).connections[0].webhooks.lastDelivery).toMatchObject({
+      event: "pull_request",
+      repo: "octo/game",
+    });
+    expect(list).not.toContain(secret);
+
+    const off = await send("DELETE", path);
+    expect(await off.json()).toMatchObject({ webhooks: null });
+    expect((await post(body, headers)).status).toBe(401);
+  });
+
+  it("refuses a signed body that is not JSON and one larger than GitHub sends", async () => {
+    const { send, post, path } = await withApp();
+    const on = await send("PUT", path, { publicUrl: "https://ashlog.example.com" });
+    const { secret } = (await on.json()) as { secret: string };
+    const signature = createHmac("sha256", secret).update("payload=x").digest("hex");
+    const form = await post("payload=x", { "x-hub-signature-256": `sha256=${signature}` });
+    expect(form.status).toBe(400);
+    const big = await post("x", { "content-length": String(26 * 1024 * 1024) });
+    expect(big.status).toBe(413);
+    expect(await big.json()).toMatchObject({ code: "payload_too_large" });
+  });
+
+  it("bad deliveries do not lock out people behind the same tunnel", async () => {
+    const { send, post } = await withApp();
+    for (let i = 0; i < 50; i++) await post("{}", {});
+    expect(
+      (await send("GET", "/github/connections", undefined, { authorization: "Bearer x" })).status,
+    ).toBe(401);
   });
 });
