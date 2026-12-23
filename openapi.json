@@ -2545,6 +2545,127 @@
           "waiting"
         ]
       },
+      "PullRequestsInFlight": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InFlightGroup"
+            },
+            "description": "One group per agent by name, then the group of pull requests no run names an agent for (agent null). Only pull requests linked to an issue are grouped"
+          },
+          "unlinked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InFlightPullRequest"
+            },
+            "description": "Open pull requests linked to no issue. Link one with POST /issues/{ref}/pull-requests, and it moves into its agent's group"
+          }
+        },
+        "required": [
+          "groups",
+          "unlinked"
+        ]
+      },
+      "InFlightGroup": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pullRequests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InFlightPullRequest"
+            }
+          }
+        },
+        "required": [
+          "agent",
+          "pullRequests"
+        ]
+      },
+      "InFlightPullRequest": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "draft"
+            ]
+          },
+          "branch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "openedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InFlightIssue"
+            }
+          }
+        },
+        "required": [
+          "repo",
+          "number",
+          "url",
+          "title",
+          "state",
+          "branch",
+          "author",
+          "openedAt",
+          "issues"
+        ]
+      },
+      "InFlightIssue": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title"
+        ]
+      },
       "Roster": {
         "type": "object",
         "properties": {
@@ -9331,6 +9452,24 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pull-requests/in-flight": {
+      "get": {
+        "summary": "PRs in flight: every open pull request on watched repos, grouped by agent",
+        "description": "Open and draft pull requests of every repo any board watches, as the poller last saw them. The agent behind one comes from the run that handed it back or linked it, else from its Ashlog-Run trailer; with neither, it is in the group with no agent and only its GitHub author is known. Pull requests tied to no issue are listed apart, whatever their agent.",
+        "responses": {
+          "200": {
+            "description": "The open pull requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullRequestsInFlight"
                 }
               }
             }

@@ -3,6 +3,7 @@ import { Link, Outlet, useMatches, useNavigate, useParams } from "@tanstack/reac
 import {
   CircleHelp,
   Columns3,
+  GitPullRequest,
   Layers,
   List,
   type LucideIcon,
@@ -55,6 +56,7 @@ type NavTo =
   | "/b/$key/epics"
   | "/questions"
   | "/roster"
+  | "/pull-requests"
   | "/settings";
 
 function NavItem(props: {
@@ -208,6 +210,12 @@ function SidebarContent(props: { boards: Board[]; collapsed: boolean; onSearch: 
           icon={Users}
           label="Roster"
           count={working.data}
+          collapsed={collapsed}
+        />
+        <NavItem
+          to="/pull-requests"
+          icon={GitPullRequest}
+          label="PRs in flight"
           collapsed={collapsed}
         />
         <NavItem to="/settings" icon={Settings} label="Settings" collapsed={collapsed} />
