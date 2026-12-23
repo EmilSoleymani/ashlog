@@ -199,6 +199,7 @@ export {
   removeGitHubConnection,
   replaceGitHubConnectionToken,
 } from "./github-connections.ts";
+export type { GitHubFailure } from "./github-health.ts";
 export {
   HAND_BACK_OUTCOMES,
   type HandBackInput,
@@ -310,9 +311,11 @@ export {
 export { checkListenAddress, checkOrigin, isLoopbackHost, type ListenSafety } from "./network.ts";
 export {
   type ChannelEvent,
+  type ConnectionNotice,
   createNotifier,
   DEFAULT_RETRY_DELAYS_MS,
   EVENT_HEADER,
+  type IssueNotice,
   listNotificationAttempts,
   type Notice,
   type NotificationAttempt,

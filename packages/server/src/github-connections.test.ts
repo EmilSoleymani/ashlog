@@ -1,4 +1,10 @@
-import { createTestDatabase, createToken, DEFAULT_PERSON } from "@ashlog/core";
+import {
+  createPullRequestPoller,
+  createTestDatabase,
+  createToken,
+  DEFAULT_PERSON,
+  ephemeralSecretBox,
+} from "@ashlog/core";
 import { type FakeGitHub, startFakeGitHub } from "@ashlog/core/github-fake";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testApp } from "./test-app.ts";
@@ -27,23 +33,56 @@ afterAll(() => github.close());
 
 function setup() {
   const db = createTestDatabase();
-  const app = testApp(db, { githubApiUrl: github.url });
+  const channels = { box: ephemeralSecretBox() };
+  const app = testApp(db, { githubApiUrl: github.url, channels });
   const send = (method: string, path: string, body?: unknown, headers = {}) =>
     app.request(path, {
       method,
       headers: { "content-type": "application/json", ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-  return { db, send };
+  return { db, send, ctx: { ...channels, apiUrl: github.url } };
 }
 
 describe("GitHub connections over HTTP", () => {
+  it("shows a failing connection and the pull request it no longer syncs", async () => {
+    const { db, ctx, send } = setup();
+    const token = "github_pat_11AAbreaks";
+    const expiresAt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
+    github.addToken(token, { login: "octo", expiresAt, repos: ["octo/game"] });
+    github.addPull("octo/game", { number: 1, title: "ASH-1", head: { ref: "x", sha: "s1" } });
+    await send("POST", "/github/connections", { token });
+    await send("POST", "/boards", { key: "ASH", name: "Ashlog" });
+    await send("POST", "/boards/ASH/issues", { type: "task", title: "One" });
+    await send("POST", "/boards/ASH/repos", { repo: "octo/game" });
+    let now = new Date();
+    const poller = createPullRequestPoller(db, ctx, { clock: () => now });
+    await poller.poll();
+    const synced = now.toISOString();
+    github.revokeToken(token);
+    now = new Date(now.getTime() + 60_000);
+    await poller.poll();
+
+    const list = (await (await send("GET", "/github/connections")).json()) as {
+      connections: unknown[];
+    };
+    expect(list.connections[0]).toMatchObject({
+      lastSyncedAt: synced,
+      failure: { code: "token_refused", since: now.toISOString() },
+    });
+    const issue = (await (await send("GET", "/issues/ASH-1")).json()) as {
+      linkedPullRequests: unknown[];
+    };
+    expect(issue.linkedPullRequests).toMatchObject([{ state: "open", notSyncedSince: synced }]);
+  });
+
   it("adds, lists, replaces and removes a token connection without returning the token", async () => {
     const { send } = setup();
     const added = await send("POST", "/github/connections", { token: CLASSIC });
     expect(added.status).toBe(201);
     const connection = (await added.json()) as { id: number; warnings: { code: string }[] };
     expect(connection).toMatchObject({ account: "octo", tokenType: "classic", token: "********" });
+    expect(connection).toMatchObject({ lastSyncedAt: null, failure: null });
     expect(connection.warnings.map((w) => w.code)).toEqual(["classic_token", "never_expires"]);
 
     const replaced = await send("PATCH", `/github/connections/${connection.id}`, { token: FINE });

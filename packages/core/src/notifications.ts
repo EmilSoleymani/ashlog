@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Actor } from "./actors.ts";
 import { type BoardRow, getBoardRow } from "./board-rows.ts";
@@ -7,7 +7,10 @@ import { type ChannelContext, getChannelRow, requireChannelPerson } from "./chan
 import type { Database } from "./db/index.ts";
 import {
   agents,
+  boards,
   type CHANNEL_EVENTS,
+  type GITHUB_FAILURES,
+  githubConnections,
   NOTIFICATION_PURPOSES,
   notificationAttempts,
   notificationChannels,
@@ -19,7 +22,9 @@ import { getIssue, type Issue } from "./issues.ts";
 
 // Sending notifications (CONTEXT.md: Notification channel, ADR 0005). A
 // hand-back with questions, a stale run and a dead run each send one message
-// to every channel on the issue's board that takes that event. Sends happen
+// to every channel on the issue's board that takes that event; a GitHub
+// connection that starts failing belongs to no board, so it goes to every
+// channel that takes it, on every board that is not archived. Sends happen
 // after the write that caused them, retry with backoff, log every attempt in
 // notification_attempts, and never throw into the caller.
 
@@ -27,12 +32,19 @@ export type ChannelEvent = (typeof CHANNEL_EVENTS)[number];
 export type NotificationPurpose = (typeof NOTIFICATION_PURPOSES)[number];
 
 /** Something that happened that channels may hear about. */
-export interface Notice {
-  event: ChannelEvent;
+export type Notice = IssueNotice | ConnectionNotice;
+
+export interface IssueNotice {
+  event: Exclude<ChannelEvent, "github_connection_failing">;
   issueId: number;
   runId: number;
   /** question_asked: the questions the hand-back asked. */
   questionIds?: number[];
+}
+
+export interface ConnectionNotice {
+  event: "github_connection_failing";
+  connectionId: number;
 }
 
 /** The generic webhook body; Discord and Telegram get its `text`. */
@@ -43,6 +55,13 @@ export interface NotificationPayload {
   issue: { key: string; title: string; url: string } | null;
   run: { id: number; agent: string; sessionLink: string } | null;
   questions: { id: number; question: string; recommended: string }[];
+  /** github_connection_failing: the connection and what broke; else null. */
+  githubConnection: {
+    id: number;
+    account: string;
+    failure: { code: (typeof GITHUB_FAILURES)[number]; message: string; since: string };
+    url: string;
+  } | null;
   queueUrl: string;
   text: string;
 }
@@ -130,7 +149,7 @@ export function createNotifier(
   const queueUrl = `${base}/questions`;
   const pending = new Set<Promise<void>>();
 
-  function payloadFor(notice: Notice, issue: Issue, board: BoardRow): NotificationPayload {
+  function payloadFor(notice: IssueNotice, issue: Issue, board: BoardRow): NotificationPayload {
     const run = db
       .select({ id: runs.id, agent: agents.name, sessionLink: runs.sessionLink })
       .from(runs)
@@ -168,8 +187,29 @@ export function createNotifier(
       issue: { key: issue.key, title: issue.title, url },
       run: run ?? null,
       questions: asked,
+      githubConnection: null,
       queueUrl,
       text: lines.join("\n"),
+    };
+  }
+
+  type FailingConnection = NonNullable<NotificationPayload["githubConnection"]>;
+
+  function connectionPayload(connection: FailingConnection, board: BoardRow): NotificationPayload {
+    return {
+      event: "github_connection_failing",
+      sentAt: clock().toISOString(),
+      board: { key: board.key, name: board.name },
+      issue: null,
+      run: null,
+      questions: [],
+      githubConnection: connection,
+      queueUrl,
+      text: [
+        `The GitHub connection for ${connection.account} is failing. ${connection.failure.message}`,
+        "Pull request links and their last-known state are kept.",
+        `Settings: ${connection.url}`,
+      ].join("\n"),
     };
   }
 
@@ -279,7 +319,7 @@ export function createNotifier(
   async function deliver(
     row: ChannelRow,
     payload: NotificationPayload,
-    issueId: number,
+    issueId: number | null,
     allowPrivate: boolean,
   ) {
     for (let n = 1; ; n++) {
@@ -291,20 +331,51 @@ export function createNotifier(
   }
 
   async function run(notice: Notice): Promise<void> {
-    const issue = getIssue(db, notice.issueId);
-    const board = getBoardRow(db, issue.boardKey);
+    if (notice.event !== "github_connection_failing") {
+      const issue = getIssue(db, notice.issueId);
+      const board = getBoardRow(db, issue.boardKey);
+      await sendTo(board, notice.event, issue.id, () => payloadFor(notice, issue, board));
+      return;
+    }
+    const row = db
+      .select()
+      .from(githubConnections)
+      .where(eq(githubConnections.id, notice.connectionId))
+      .get();
+    if (!row?.failure || !row.failingSince) return;
+    const connection: FailingConnection = {
+      id: row.id,
+      account: row.account,
+      failure: { code: row.failure, message: row.failureMessage ?? "", since: row.failingSince },
+      url: `${base}/settings`,
+    };
+    const open = db.select().from(boards).where(isNull(boards.archivedAt)).all();
+    await Promise.all(
+      open.map((board) =>
+        sendTo(board, notice.event, null, () => connectionPayload(connection, board)),
+      ),
+    );
+  }
+
+  /** Sends one message to each of the board's channels that takes the event. */
+  async function sendTo(
+    board: BoardRow,
+    event: ChannelEvent,
+    issueId: number | null,
+    makePayload: () => NotificationPayload,
+  ): Promise<void> {
     const subscribed = db
       .select()
       .from(notificationChannels)
       .where(eq(notificationChannels.boardId, board.id))
       .orderBy(asc(notificationChannels.id))
       .all()
-      .filter((row) => (JSON.parse(row.events) as string[]).includes(notice.event));
+      .filter((row) => (JSON.parse(row.events) as string[]).includes(event));
     if (subscribed.length === 0) return;
-    const payload = payloadFor(notice, issue, board);
+    const payload = makePayload();
     await Promise.all(
       subscribed.map((row) =>
-        deliver(row, payload, notice.issueId, board.allowPrivateDestinations).catch((err) =>
+        deliver(row, payload, issueId, board.allowPrivateDestinations).catch((err) =>
           log(`Notification to channel ${row.id} stopped: ${err}`),
         ),
       ),
@@ -314,7 +385,7 @@ export function createNotifier(
   return {
     notify(notice) {
       const p = (async () => run(notice))().catch((err) =>
-        log(`Notification ${notice.event} for issue ${notice.issueId} failed: ${err}`),
+        log(`Notification ${notice.event} failed (${JSON.stringify(notice)}): ${err}`),
       );
       pending.add(p);
       p.finally(() => pending.delete(p));
@@ -330,6 +401,7 @@ export function createNotifier(
         issue: null,
         run: null,
         questions: [],
+        githubConnection: null,
         queueUrl,
         text: `Test message from Ashlog: channel "${row.name}" on board ${board.key} works.\nQuestion queue: ${queueUrl}`,
       };

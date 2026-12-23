@@ -34,6 +34,11 @@ const ConnectionSchema = CoreConnectionSchema.extend({
       "classic_token (danger: the red 'not recommended' banner), never_expires, " +
       "expires_soon (from 7 days before), expired, or not_installed (an App)",
   }),
+  failure: CoreConnectionSchema.shape.failure.clone().openapi({
+    description:
+      "Why syncing fails, null while it works: token_expired, token_refused (revoked), " +
+      "app_uninstalled, credential_unavailable, or repo_unreachable (a watched repo it lost)",
+  }),
 }).openapi("GitHubConnection");
 
 const tokenField = (schema: typeof CoreAddSchema.shape.token, prefix = "") =>

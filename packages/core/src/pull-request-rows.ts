@@ -12,6 +12,7 @@ import {
   pullRequests,
 } from "./db/schema.ts";
 import { notFound } from "./errors.ts";
+import { notSyncedSince } from "./github-health.ts";
 
 type Row = typeof pullRequests.$inferSelect;
 
@@ -40,6 +41,11 @@ export const PullRequestSchema = z.object({
   author: z.string().nullable(),
   /** The CI rollup of its head commit; null until Ashlog has read that commit's CI. */
   ci: CiRollupSchema.nullable(),
+  /**
+   * Set while Ashlog can't follow it (its connection broke or is gone, or no
+   * board watches its repo): the fields above are what GitHub last said, then.
+   */
+  notSyncedSince: z.string().nullable(),
 });
 export type PullRequest = z.infer<typeof PullRequestSchema>;
 
@@ -106,11 +112,23 @@ export function ciRollupOf(row: Row): CiRollup | null {
   };
 }
 
-function toPullRequest(row: Row): PullRequest {
+function toPullRequest(row: Row, unsynced: (row: Row) => string | null): PullRequest {
   const { id, repo, number, url, state, title, branch, headSha, author } = row;
   // A rollup of an earlier head says nothing about this one.
   const ci = row.ciSha !== null && row.ciSha === headSha ? ciRollupOf(row) : null;
-  return { id, repo, number, url, state, title, branch, headSha, author, ci };
+  return {
+    id,
+    repo,
+    number,
+    url,
+    state,
+    title,
+    branch,
+    headSha,
+    author,
+    ci,
+    notSyncedSince: unsynced(row),
+  };
 }
 
 /** The pull request row for owner/name (case-insensitive) and number, if Ashlog has one. */
@@ -135,7 +153,7 @@ export function getPullRequest(db: Database, repo: string, number: number): Pull
       "It holds the pull requests of watched repos and those linked to an issue.",
     );
   }
-  return toPullRequest(row);
+  return toPullRequest(row, notSyncedSince(db));
 }
 
 /** The pull requests linked to each issue, oldest link first, keyed by issue id. */
@@ -152,8 +170,10 @@ export function linkedPullRequestsByIssue(
     .where(and(inArray(pullRequestLinks.issueId, issueIds), isNull(pullRequestLinks.removedAt)))
     .orderBy(asc(pullRequestLinks.createdAt), asc(pullRequests.url))
     .all();
+  if (rows.length === 0) return byIssue;
+  const unsynced = notSyncedSince(db);
   for (const { issueId, row } of rows)
-    byIssue.set(issueId, [...(byIssue.get(issueId) ?? []), toPullRequest(row)]);
+    byIssue.set(issueId, [...(byIssue.get(issueId) ?? []), toPullRequest(row, unsynced)]);
   return byIssue;
 }
 
