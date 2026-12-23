@@ -24,6 +24,7 @@ export const BoardCardSchema = IssueSchema.pick({
   readiness: true,
   modelTier: true,
   blocked: true,
+  needsRework: true,
   claim: true,
   linkedPullRequests: true,
 }).extend({

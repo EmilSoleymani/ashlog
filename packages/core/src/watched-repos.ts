@@ -13,6 +13,7 @@ import type { Database } from "./db/index.ts";
 import { boards, githubConnections, watchedRepos } from "./db/schema.ts";
 import { AshlogError, conflict, notFound } from "./errors.ts";
 import { parse } from "./issues.ts";
+import { publishChange, SYNC_CHANGED } from "./live.ts";
 
 const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 const HINT =
@@ -227,6 +228,7 @@ export function watchRepo(
       .returning()
       .get();
     if (!first && fields.default) setDefault(db, board.id, row.id);
+    publishChange(db, SYNC_CHANGED);
     return toWatchedRepo(db, getRow(db, board.id, board.key, name));
   });
 }
@@ -282,5 +284,6 @@ export function unwatchRepo(db: Database, actor: Actor, boardKey: string, name: 
     db.delete(watchedRepos).where(eq(watchedRepos.id, row.id)).run();
     const next = rowsOf(db, board.id)[0];
     if (row.isDefault && next) setDefault(db, board.id, next.id);
+    publishChange(db, SYNC_CHANGED);
   });
 }

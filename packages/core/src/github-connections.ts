@@ -17,6 +17,7 @@ import {
 import { AshlogError, notFound } from "./errors.ts";
 import { createGitHubClient, GitHubError, githubApiUrl } from "./github.ts";
 import { parse } from "./issues.ts";
+import { publishChange, SYNC_CHANGED } from "./live.ts";
 import type { SecretBox } from "./secrets.ts";
 
 const ENV_PREFIX = "env:";
@@ -363,4 +364,5 @@ export function removeGitHubConnection(db: Database, actor: Actor, id: number): 
   requirePerson(actor);
   getRow(db, id);
   db.delete(githubConnections).where(eq(githubConnections.id, id)).run();
+  publishChange(db, SYNC_CHANGED);
 }

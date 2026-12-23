@@ -49,6 +49,25 @@ export const questionQueueQuery = infiniteQueryOptions({
   getNextPageParam: (last) => last.nextCursor ?? undefined,
 });
 
+type ReworkPage = InferResponseType<(typeof api)["needs-rework"]["$get"], 200>;
+export type ReworkItem = ReworkPage["issues"][number];
+
+/**
+ * Every issue that needs rework across boards, page after page. Refetched every
+ * 30 seconds, since live updates cover only the open board; the page and the
+ * sidebar badge share it, so they agree.
+ */
+export const reworkQuery = infiniteQueryOptions({
+  queryKey: ["needs-rework"],
+  initialPageParam: undefined as string | undefined,
+  queryFn: async ({ pageParam }) =>
+    ok<ReworkPage>(
+      await api["needs-rework"].$get({ query: pageParam ? { cursor: pageParam } : {} }),
+    ),
+  getNextPageParam: (last) => last.nextCursor ?? undefined,
+  refetchInterval: 30_000,
+});
+
 export type Roster = InferResponseType<typeof api.roster.$get, 200>;
 export type RosterEntry = Roster["agents"][number];
 

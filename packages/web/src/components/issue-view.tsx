@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Archive, Bot, Maximize2, User, X } from "lucide-react";
+import { Archive, Bot, GitPullRequest, Maximize2, User, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import Markdown from "react-markdown";
 import { TYPES, TypeIcon } from "@/components/issue-badges.tsx";
@@ -21,6 +21,7 @@ import {
   PullRequests,
   RemoveLink,
 } from "@/components/issue-links.tsx";
+import { ReworkBadge } from "@/components/pull-request-badges.tsx";
 import {
   type Activity,
   type IssueDetail,
@@ -121,6 +122,7 @@ export function Fields({ issue, modal }: { issue: IssueDetail; modal: boolean })
       </Field>
       <Field label="Status">
         <StatusField issue={issue} />
+        {issue.needsRework && <ReworkBadge />}
       </Field>
       <Field label="Readiness">
         <SelectField
@@ -239,6 +241,8 @@ function describe(entry: Activity): string {
     "issue.archived": "archived it",
     "issue.restored": "restored it",
     "pull_request.linked": "linked a pull request",
+    "pull_request.updated": "updated a pull request",
+    "pull_request.merged": "merged a pull request",
     "pull_request.unlinked": "unlinked a pull request",
     "comment.added": "commented",
     "comment.edited": "edited a comment",
@@ -250,7 +254,7 @@ function describe(entry: Activity): string {
 }
 
 function Actor({ actor }: { actor: { kind: string; id: string } }) {
-  const Icon = actor.kind === "agent" ? Bot : User;
+  const Icon = actor.kind === "agent" ? Bot : actor.kind === "github" ? GitPullRequest : User;
   return (
     <span className="flex items-center gap-1 font-medium">
       <Icon className="size-3.5" aria-hidden />

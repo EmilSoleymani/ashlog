@@ -33,6 +33,7 @@ import { healthRoutes } from "./routes/health.ts";
 import { issueRoutes } from "./routes/issues.ts";
 import { labelRoutes } from "./routes/labels.ts";
 import { liveRoutes } from "./routes/live.ts";
+import { needsReworkRoutes } from "./routes/needs-rework.ts";
 import { prsInFlightRoutes } from "./routes/prs-in-flight.ts";
 import { pullRequestRoutes } from "./routes/pull-requests.ts";
 import { questionRoutes } from "./routes/questions.ts";
@@ -200,6 +201,7 @@ export function createApp({
     .route("/", labelRoutes(db))
     .route("/", searchRoutes(db))
     .route("/", questionRoutes(db))
+    .route("/", needsReworkRoutes(db))
     .route("/", prsInFlightRoutes(db))
     .route("/", rosterRoutes(db))
     .route("/", commentRoutes(db))

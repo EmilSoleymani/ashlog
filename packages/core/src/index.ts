@@ -408,6 +408,16 @@ export {
   withdrawQuestion,
 } from "./questions.ts";
 export {
+  REWORK_PAGE_SIZE,
+  type ReworkItem,
+  ReworkItemSchema,
+  type ReworkPage,
+  ReworkPageSchema,
+  type ReworkQuery,
+  ReworkQuerySchema,
+  reworkIssues,
+} from "./rework-view.ts";
+export {
   getRoster,
   ROSTER_STATES,
   type Roster,

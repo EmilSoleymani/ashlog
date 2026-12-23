@@ -1,10 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
-import { GitPullRequest, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { TYPES, TypeIcon } from "@/components/issue-badges.tsx";
 import { FieldError, useIssueEdit, useSaving } from "@/components/issue-edit.tsx";
+import { PullRequestItem } from "@/components/pull-request-badges.tsx";
 import { api, ok } from "@/lib/api.ts";
+import { pullRequestName } from "@/lib/pull-requests.ts";
 import type { Issue, IssueDetail } from "@/lib/queries.ts";
 import { cn } from "@/lib/utils.ts";
 import { buttonClass, inputClass, primaryClass } from "./settings-ui.tsx";
@@ -292,29 +294,21 @@ export function PullRequests({ issue }: { issue: IssueDetail }) {
   };
   return (
     <>
-      {issue.pullRequests.length > 0 && (
+      {issue.linkedPullRequests.length > 0 && (
         <ul className="flex flex-col rounded-md border border-border">
-          {issue.pullRequests.map((pull) => {
-            const { owner, name, number } = pullRequestParts(pull);
-            const label = `${owner}/${name}#${number}`;
-            return (
-              <li
-                key={pull}
-                className="flex items-center gap-2 border-b border-border px-2 py-1.5 text-sm last:border-b-0"
-              >
-                <GitPullRequest className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <a
-                  href={pull}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="min-w-0 flex-1 truncate hover:underline"
-                >
-                  {label}
-                </a>
-                <UnlinkPullRequest issueKey={issue.key} url={pull} label={`Unlink ${label}`} />
-              </li>
-            );
-          })}
+          {issue.linkedPullRequests.map((pull) => (
+            <PullRequestItem
+              key={pull.url}
+              pull={pull}
+              action={
+                <UnlinkPullRequest
+                  issueKey={issue.key}
+                  url={pull.url}
+                  label={`Unlink ${pullRequestName(pull)}`}
+                />
+              }
+            />
+          ))}
         </ul>
       )}
       {open ? (

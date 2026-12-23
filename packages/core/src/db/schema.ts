@@ -217,6 +217,8 @@ export const PULL_REQUEST_STATES = ["draft", "open", "merged", "closed"] as cons
 
 // The states of a CI rollup; none means the commit has no CI.
 export const CI_ROLLUP_STATES = ["passing", "failing", "pending", "none"] as const;
+/** Where the reviews of a pull request stand; null (no row value) while nobody approved or asked for changes. */
+export const REVIEW_DECISIONS = ["approved", "changes_requested"] as const;
 
 // Ashlog's record of a GitHub pull request (CONTEXT.md: Linked pull request,
 // ADR 0007), kept up to date by the poller. `repo` is owner/name. A pull request
@@ -252,6 +254,7 @@ export const pullRequests = sqliteTable(
     ciStatusesOnly: integer("ci_statuses_only", { mode: "boolean" }),
     changesRequested: text("changes_requested"),
     changesRequestedAt: text("changes_requested_at"),
+    reviewDecision: text("review_decision", { enum: REVIEW_DECISIONS }),
   },
   (t) => [uniqueIndex("pull_requests_repo_number").on(sql`lower(${t.repo})`, t.number)],
 );

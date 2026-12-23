@@ -612,6 +612,26 @@
             "description": "The GitHub login that opened it",
             "example": "octo"
           },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent behind it: from the run that handed it back or linked it, else the run its Ashlog-Run trailer names; null when no run tells",
+            "example": "night-loop"
+          },
+          "reviewDecision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "approved",
+              "changes_requested",
+              null
+            ],
+            "description": "changes_requested while any reviewer's request stands, else approved once someone approved; null before that. Read while it is open and linked to an issue"
+          },
           "ci": {
             "$ref": "#/components/schemas/CiRollup"
           },
@@ -632,6 +652,8 @@
           "branch",
           "headSha",
           "author",
+          "agent",
+          "reviewDecision",
           "ci",
           "notSyncedSince"
         ]
@@ -1196,8 +1218,19 @@
             "type": "boolean",
             "description": "Computed on every read: some issue it is blocked by is still open"
           },
+          "needsRework": {
+            "type": "boolean",
+            "description": "Computed on every read: changes were requested on an open linked pull request since the last done hand-back"
+          },
           "claim": {
             "$ref": "#/components/schemas/Claim"
+          },
+          "linkedPullRequests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PullRequest"
+            },
+            "description": "The pull requests in pullRequests as Ashlog last saw them on GitHub, each with its CI rollup"
           },
           "blockedBy": {
             "type": "array",
@@ -1227,7 +1260,9 @@
           "rank",
           "parentKey",
           "blocked",
+          "needsRework",
           "claim",
+          "linkedPullRequests",
           "blockedBy",
           "epic",
           "claimHarness"
@@ -2100,6 +2135,9 @@
           "blocked": {
             "type": "boolean"
           },
+          "needsRework": {
+            "type": "boolean"
+          },
           "claim": {
             "type": [
               "object",
@@ -2195,6 +2233,7 @@
           "readiness",
           "modelTier",
           "blocked",
+          "needsRework",
           "claim",
           "linkedPullRequests",
           "blockedBy",
@@ -2550,6 +2589,175 @@
           "question",
           "issue",
           "waiting"
+        ]
+      },
+      "ReworkPage": {
+        "type": "object",
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReworkItem"
+            },
+            "description": "Highest rank first; one being reworked stays listed, with its claim"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Every issue that needs rework, across all pages, for a badge"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass back as cursor for the next page; null on the last page"
+          }
+        },
+        "required": [
+          "issues",
+          "total",
+          "nextCursor"
+        ]
+      },
+      "ReworkItem": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "boardKey": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "epic",
+              "story",
+              "task",
+              "bug",
+              "spike"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusCategory": {
+            "type": "string",
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "in_review",
+              "done",
+              "canceled"
+            ]
+          },
+          "readiness": {
+            "type": "string",
+            "enum": [
+              "needs_triage",
+              "needs_info",
+              "ready_for_agent",
+              "ready_for_human"
+            ]
+          },
+          "claim": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "agent",
+                  "github"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "runId": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "sessionLink": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "since": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "runId",
+              "sessionLink",
+              "since"
+            ]
+          },
+          "linkedPullRequests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PullRequest"
+            },
+            "description": "Its linked pull requests as Ashlog last saw them on GitHub"
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "author": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "body": {
+                  "type": "string"
+                },
+                "submittedAt": {
+                  "type": "string"
+                },
+                "pullRequest": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url",
+                "author",
+                "body",
+                "submittedAt",
+                "pullRequest"
+              ]
+            },
+            "description": "The changes-requested reviews since its last done hand-back, oldest first"
+          }
+        },
+        "required": [
+          "key",
+          "boardKey",
+          "type",
+          "title",
+          "status",
+          "statusCategory",
+          "readiness",
+          "claim",
+          "linkedPullRequests",
+          "reviews"
         ]
       },
       "PullRequestsInFlight": {
@@ -4421,6 +4629,23 @@
                         "null"
                       ]
                     },
+                    "agent": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reviewDecision": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "approved",
+                        "changes_requested",
+                        null
+                      ]
+                    },
                     "ci": {
                       "type": [
                         "object",
@@ -4469,6 +4694,8 @@
                     "branch",
                     "headSha",
                     "author",
+                    "agent",
+                    "reviewDecision",
                     "ci",
                     "notSyncedSince"
                   ]
@@ -5308,6 +5535,23 @@
                         "null"
                       ]
                     },
+                    "agent": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reviewDecision": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "approved",
+                        "changes_requested",
+                        null
+                      ]
+                    },
                     "ci": {
                       "type": [
                         "object",
@@ -5356,6 +5600,8 @@
                     "branch",
                     "headSha",
                     "author",
+                    "agent",
+                    "reviewDecision",
                     "ci",
                     "notSyncedSince"
                   ]
@@ -9511,6 +9757,45 @@
           },
           "404": {
             "description": "No board has a key given in board",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/needs-rework": {
+      "get": {
+        "summary": "The Needs rework view: every issue that needs rework across boards, 25 a page",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The nextCursor of the previous page"
+            },
+            "required": false,
+            "description": "The nextCursor of the previous page",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of issues that need rework, with their pull requests and reviews",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReworkPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid cursor (validation_failed)",
             "content": {
               "application/json": {
                 "schema": {
