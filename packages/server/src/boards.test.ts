@@ -85,6 +85,38 @@ describe("PATCH /boards/{key}", () => {
     expect(await (await send("GET", "/boards/ASHX")).json()).toMatchObject({ code: "not_found" });
   });
 
+  it("turns done on merge off and on, refusing agent tokens and values that are not booleans", async () => {
+    const db = createTestDatabase();
+    const app = testApp(db);
+    const agent = createToken(db, DEFAULT_PERSON, { kind: "agent", name: "a", agent: "loop" });
+    const send = (method: string, path: string, body: unknown, token?: string) =>
+      app.request(path, {
+        method,
+        headers: {
+          "content-type": "application/json",
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+    const made = await send("POST", "/boards", { key: "ASH", name: "Ashlog" });
+    expect(await made.json()).toMatchObject({ doneOnMerge: true });
+    const off = await send("PATCH", "/boards/ASH", { doneOnMerge: false });
+    expect(off.status).toBe(200);
+    expect(await off.json()).toMatchObject({ doneOnMerge: false, name: "Ashlog" });
+    expect((await send("PATCH", "/boards/ASH", { doneOnMerge: "yes" })).status).toBe(400);
+    const run = await send(
+      "POST",
+      "/runs",
+      { harness: "Claude Code", host: "cloud", sessionLink: "https://s/1" },
+      agent.secret,
+    );
+    const { id } = (await run.json()) as { id: number };
+    const path = `/boards/ASH?run_id=${id}`;
+    const byAgent = await send("PATCH", path, { doneOnMerge: true }, agent.secret);
+    expect(byAgent.status).toBe(403);
+    expect(await (await app.request("/boards/ASH")).json()).toMatchObject({ doneOnMerge: false });
+  });
+
   it("sets stale and dead times, refusing dead not longer than stale and agent tokens", async () => {
     const db = createTestDatabase();
     const app = testApp(db);

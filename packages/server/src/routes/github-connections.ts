@@ -1,22 +1,31 @@
 import {
+  AshlogError,
   addGitHubConnection,
   AddGitHubConnectionSchema as CoreAddSchema,
   GitHubConnectionSchema as CoreConnectionSchema,
   ConvertGitHubAppSchema as CoreConvertSchema,
+  EnabledGitHubWebhooksSchema as CoreEnabledSchema,
+  EnableGitHubWebhooksSchema as CoreEnableSchema,
   GitHubAppManifestSchema as CoreManifestSchema,
   ReplaceGitHubTokenSchema as CoreReplaceSchema,
   StartGitHubAppSchema as CoreStartSchema,
   checkGitHubAppInstall,
   convertGitHubApp,
   type Database,
+  disableGitHubWebhooks,
+  enableGitHubWebhooks,
+  GITHUB_WEBHOOK_PATH,
   type GitHubConnectionContext,
   listGitHubConnections,
+  MAX_WEBHOOK_BYTES,
+  receiveGitHubWebhook,
   removeGitHubConnection,
   replaceGitHubConnectionToken,
   startGitHubApp,
 } from "@ashlog/core";
 import { createRoute, z } from "@hono/zod-openapi";
-import { ErrorSchema, newRouter } from "../errors.ts";
+import { bodyLimit } from "hono/body-limit";
+import { ErrorSchema, errorResponse, newRouter } from "../errors.ts";
 
 const TOKEN_DOC =
   "A GitHub personal access token: fine-grained (github_pat_..., read-only and with an " +
@@ -33,6 +42,11 @@ const ConnectionSchema = CoreConnectionSchema.extend({
     description:
       "classic_token (danger: the red 'not recommended' banner), never_expires, " +
       "expires_soon (from 7 days before), expired, or not_installed (an App)",
+  }),
+  failure: CoreConnectionSchema.shape.failure.clone().openapi({
+    description:
+      "Why syncing fails, null while it works: token_expired, token_refused (revoked), " +
+      "app_uninstalled, credential_unavailable, or repo_unreachable (a watched repo it lost)",
   }),
 }).openapi("GitHubConnection");
 
@@ -188,6 +202,86 @@ const checkInstallRoute = createRoute({
   },
 });
 
+const EnableWebhooksSchema = CoreEnableSchema.extend({
+  publicUrl: CoreEnableSchema.shape.publicUrl.clone().openapi({
+    description: "The https address GitHub reaches this Ashlog at, such as a tunnel's",
+    example: "https://ashlog.example.com",
+  }),
+  newSecret: CoreEnableSchema.shape.newSecret.clone().openapi({
+    description: "Make a new webhook secret although webhooks are on; the old one stops working",
+  }),
+}).openapi("EnableGitHubWebhooks");
+const EnabledWebhooksSchema = CoreEnabledSchema.extend({
+  connection: ConnectionSchema,
+  secret: CoreEnabledSchema.shape.secret.clone().openapi({
+    description: "The webhook secret to paste into the App, shown this once; null when unchanged",
+  }),
+}).openapi("EnabledGitHubWebhooks");
+
+const enableWebhooksRoute = createRoute({
+  method: "put",
+  path: "/github/connections/{id}/webhooks",
+  summary: "Turn on a GitHub App connection's webhooks, or change their public URL (people only)",
+  description:
+    "Turning them on makes a webhook secret. Paste it and the connection's webhooks.url into " +
+    "the App's settings on GitHub. Once deliveries arrive, polling drops to every 10 minutes.",
+  request: { params: IdParam, body: body(EnableWebhooksSchema) },
+  responses: {
+    200: json(EnabledWebhooksSchema, "The connection, and the secret when a new one was made"),
+    400: error(
+      "Invalid fields (validation_failed), or a token connection, which has no webhooks " +
+        "(github_app_refused)",
+    ),
+    403: error(PERSON_ONLY),
+    404: error("No such connection"),
+  },
+});
+
+const disableWebhooksRoute = createRoute({
+  method: "delete",
+  path: "/github/connections/{id}/webhooks",
+  summary: "Turn off a GitHub App connection's webhooks and drop their secret (people only)",
+  request: { params: IdParam },
+  responses: {
+    200: json(ConnectionSchema, "The connection, polled at the usual pace again"),
+    400: error("A token connection, which has no webhooks (github_app_refused)"),
+    403: error(PERSON_ONLY),
+    404: error("No such connection"),
+  },
+});
+
+const receiveWebhookRoute = createRoute({
+  method: "post",
+  path: GITHUB_WEBHOOK_PATH,
+  summary: "Where GitHub sends webhook deliveries (no token: signed by GitHub)",
+  description:
+    "Takes a delivery whose X-Hub-Signature-256 matches the webhook secret of an App " +
+    "connection with webhooks on. pull_request, pull_request_review, check_suite, check_run " +
+    "and status deliveries make Ashlog read that pull request or commit at once.",
+  security: [],
+  middleware: bodyLimit({
+    maxSize: MAX_WEBHOOK_BYTES,
+    onError: (c) =>
+      errorResponse(
+        c,
+        new AshlogError(
+          "payload_too_large",
+          "This delivery is larger than GitHub ever sends.",
+          "GitHub caps webhook payloads at 25 MB.",
+        ),
+      ),
+  }),
+  responses: {
+    202: json(
+      z.object({ status: z.enum(["accepted", "replayed"]) }),
+      "accepted, or replayed: this body was already taken, so it was dropped",
+    ),
+    400: error("A signed body that is not JSON (validation_failed)"),
+    401: error("No signature, a wrong one, or no connection has webhooks on (webhook_refused)"),
+    413: error("Larger than 25 MB (payload_too_large)"),
+  },
+});
+
 export function githubConnectionRoutes(db: Database, ctx: GitHubConnectionContext) {
   return newRouter()
     .openapi(listRoute, (c) =>
@@ -216,6 +310,21 @@ export function githubConnectionRoutes(db: Database, ctx: GitHubConnectionContex
     .openapi(checkInstallRoute, async (c) =>
       c.json(await checkGitHubAppInstall(db, ctx, c.get("actor"), c.req.valid("param").id), 200),
     )
+    .openapi(enableWebhooksRoute, (c) => {
+      const { id } = c.req.valid("param");
+      return c.json(enableGitHubWebhooks(db, ctx, c.get("actor"), id, c.req.valid("json")), 200);
+    })
+    .openapi(disableWebhooksRoute, (c) =>
+      c.json(disableGitHubWebhooks(db, c.get("actor"), c.req.valid("param").id), 200),
+    )
+    .openapi(receiveWebhookRoute, async (c) => {
+      const status = await receiveGitHubWebhook(db, ctx, {
+        signature: c.req.header("x-hub-signature-256"),
+        event: c.req.header("x-github-event"),
+        body: async () => new Uint8Array(await c.req.arrayBuffer()),
+      });
+      return c.json({ status }, 202);
+    })
     .openapi(removeRoute, (c) => {
       removeGitHubConnection(db, c.get("actor"), c.req.valid("param").id);
       return c.body(null, 204);

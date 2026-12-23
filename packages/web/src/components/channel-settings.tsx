@@ -41,14 +41,19 @@ const EVENTS: { value: Event; label: string }[] = [
   { value: "question_asked", label: "New questions" },
   { value: "run_stale", label: "Run stale" },
   { value: "run_dead", label: "Run dead" },
+  { value: "github_connection_failing", label: "GitHub connection failing" },
   { value: "ci_failure_reported", label: "CI failure reported" },
 ];
-/** What a new channel starts with; CI failures are off until someone asks for them (ADR 0016). */
-const DEFAULT_EVENTS = EVENTS.map((e) => e.value).filter((e) => e !== "ci_failure_reported");
+/**
+ * On in a new channel. The GitHub event is not about this board, and CI failures
+ * are off until someone asks for them (ADR 0016), so both are opt-in.
+ */
+const DEFAULT_EVENTS: Event[] = ["question_asked", "run_stale", "run_dead"];
 const PURPOSES: Record<Attempt["purpose"], string> = {
   question_asked: "New question",
   run_stale: "Run stale",
   run_dead: "Run dead",
+  github_connection_failing: "GitHub connection failing",
   ci_failure_reported: "CI failure reported",
   test: "Test message",
 };
@@ -84,7 +89,7 @@ function EventsField(props: { value: Event[]; onChange: (events: Event[]) => voi
   return (
     <fieldset className="flex flex-col gap-1 text-sm">
       <legend className="mb-1">Events</legend>
-      <div className="flex flex-wrap gap-4">
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
         {EVENTS.map((e) => (
           <label key={e.value} className="flex items-center gap-2">
             <input
@@ -520,8 +525,8 @@ export function ChannelSettings({ board }: { board: Board }) {
   return (
     <Section title="Notification channels">
       <p className="text-sm text-muted-foreground">
-        Where this board sends new questions and stale or dead runs. Secrets are stored encrypted
-        and never shown again.
+        Where this board sends new questions, stale or dead runs and failing GitHub connections.
+        Secrets are stored encrypted and never shown again.
       </p>
       {signing && (
         <SigningSecret

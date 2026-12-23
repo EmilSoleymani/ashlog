@@ -5,13 +5,17 @@ import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "./db/index.ts";
 import {
+  agents,
   CI_ROLLUP_STATES,
   issues,
   PULL_REQUEST_STATES,
   pullRequestLinks,
   pullRequests,
+  REVIEW_DECISIONS,
+  runs,
 } from "./db/schema.ts";
 import { notFound } from "./errors.ts";
+import { notSyncedSince } from "./github-health.ts";
 
 type Row = typeof pullRequests.$inferSelect;
 
@@ -38,8 +42,17 @@ export const PullRequestSchema = z.object({
   headSha: z.string().nullable(),
   /** The GitHub login that opened it. */
   author: z.string().nullable(),
+  /** The agent whose run handed it back or linked it, else the one its `Ashlog-Run` trailer names; null when no run tells. */
+  agent: z.string().nullable(),
+  /** changes_requested while any reviewer's request stands, else approved once one approved; null before that. */
+  reviewDecision: z.enum(REVIEW_DECISIONS).nullable(),
   /** The CI rollup of its head commit; null until Ashlog has read that commit's CI. */
   ci: CiRollupSchema.nullable(),
+  /**
+   * Set while Ashlog can't follow it (its connection broke or is gone, or no
+   * board watches its repo): the fields above are what GitHub last said, then.
+   */
+  notSyncedSince: z.string().nullable(),
 });
 export type PullRequest = z.infer<typeof PullRequestSchema>;
 
@@ -106,11 +119,70 @@ export function ciRollupOf(row: Row): CiRollup | null {
   };
 }
 
-function toPullRequest(row: Row): PullRequest {
-  const { id, repo, number, url, state, title, branch, headSha, author } = row;
+/** The agent behind each pull request (ADR 0007), by id; one that no run tells the agent of is left out. */
+function agentsBehind(db: Database, rows: Row[]): Map<number, string> {
+  const byRow = new Map<number, string>();
+  const trailerRuns = [...new Set(rows.flatMap((r) => (r.runId === null ? [] : [r.runId])))];
+  const byRun = new Map(
+    trailerRuns.length === 0
+      ? []
+      : db
+          .select({ runId: runs.id, agent: agents.name })
+          .from(runs)
+          .innerJoin(agents, eq(agents.id, runs.agentId))
+          .where(inArray(runs.id, trailerRuns))
+          .all()
+          .map((r) => [r.runId, r.agent] as const),
+  );
+  for (const row of rows) {
+    const agent = row.runId === null ? undefined : byRun.get(row.runId);
+    if (agent !== undefined) byRow.set(row.id, agent);
+  }
+  // Oldest link first, so the latest run to touch a pull request wins, also over its trailer.
+  const links = db
+    .select({ id: pullRequestLinks.pullRequestId, agent: agents.name })
+    .from(pullRequestLinks)
+    .innerJoin(runs, eq(runs.id, pullRequestLinks.runId))
+    .innerJoin(agents, eq(agents.id, runs.agentId))
+    .where(
+      and(
+        inArray(pullRequestLinks.pullRequestId, [...new Set(rows.map((r) => r.id))]),
+        isNull(pullRequestLinks.removedAt),
+      ),
+    )
+    .orderBy(asc(pullRequestLinks.createdAt), asc(pullRequestLinks.runId))
+    .all();
+  for (const { id, agent } of links) byRow.set(id, agent);
+  return byRow;
+}
+
+/** Turns rows into what the API shows; what needs other tables is read once for all of them. */
+function toPullRequests(db: Database, rows: Row[]): PullRequest[] {
+  if (rows.length === 0) return [];
+  const behind = agentsBehind(db, rows);
+  const unsynced = notSyncedSince(db);
+  return rows.map((row) => toPullRequest(row, behind.get(row.id) ?? null, unsynced(row)));
+}
+
+function toPullRequest(row: Row, agent: string | null, notSyncedSince: string | null): PullRequest {
+  const { id, repo, number, url, state, title, branch, headSha, author, reviewDecision } = row;
   // A rollup of an earlier head says nothing about this one.
   const ci = row.ciSha !== null && row.ciSha === headSha ? ciRollupOf(row) : null;
-  return { id, repo, number, url, state, title, branch, headSha, author, ci };
+  return {
+    id,
+    repo,
+    number,
+    url,
+    state,
+    title,
+    branch,
+    headSha,
+    author,
+    agent,
+    reviewDecision,
+    ci,
+    notSyncedSince,
+  };
 }
 
 /** The pull request row for owner/name (case-insensitive) and number, if Ashlog has one. */
@@ -135,7 +207,7 @@ export function getPullRequest(db: Database, repo: string, number: number): Pull
       "It holds the pull requests of watched repos and those linked to an issue.",
     );
   }
-  return toPullRequest(row);
+  return toPullRequests(db, [row])[0] as PullRequest;
 }
 
 /** The pull requests linked to each issue, oldest link first, keyed by issue id. */
@@ -152,8 +224,13 @@ export function linkedPullRequestsByIssue(
     .where(and(inArray(pullRequestLinks.issueId, issueIds), isNull(pullRequestLinks.removedAt)))
     .orderBy(asc(pullRequestLinks.createdAt), asc(pullRequests.url))
     .all();
-  for (const { issueId, row } of rows)
-    byIssue.set(issueId, [...(byIssue.get(issueId) ?? []), toPullRequest(row)]);
+  const pulls = toPullRequests(
+    db,
+    rows.map((r) => r.row),
+  );
+  rows.forEach(({ issueId }, i) => {
+    byIssue.set(issueId, [...(byIssue.get(issueId) ?? []), pulls[i] as PullRequest]);
+  });
   return byIssue;
 }
 

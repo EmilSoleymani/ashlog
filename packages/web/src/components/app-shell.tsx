@@ -1,8 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useMatches, useNavigate, useParams } from "@tanstack/react-router";
 import {
   CircleHelp,
   Columns3,
+  GitPullRequest,
   Layers,
   List,
   type LucideIcon,
@@ -10,6 +11,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  RotateCcw,
   Search,
   Settings,
   Sun,
@@ -22,6 +24,7 @@ import {
   boardsQuery,
   epicsQuery,
   openQuestionsQuery,
+  reworkQuery,
   workingAgentsQuery,
 } from "@/lib/queries.ts";
 import { sessionQuery, signOut } from "@/lib/session.ts";
@@ -54,7 +57,9 @@ type NavTo =
   | "/b/$key/board"
   | "/b/$key/epics"
   | "/questions"
+  | "/needs-rework"
   | "/roster"
+  | "/pull-requests"
   | "/settings";
 
 function NavItem(props: {
@@ -124,6 +129,7 @@ function SidebarContent(props: { boards: Board[]; collapsed: boolean; onSearch: 
   const current = useCurrentBoard(boards);
   const epics = useQuery({ ...epicsQuery(current?.key ?? ""), enabled: !!current && !collapsed });
   const questions = useQuery(openQuestionsQuery);
+  const rework = useInfiniteQuery(reworkQuery);
   const working = useQuery(workingAgentsQuery);
   const key = current?.key;
   const section = (title: string) =>
@@ -204,10 +210,23 @@ function SidebarContent(props: { boards: Board[]; collapsed: boolean; onSearch: 
           collapsed={collapsed}
         />
         <NavItem
+          to="/needs-rework"
+          icon={RotateCcw}
+          label="Needs rework"
+          count={rework.data?.pages.at(-1)?.total}
+          collapsed={collapsed}
+        />
+        <NavItem
           to="/roster"
           icon={Users}
           label="Roster"
           count={working.data}
+          collapsed={collapsed}
+        />
+        <NavItem
+          to="/pull-requests"
+          icon={GitPullRequest}
+          label="PRs in flight"
           collapsed={collapsed}
         />
         <NavItem to="/settings" icon={Settings} label="Settings" collapsed={collapsed} />

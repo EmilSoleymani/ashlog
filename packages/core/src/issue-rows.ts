@@ -28,6 +28,7 @@ export const IssueRowSchema = IssueSchema.pick({
   rank: true,
   parentKey: true,
   blocked: true,
+  needsRework: true,
   claim: true,
   linkedPullRequests: true,
 }).extend({

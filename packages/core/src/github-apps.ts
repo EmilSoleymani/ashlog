@@ -14,6 +14,7 @@ import { githubAppManifests, githubConnections } from "./db/schema.ts";
 import { AshlogError } from "./errors.ts";
 import { createGitHubClient, GitHubError, githubApiUrl } from "./github.ts";
 import {
+  GITHUB_WEBHOOK_PATH,
   type GitHubConnection,
   type GitHubConnectionContext,
   getRow,
@@ -132,8 +133,8 @@ export function startGitHubApp(
       redirect_url: back,
       setup_url: back,
       public: false,
-      // Webhooks come later, from a public URL the owner supplies (ADR 0006).
-      hook_attributes: { url: `${origin}/github/webhooks`, active: false },
+      // Webhooks come later, from a public URL a person supplies (github-webhooks.ts).
+      hook_attributes: { url: `${origin}${GITHUB_WEBHOOK_PATH}`, active: false },
       default_permissions: GITHUB_APP_PERMISSIONS,
       default_events: [],
     },
@@ -227,7 +228,8 @@ export function appJwt(appId: number, pem: string, now = new Date()): string {
   return `${body}.${signature}`;
 }
 
-function appRow(db: Database, id: number): Row & { appId: number; keyBox: string } {
+/** An App connection's row; refuses a token connection. */
+export function appRow(db: Database, id: number): Row & { appId: number; keyBox: string } {
   const row = getRow(db, id);
   if (row.kind !== "app" || row.appId === null || row.keyBox === null) {
     throw refused(
@@ -244,6 +246,11 @@ interface CachedToken {
   expiresAt: number;
 }
 const tokenCache = new WeakMap<Database, Map<number, CachedToken>>();
+
+/** Drops the held installation token, so the next call asks GitHub for a fresh one. */
+export function forgetInstallationToken(db: Database, id: number): void {
+  tokenCache.get(db)?.delete(id);
+}
 
 /**
  * An installation token for an installed App connection: the cached one until

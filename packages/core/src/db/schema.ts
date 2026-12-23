@@ -46,6 +46,9 @@ export const boards = sqliteTable(
     // (CONTEXT.md: Heartbeat, ADR 0003). Dead is always the longer one.
     staleAfterMinutes: integer("stale_after_minutes").notNull().default(60),
     deadAfterMinutes: integer("dead_after_minutes").notNull().default(720),
+    // Moves an issue from In review to Done once its linked pull requests are
+    // closed and at least one was merged (CONTEXT.md: Done on merge, ADR 0007).
+    doneOnMerge: integer("done_on_merge", { mode: "boolean" }).notNull().default(true),
     // Set while the board is archived (CONTEXT.md: Archived). Its issues are then
     // hidden from lists but still found by key.
     archivedAt: text("archived_at"),
@@ -214,6 +217,8 @@ export const PULL_REQUEST_STATES = ["draft", "open", "merged", "closed"] as cons
 
 // The states of a CI rollup; none means the commit has no CI.
 export const CI_ROLLUP_STATES = ["passing", "failing", "pending", "none"] as const;
+/** Where the reviews of a pull request stand; null (no row value) while nobody approved or asked for changes. */
+export const REVIEW_DECISIONS = ["approved", "changes_requested"] as const;
 
 // Ashlog's record of a GitHub pull request (CONTEXT.md: Linked pull request,
 // ADR 0007), kept up to date by the poller. `repo` is owner/name. A pull request
@@ -249,6 +254,7 @@ export const pullRequests = sqliteTable(
     ciStatusesOnly: integer("ci_statuses_only", { mode: "boolean" }),
     changesRequested: text("changes_requested"),
     changesRequestedAt: text("changes_requested_at"),
+    reviewDecision: text("review_decision", { enum: REVIEW_DECISIONS }),
   },
   (t) => [uniqueIndex("pull_requests_repo_number").on(sql`lower(${t.repo})`, t.number)],
 );
@@ -531,6 +537,7 @@ export const CHANNEL_EVENTS = [
   "question_asked",
   "run_stale",
   "run_dead",
+  "github_connection_failing",
   "ci_failure_reported",
 ] as const;
 
@@ -586,6 +593,14 @@ export const notificationAttempts = sqliteTable(
 
 export const GITHUB_CONNECTION_KINDS = ["token", "app"] as const;
 export const GITHUB_TOKEN_TYPES = ["fine_grained", "classic"] as const;
+/** Why syncing through a GitHub connection fails: its credential, or one repo it lost. */
+export const GITHUB_FAILURES = [
+  "token_expired",
+  "token_refused",
+  "app_uninstalled",
+  "credential_unavailable",
+  "repo_unreachable",
+] as const;
 
 // One link between Ashlog and one GitHub account (CONTEXT.md: GitHub
 // connection, ADR 0006). Install-wide, not per board. A token connection's
@@ -611,8 +626,45 @@ export const githubConnections = sqliteTable("github_connections", {
   keyBox: text("key_box"),
   webhookSecretBox: text("webhook_secret_box"),
   installationId: integer("installation_id"),
+  webhookUrl: text("webhook_url"),
+  webhookLastDelivery: text("webhook_last_delivery"),
+  // Health, written by the poller (github-health.ts) and never touching
+  // `updated_at`. The three failure columns are set together while it fails.
+  lastSyncedAt: text("last_synced_at"),
+  failingSince: text("failing_since"),
+  failure: text("failure", { enum: GITHUB_FAILURES }),
+  failureMessage: text("failure_message"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
+});
+
+// The body of every webhook delivery an App connection accepted, as a SHA-256
+// hash, so the same body sent again is dropped (ADR 0006). Rows older than
+// REPLAY_KEEP_DAYS are pruned as new ones arrive.
+export const githubWebhookDeliveries = sqliteTable(
+  "github_webhook_deliveries",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    connectionId: integer("connection_id")
+      .notNull()
+      .references(() => githubConnections.id, { onDelete: "cascade" }),
+    bodyHash: text("body_hash").notNull(),
+    receivedAt: text("received_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("github_webhook_deliveries_body_unique").on(t.connectionId, t.bodyHash),
+    index("github_webhook_deliveries_received_idx").on(t.connectionId, t.receivedAt),
+  ],
+);
+
+// How syncing one repo goes, whichever boards watch it. `repo` is lowercase
+// owner/name and `connection_id` the connection that last asked GitHub for it.
+// `synced_at` outlives a broken connection: pull requests are "not synced since" it.
+export const githubRepoSyncs = sqliteTable("github_repo_syncs", {
+  repo: text("repo").primaryKey(),
+  connectionId: integer("connection_id").notNull(),
+  syncedAt: text("synced_at"),
+  failure: text("failure", { enum: GITHUB_FAILURES }),
 });
 
 // A GitHub App manifest sent to GitHub and not yet converted (ADR 0006). The

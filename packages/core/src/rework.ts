@@ -4,10 +4,12 @@
 // the issue's last done hand-back, so nothing here ever marks an issue.
 import { eq } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
-import { pullRequests } from "./db/schema.ts";
+import { pullRequests, type REVIEW_DECISIONS } from "./db/schema.ts";
 import type { GitHubClient } from "./github.ts";
 import { publishChange } from "./live.ts";
 import { type ChangeRequest, changeRequestsOf, linkedIssueIds } from "./pull-request-rows.ts";
+
+export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
 
 /** A review as GitHub returns it (the fields Ashlog reads). */
 export interface GitHubReview {
@@ -25,24 +27,36 @@ const MAX_PAGES = 10;
 /** The review states that replace the same reviewer's earlier verdict; a comment does not. */
 const VERDICTS = new Set(["CHANGES_REQUESTED", "APPROVED", "DISMISSED"]);
 
+/** The reviews in one state that their author has not since replaced with another verdict. */
+function standing(reviews: GitHubReview[], state: "CHANGES_REQUESTED" | "APPROVED") {
+  const verdicts = reviews.filter((r) => VERDICTS.has(r.state) && r.submitted_at);
+  return verdicts.filter((review, i) => {
+    if (review.state !== state) return false;
+    const login = review.user?.login;
+    return !(
+      login &&
+      verdicts.slice(i + 1).some((later) => later.user?.login === login && later.state !== state)
+    );
+  });
+}
+
+/**
+ * Where the reviews stand: changes requested while any such review does, else
+ * approved once someone approved, else null. How many approvals a branch needs
+ * is a GitHub setting Ashlog does not read.
+ */
+export function reviewDecision(reviews: GitHubReview[]): ReviewDecision | null {
+  if (standing(reviews, "CHANGES_REQUESTED").length > 0) return "changes_requested";
+  return standing(reviews, "APPROVED").length > 0 ? "approved" : null;
+}
+
 /**
  * The change requests that stand, oldest first. A reviewer who later approved,
  * or whose review was dismissed, no longer asks for changes. GitHub lists
  * reviews oldest first and keeps one at changes requested whatever is pushed.
  */
 export function standingChangeRequests(reviews: GitHubReview[]): ChangeRequest[] {
-  const verdicts = reviews.filter((r) => VERDICTS.has(r.state) && r.submitted_at);
-  return verdicts
-    .filter((review, i) => {
-      if (review.state !== "CHANGES_REQUESTED") return false;
-      const login = review.user?.login;
-      return !(
-        login &&
-        verdicts
-          .slice(i + 1)
-          .some((later) => later.user?.login === login && later.state !== "CHANGES_REQUESTED")
-      );
-    })
+  return standing(reviews, "CHANGES_REQUESTED")
     .map((r) => ({
       url: r.html_url,
       author: r.user?.login ?? null,
@@ -54,15 +68,21 @@ export function standingChangeRequests(reviews: GitHubReview[]): ChangeRequest[]
 
 const reviewsPath = (repo: string, number: number) => `/repos/${repo}/pulls/${number}/reviews`;
 
+/** What Ashlog keeps of a pull request's reviews. */
+export interface ReviewState {
+  changeRequests: ChangeRequest[];
+  decision: ReviewDecision | null;
+}
+
 /**
- * Asks GitHub for a pull request's standing change requests. `pollInterval` is
+ * Asks GitHub where a pull request's reviews stand. `pollInterval` is
  * the longest wait, in seconds, GitHub asked for between polls.
  */
-export async function fetchChangeRequests(
+export async function fetchReviews(
   client: GitHubClient,
   repo: string,
   number: number,
-): Promise<{ changeRequests: ChangeRequest[]; pollInterval: number }> {
+): Promise<ReviewState & { pollInterval: number }> {
   let pollInterval = 0;
   const reviews: GitHubReview[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
@@ -73,7 +93,11 @@ export async function fetchChangeRequests(
     reviews.push(...res.data);
     if (res.data.length < 100) break;
   }
-  return { changeRequests: standingChangeRequests(reviews), pollInterval };
+  return {
+    changeRequests: standingChangeRequests(reviews),
+    decision: reviewDecision(reviews),
+    pollInterval,
+  };
 }
 
 /** Drops the client's held reviews of the repo's pull requests that are no longer polled. */
@@ -88,22 +112,28 @@ export function forgetOldReviews(client: GitHubClient, repo: string, numbers: nu
 }
 
 /**
- * Stores a pull request's change requests and, when they changed, announces its
- * linked issues so open pages refetch.
+ * Stores where a pull request's reviews stand and, when that changed, announces
+ * its linked issues so open pages refetch.
  */
-export function storeChangeRequests(
+export function storeReviews(
   db: Database,
   pullRequestId: number,
-  changeRequests: ChangeRequest[],
+  { changeRequests, decision }: ReviewState,
 ): boolean {
   return db.transaction(() => {
     const row = db.select().from(pullRequests).where(eq(pullRequests.id, pullRequestId)).get();
     if (!row) return false;
-    if (JSON.stringify(changeRequestsOf(row)) === JSON.stringify(changeRequests)) return false;
+    if (
+      row.reviewDecision === decision &&
+      JSON.stringify(changeRequestsOf(row)) === JSON.stringify(changeRequests)
+    ) {
+      return false;
+    }
     db.update(pullRequests)
       .set({
         changesRequested: JSON.stringify(changeRequests),
         changesRequestedAt: changeRequests.at(-1)?.submittedAt ?? null,
+        reviewDecision: decision,
       })
       .where(eq(pullRequests.id, pullRequestId))
       .run();

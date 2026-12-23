@@ -341,6 +341,15 @@ describe("every core write is guarded", () => {
       code: "person_only",
       call: (db, a) => core.checkGitHubAppInstall(db, channels, a, 1),
     },
+    enableGitHubWebhooks: {
+      code: "person_only",
+      call: (db, a) =>
+        core.enableGitHubWebhooks(db, channels, a, 1, { publicUrl: "https://x.example.com" }),
+    },
+    disableGitHubWebhooks: {
+      code: "person_only",
+      call: (db, a) => core.disableGitHubWebhooks(db, a, 1),
+    },
     listWatchedRepos: { code: null, call: (db, a) => core.listWatchedRepos(db, a, "ASH") },
     watchRepo: {
       code: "person_only",

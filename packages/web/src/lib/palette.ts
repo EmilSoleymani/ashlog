@@ -13,7 +13,10 @@ export type Target =
   | { kind: "new-issue" }
   | { kind: "toggle-theme" }
   | { kind: "board-page"; page: "list" | "board" | "epics"; board: string }
-  | { kind: "page"; page: "questions" | "roster" | "settings" }
+  | {
+      kind: "page";
+      page: "questions" | "needs-rework" | "roster" | "pull-requests" | "settings";
+    }
   | { kind: "issue"; key: string };
 
 export interface PaletteItem {
@@ -72,7 +75,9 @@ export function fixedItems(boards: Board[], current: Board | undefined, theme: T
   }
   for (const [page, name] of [
     ["questions", "Questions"],
+    ["needs-rework", "Needs rework"],
     ["roster", "Roster"],
+    ["pull-requests", "PRs in flight"],
     ["settings", "Settings"],
   ] as const) {
     items.push({ id: `page-${page}`, group: "Pages", label: name, target: { kind: "page", page } });

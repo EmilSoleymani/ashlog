@@ -21,6 +21,7 @@ import {
   runs,
   watchedRepos,
 } from "./db/schema.ts";
+import { moveDoneOnMerge } from "./done-on-merge.ts";
 import { AshlogError, notFound, validationFailed } from "./errors.ts";
 import { checkWrite } from "./held-issue.ts";
 import { getIssue, type Issue, parse } from "./issues.ts";
@@ -157,7 +158,8 @@ export interface SyncedPullRequest {
 
 /**
  * Stores what GitHub says about one pull request on a repo, links it by key and
- * trailer, and records the change on each issue it is linked to, as GitHub.
+ * trailer, and records the change on each issue it is linked to, as GitHub. A
+ * new state or link may then move the issue to Done (done on merge).
  */
 export function syncPullRequest(
   db: Database,
@@ -243,6 +245,7 @@ export function syncPullRequest(
           : changes,
         at,
       });
+      if (isNew || changes.state) moveDoneOnMerge(db, issueId, at, row.id);
     }
     return { pullRequestId: row.id, created: !before, changed: Object.keys(changes), linked };
   });
@@ -328,6 +331,7 @@ export function addPullRequestLink(
       linkPullRequest(db, { issueId: issue.id, pullRequestId, source: "hand", runId }, at)
     ) {
       recordHandLink(db, actor, issue, { id: pullRequestId, url }, true, at);
+      moveDoneOnMerge(db, issue.id, at, pullRequestId);
     }
     return getIssue(db, issue.id);
   });
@@ -368,6 +372,8 @@ export function removePullRequestLink(
       );
     }
     recordHandLink(db, actor, issue, row, false, at);
+    // It may have been the last one still open.
+    moveDoneOnMerge(db, issue.id, at, row.id);
     return getIssue(db, issue.id);
   });
 }

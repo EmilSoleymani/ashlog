@@ -7,6 +7,7 @@ import { claimChanges, placeIn, sendBack } from "./claims.ts";
 import { CommentSchema, commentBody, insertComment } from "./comments.ts";
 import type { Database } from "./db/index.ts";
 import { issues } from "./db/schema.ts";
+import { moveDoneOnMerge } from "./done-on-merge.ts";
 import { AshlogError, validationFailed } from "./errors.ts";
 import { getIssue, type Issue, IssueSchema, parse } from "./issues.ts";
 import type { Notifier } from "./notifications.ts";
@@ -143,18 +144,22 @@ export function handBack(
     if (questionIds.length > 0) {
       notice = { event: "question_asked", issueId: issue.id, runId, questionIds };
     }
-    const after = getIssue(db, issue.id);
+    const handedBack = getIssue(db, issue.id);
     recordActivity(db, run, {
       boardId: getBoardRow(db, issue.boardKey).id,
       issueId: issue.id,
       action: "issue.handed_back",
       changes: {
         ...outcome,
-        ...claimChanges(issue, after),
-        ...(done ? { pullRequests: { from: issue.pullRequests, to: after.pullRequests } } : {}),
+        ...claimChanges(issue, handedBack),
+        ...(done
+          ? { pullRequests: { from: issue.pullRequests, to: handedBack.pullRequests } }
+          : {}),
       },
       at,
     });
+    // Its pull requests may all have been merged while the run held the claim.
+    const after = done && moveDoneOnMerge(db, issue.id, at) ? getIssue(db, issue.id) : handedBack;
     return {
       outcome: parsed.outcome,
       issue: after,
