@@ -4,6 +4,7 @@ coverage/
 *.tsbuildinfo
 *.db
 *.db-*
+*.db.key
 .env
 .env.*
 test-results/
