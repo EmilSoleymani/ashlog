@@ -88,6 +88,7 @@ export interface FakeGitHub {
   /** Adds or replaces a pull request on a repo; returns it. */
   addPull: (fullName: string, pull: Json & { number: number }) => Json;
   addReview: (fullName: string, pull: number, review: Json) => void;
+  /** Adds a check run to a commit; one with the `id` of an earlier run there replaces it, as it finishes. */
   addCheckRun: (fullName: string, sha: string, run: Json) => void;
   addStatus: (fullName: string, sha: string, status: Json) => void;
   /** The comments on a pull request, oldest first. */
@@ -534,7 +535,11 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       list(repoOf(fullName).reviews, pull).push({ id: nextId++, ...review });
     },
     addCheckRun(fullName, sha, run) {
-      list(repoOf(fullName).checkRuns, sha).push({ id: nextId++, head_sha: sha, ...run });
+      const runs = list(repoOf(fullName).checkRuns, sha);
+      const full: Json = { id: nextId++, head_sha: sha, ...run };
+      const earlier = runs.findIndex((r) => r.id === full.id);
+      if (earlier === -1) runs.push(full);
+      else runs[earlier] = full;
     },
     addStatus(fullName, sha, status) {
       list(repoOf(fullName).statuses, sha).push({ id: nextId++, ...status });

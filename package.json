@@ -10,6 +10,7 @@
     "dev": "pnpm --parallel --filter ashlog --filter @ashlog/web dev",
     "start": "pnpm --filter ashlog start",
     "start:test": "pnpm --filter ashlog start --db /tmp/ashlog-test.db",
+    "demo": "pnpm --filter @ashlog/web build && node --disable-warning=ExperimentalWarning packages/server/scripts/demo.ts",
     "cleanup": "rm -f /tmp/ashlog-test.db*",
     "lint": "biome check .",
     "format": "biome check --write .",
