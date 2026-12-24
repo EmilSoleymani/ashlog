@@ -7,7 +7,7 @@ name: CI macOS
 
 on:
   push:
-    branches: [main, claude/project-thread-gik61d]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
