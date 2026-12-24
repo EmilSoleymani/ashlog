@@ -1,8 +1,8 @@
 name: CI
 
 # ADR 0012: the fast Linux set on every pull request; the same set plus an
-# OS x Node matrix on every push to main. A red main run opens (or comments on)
-# one needs-triage issue.
+# OS x Node matrix on every push to main (macOS: ci-macos.yml). A red main run
+# opens (or comments on) one needs-triage issue.
 
 on:
   pull_request:
@@ -60,7 +60,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS has its own workflow, ci-macos.yml.
+        os: [ubuntu-latest, windows-latest]
         node: ["24.15", "26"]
     steps:
       - uses: actions/checkout@v7
@@ -81,24 +82,6 @@ jobs:
     name: Report a red main run
     needs: [check, matrix]
     if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
     permissions:
       issues: write
-    steps:
-      - name: Open or update the needs-triage issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          SHA: ${{ github.sha }}
-        run: |
-          title="Main CI is failing"
-          body="Main CI failed on ${SHA} in ${RUN_URL}"
-          existing=$(gh issue list --state open --label needs-triage --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
-          if [ -n "$existing" ]; then
-            gh issue comment "$existing" --body "$body"
-          else
-            gh issue create --title "$title" --label needs-triage --body "$body
-
-          Build tasks stop at startup while main is red. Close this issue once main is green again."
-          fi
+    uses: ./.github/workflows/report-main-failure.yml

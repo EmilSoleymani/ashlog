@@ -1,0 +1,35 @@
+name: Report a red main run
+
+# Called by the CI workflows when a push to main breaks something: opens (or
+# comments on) one needs-triage issue.
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  report:
+    name: Open or update the needs-triage issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the needs-triage issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          title="Main CI is failing"
+          body="Main CI failed on ${SHA} in ${RUN_URL}"
+          existing=$(gh issue list --state open --label needs-triage --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --label needs-triage --body "$body
+
+          Build tasks stop at startup while main is red. Close this issue once main is green again."
+          fi
