@@ -14,10 +14,10 @@ Each phase is one GitHub epic, a sub-issue of the [map](https://github.com/EmilS
 | 3 | MCP | HTTP `/mcp` on the shared core, workflow tools filtered per token, stdio shim | ~5 | 6-8 | 1-2 h |
 | 4 | Web UI | App shell, issue list and filters, issue view, board with epic rows and drag-and-drop, epic page, question queue, roster, settings (tokens, channels), SSE live updates | ~22 | 33-40 | 9-14 h, plus 5-10 h of fixes |
 | 5 | GitHub | GitHub connections (App manifest flow, PATs), polling and optional webhooks, watched repos and issue repos, linked pull requests, done on merge, needs rework, PRs in flight, CI reporting, the "GitHub connection failing" and "CI failure reported" channel events, write-back last | 17 | 22-26 | 5-7 h |
-| 6 | Release prep | npx package, Docker image and compose, backup command, config, README, API and MCP docs, CONTRIBUTING, CHANGELOG, scripted 3-agent demo; plus the human tickets below | ~7 | 9-11 | 2-3 h |
+| 6 | Release prep | Data folder and CLI help, npm package, Docker image and compose, backup command, scripted 3-agent demo, README, API and MCP docs, CONTRIBUTING, SECURITY, CHANGELOG; plus the human tickets below | 8 | 10-12 | 2-3 h |
 | 7 | Migration (last) | `ashlog import`, import plan and preview, HTTP-only apply endpoint in parts, import report and archive undo, GitHub Issues and Jira skills | ~9 | 12-15 | 3-4 h |
 
-Totals: about **88 agent tickets, 119-144 runs, 36-56 h of owner review**, plus 8-15 h of human tickets.
+Totals: about **89 agent tickets, 120-145 runs, 36-56 h of owner review**, plus 8-15 h of human tickets.
 
 ### Ordering
 
@@ -29,16 +29,20 @@ Totals: about **88 agent tickets, 119-144 runs, 36-56 h of owner review**, plus 
 
 ### Human tickets (phase 6, `ready-for-human`, block the tag)
 
-1. Security pass over tokens, secrets, the MCP surface and network binding.
-2. Record the 3-agent demo (claiming, opening PRs, asking a question).
-3. Clean install test with `npx ashlog` and Docker on Windows and macOS.
-4. Tag `v1.0.0` and publish to npm and ghcr.
+1. Package checks on main CI and the release workflow, in a watched session, because it edits workflows.
+2. Security pass over tokens, secrets, the MCP surface and network binding.
+3. Publish a first `0.x` pre-release: the clean install test needs a real `npx ashlog`, and it rehearses the v1.0.0 release.
+4. Clean install test with `npx ashlog` and Docker on Windows and macOS.
+5. Record the 3-agent demo (claiming, opening PRs, asking a question).
+6. Tag `v1.0.0` and publish to npm and ghcr, once phase 7 is done too.
 
 ## Ticket rules
 
 Phases 1-3 were written on 2026-12-08: epics [#50](https://github.com/EmilSoleymani/ashlog/issues/50), [#51](https://github.com/EmilSoleymani/ashlog/issues/51) and [#52](https://github.com/EmilSoleymani/ashlog/issues/52) (34 tickets), all blocked behind the skeleton issue [#49](https://github.com/EmilSoleymani/ashlog/issues/49). Every ticket carries an explicit model label.
 
 Phase 5 was written on 2026-12-18: epic [#195](https://github.com/EmilSoleymani/ashlog/issues/195) (17 tickets, #196-#212). The poller and CI reporting were split to stay under the size cap, and needs rework became its own Opus ticket.
+
+Phase 6 was written on 2026-12-24: epic [#236](https://github.com/EmilSoleymani/ashlog/issues/236) (8 agent tickets, #237-#244, and 6 human tickets, #245-#250). When the phase 7 tickets are written, its epic becomes a blocker of [#250](https://github.com/EmilSoleymani/ashlog/issues/250).
 
 - **Written phase by phase.** Phases 1-3 are written right after #18 closes (with `/to-tickets`); each later phase once the one before it is about half merged, so tickets can name real files and functions.
 - **Shape (ADR 0013):** what to build, checkable done criteria, the areas it touches (`core`, `server`, `web`), a model label, native blocked-by edges, and "needs a proof spec" on UI tickets. About 400 changed lines at most; bigger work is split.
