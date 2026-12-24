@@ -1,21 +1,13 @@
 import type { StartOptions } from "@ashlog/server";
+import type { ServeFlags } from "./commands.ts";
 
 export const DEFAULT_PORT = 3000;
 export const DEFAULT_HOST = "127.0.0.1";
-export const DEFAULT_DB = "ashlog.db";
-
-export interface Flags {
-  port?: string | undefined;
-  host?: string | undefined;
-  db?: string | undefined;
-  "tls-cert"?: string | undefined;
-  "tls-key"?: string | undefined;
-  "trust-proxy"?: boolean | undefined;
-}
-
+/** The server's options, for the database `resolveDataLocation` found. */
 export function resolveOptions(
-  flags: Flags,
+  flags: ServeFlags,
   env: Record<string, string | undefined>,
+  dbPath: string,
 ): StartOptions {
   const rawPort = flags.port ?? env.ASHLOG_PORT ?? String(DEFAULT_PORT);
   const port = Number(rawPort);
@@ -34,7 +26,7 @@ export function resolveOptions(
   return {
     port,
     hostname: flags.host ?? env.ASHLOG_HOST ?? DEFAULT_HOST,
-    dbPath: flags.db ?? env.ASHLOG_DB ?? DEFAULT_DB,
+    dbPath,
     tls: cert && key ? { cert, key } : undefined,
     trustProxy: flags["trust-proxy"] === true || env.ASHLOG_TRUST_PROXY === "1",
     allowedOrigins: origins,

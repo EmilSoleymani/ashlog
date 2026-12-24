@@ -14,6 +14,7 @@
     "dev": "node --disable-warning=ExperimentalWarning src/index.ts"
   },
   "dependencies": {
+    "@ashlog/core": "workspace:*",
     "@ashlog/server": "workspace:*",
     "@modelcontextprotocol/client": "~2.4.0",
     "@modelcontextprotocol/server": "~2.4.0"
