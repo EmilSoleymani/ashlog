@@ -169,6 +169,8 @@ export {
   GitHubError,
   type GitHubResponse,
   githubApiUrl,
+  WRITE_BACK_FEATURES,
+  type WriteBackFeature,
 } from "./github.ts";
 export {
   appJwt,
@@ -217,6 +219,12 @@ export {
   REPLAY_KEEP_DAYS,
   receiveGitHubWebhook,
 } from "./github-webhooks.ts";
+export {
+  type GitHubWriteBackInput,
+  GitHubWriteBackSchema,
+  setGitHubWriteBack,
+  WRITE_RETRY_MS,
+} from "./github-write-back.ts";
 export {
   HAND_BACK_OUTCOMES,
   type HandBackInput,

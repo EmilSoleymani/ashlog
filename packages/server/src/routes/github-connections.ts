@@ -9,6 +9,7 @@ import {
   GitHubAppManifestSchema as CoreManifestSchema,
   ReplaceGitHubTokenSchema as CoreReplaceSchema,
   StartGitHubAppSchema as CoreStartSchema,
+  GitHubWriteBackSchema as CoreWriteBackSchema,
   checkGitHubAppInstall,
   convertGitHubApp,
   type Database,
@@ -21,6 +22,7 @@ import {
   receiveGitHubWebhook,
   removeGitHubConnection,
   replaceGitHubConnectionToken,
+  setGitHubWriteBack,
   startGitHubApp,
 } from "@ashlog/core";
 import { createRoute, z } from "@hono/zod-openapi";
@@ -128,6 +130,29 @@ const removeRoute = createRoute({
     204: { description: "The connection is removed" },
     403: error(PERSON_ONLY),
     404: error("No such connection"),
+  },
+});
+
+const WriteBackSchema = CoreWriteBackSchema.clone().openapi("GitHubWriteBack", {
+  description: "The toggles to change; at least one",
+  example: { comments: true },
+});
+
+const writeBackRoute = createRoute({
+  method: "patch",
+  path: "/github/connections/{id}/write-back",
+  summary: "Turn a GitHub connection's write-back on or off (people only)",
+  description:
+    "Off by default. comments: one back-link comment per linked issue on each open linked pull " +
+    'request. statuses: an "Ashlog: ASH-42" commit status on each of its heads. The credential ' +
+    "needs GitHub's write permission for them; a missing one shows as the feature's problem.",
+  request: { params: IdParam, body: body(WriteBackSchema) },
+  responses: {
+    200: json(ConnectionSchema, "The connection with its toggles"),
+    400: error("Invalid fields (validation_failed)"),
+    403: error(PERSON_ONLY),
+    404: error("No such connection"),
+    502: error("GitHub could not be reached or failed (github_failed)"),
   },
 });
 
@@ -294,6 +319,13 @@ export function githubConnectionRoutes(db: Database, ctx: GitHubConnectionContex
       const { id } = c.req.valid("param");
       return c.json(
         await replaceGitHubConnectionToken(db, ctx, c.get("actor"), id, c.req.valid("json")),
+        200,
+      );
+    })
+    .openapi(writeBackRoute, async (c) => {
+      const { id } = c.req.valid("param");
+      return c.json(
+        await setGitHubWriteBack(db, ctx, c.get("actor"), id, c.req.valid("json")),
         200,
       );
     })

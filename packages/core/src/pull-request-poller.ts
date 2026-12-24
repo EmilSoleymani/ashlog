@@ -8,16 +8,18 @@
 // list itself tells whether the connection works (github-health.ts). Repos with CI
 // reporting on also have their CI read every 5 minutes (ci-failures.ts). It runs in
 // the server process beside the sweeps (ADR 0011) and stops cleanly on shutdown.
+// Every pass also lets write-back write what is still missing on GitHub
+// (github-write-back.ts), for repos whose open list was last read without failing.
 // An App connection whose webhooks arrive is only reconciled every 10 minutes:
 // each delivery has the poller read what it is about at once.
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { createCiReporter, reportsCi } from "./ci-failures.ts";
 import { fetchCiRollup, forgetOldCommits, storeCiRollup } from "./ci-rollup.ts";
 import type { Database } from "./db/index.ts";
-import { pullRequests } from "./db/schema.ts";
+import { githubConnections, pullRequests } from "./db/schema.ts";
 import { createGitHubClient, type GitHubClient, GitHubError, githubApiUrl } from "./github.ts";
 import { forgetInstallationToken, installationToken } from "./github-apps.ts";
-import type { GitHubConnectionContext } from "./github-connections.ts";
+import { type GitHubConnectionContext, writeBackToggles } from "./github-connections.ts";
 import {
   BrokenCredential,
   type ConnectionRow,
@@ -27,6 +29,7 @@ import {
   watchedByConnection,
 } from "./github-health.ts";
 import { type GitHubChange, onGitHubChange, webhooksArrive } from "./github-webhooks.ts";
+import { createWriteBack } from "./github-write-back.ts";
 import type { Notifier } from "./notifications.ts";
 import { openLinkedHeads } from "./pull-request-rows.ts";
 import { type GitHubPull, syncPullRequest } from "./pull-requests.ts";
@@ -56,7 +59,9 @@ export interface PollResult {
   reviewsChanged: number;
   /** CI failure issues filed and comments added to them. */
   ciReported: number;
-  /** Lists that failed, and `<repo>#<number> CI` or `reviews`, with why; the next due time still applies. */
+  /** Back-link comments and commit statuses written to GitHub. */
+  written: number;
+  /** Lists that failed, and `<repo>#<number> CI`, `reviews`, `comments` or `statuses`, with why; the next due time still applies. */
   failed: { list: string; error: unknown }[];
 }
 
@@ -66,6 +71,8 @@ export interface PullRequestPollerOptions {
   sleep?: (ms: number) => Promise<void>;
   /** Told once when a connection starts failing, and when a CI failure issue opens. */
   notifier?: Notifier | undefined;
+  /** Where write-back's links point: the issue at <publicUrl>/issues/<key>. */
+  publicUrl?: string | undefined;
 }
 
 export interface PullRequestPoller {
@@ -84,6 +91,7 @@ const emptyResult = (): PollResult => ({
   ciChanged: 0,
   reviewsChanged: 0,
   ciReported: 0,
+  written: 0,
   failed: [],
 });
 
@@ -179,12 +187,23 @@ export function createPullRequestPoller(
       credential: credential(row),
       baseUrl: ctx.apiUrl ?? githubApiUrl(env),
       now: () => clock().getTime(),
+      // Read at each write, so a toggle turned off counts at once.
+      writeBack: () => {
+        const current = db
+          .select()
+          .from(githubConnections)
+          .where(eq(githubConnections.id, row.id))
+          .get();
+        return current ? writeBackToggles(current) : { comments: false, statuses: false };
+      },
       ...(ctx.fetch ? { fetch: ctx.fetch } : {}),
       ...(options.sleep ? { sleep: options.sleep } : {}),
     });
     clients.set(row.id, { version, client });
     return client;
   }
+
+  const writeBack = createWriteBack(db, ctx, { clock, clientFor, publicUrl: options.publicUrl });
 
   /** Stores a pull request; true when that created, changed or linked it. */
   function syncOne(repo: string, pull: GitHubPull): boolean {
@@ -389,6 +408,12 @@ export function createPullRequestPoller(
         for (const which of ["open", "closed"] as const) {
           await pollDue(connection, repo, which, result);
         }
+        // Not only after a poll: links made by hand and webhook deliveries come between them.
+        if (asked.get(askedKey(connection, `${repo} open`))?.failed === false) {
+          const { written, failed } = await writeBack(repo);
+          result.written += written;
+          result.failed.push(...failed);
+        }
         await pollCiReport(connection, repo, result);
       });
     }
@@ -461,11 +486,13 @@ export function startPullRequestPoller(
     everyMs = POLL_TICK_MS,
     clock,
     notifier,
+    publicUrl,
     onError = (err: unknown) => console.error("Pull request poll failed:", err),
   }: {
     everyMs?: number;
     clock?: () => Date;
     notifier?: Notifier;
+    publicUrl?: string;
     onError?: (err: unknown) => void;
   } = {},
 ): () => Promise<void> {
@@ -491,7 +518,12 @@ export function startPullRequestPoller(
       timer.unref();
       waits.add(cancel);
     });
-  const poller = createPullRequestPoller(db, ctx, { sleep, notifier, ...(clock ? { clock } : {}) });
+  const poller = createPullRequestPoller(db, ctx, {
+    sleep,
+    notifier,
+    publicUrl,
+    ...(clock ? { clock } : {}),
+  });
   const reported = (work: Promise<PollResult>): Promise<void> =>
     work
       .then((result) => {

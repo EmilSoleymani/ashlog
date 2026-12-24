@@ -278,6 +278,8 @@ export const pullRequestLinks = sqliteTable(
     runId: integer("run_id").references((): AnySQLiteColumn => runs.id),
     createdAt: text("created_at").notNull(),
     removedAt: text("removed_at"),
+    commentedAt: text("commented_at"),
+    statusSha: text("status_sha"),
   },
   (t) => [
     primaryKey({ columns: [t.issueId, t.pullRequestId] }),
@@ -610,7 +612,9 @@ export const GITHUB_FAILURES = [
 // GitHub said about the token when it was last saved. An app connection (made
 // with the manifest flow) has no token: it keeps the App's id, slug and page,
 // its private key and webhook secret sealed, and once installed the
-// installation id; `account` and `repos` are then the installation's.
+// installation id, page and granted permissions (JSON); `account` and `repos` are
+// then the installation's. `write_back_*` are the write-back toggles, and
+// `write_back_refused` a JSON list of those GitHub last refused for a missing permission.
 export const githubConnections = sqliteTable("github_connections", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   kind: text("kind", { enum: GITHUB_CONNECTION_KINDS }).notNull(),
@@ -626,6 +630,11 @@ export const githubConnections = sqliteTable("github_connections", {
   keyBox: text("key_box"),
   webhookSecretBox: text("webhook_secret_box"),
   installationId: integer("installation_id"),
+  installationUrl: text("installation_url"),
+  installationPermissions: text("installation_permissions"),
+  writeBackComments: integer("write_back_comments", { mode: "boolean" }).notNull().default(false),
+  writeBackStatuses: integer("write_back_statuses", { mode: "boolean" }).notNull().default(false),
+  writeBackRefused: text("write_back_refused").notNull().default("[]"),
   webhookUrl: text("webhook_url"),
   webhookLastDelivery: text("webhook_last_delivery"),
   // Health, written by the poller (github-health.ts) and never touching

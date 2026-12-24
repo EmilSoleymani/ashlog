@@ -210,6 +210,10 @@ _Avoid_: Credential, token
 One link between Ashlog and one GitHub account or organization: a private GitHub App created from Ashlog, or a personal access token. An install may have any number. Only people set them up.
 _Avoid_: Integration, installation, account
 
+**Write-back**:
+What Ashlog writes to GitHub through a connection: a back-link comment on a linked pull request, and an "Ashlog: ASH-42" commit status on its head. Each has its own toggle per connection, off by default; everything else stays read-only.
+_Avoid_: Sync, push, GitHub posting
+
 **Watched repo**:
 A repository, reachable through one of the install's GitHub connections, that a board follows. A board may watch any number and a repo may be watched by several boards. One of a board's watched repos is its **default repo**.
 _Avoid_: Linked repo, connected repo

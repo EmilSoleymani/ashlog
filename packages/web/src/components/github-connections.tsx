@@ -6,6 +6,7 @@ import { api, ok } from "@/lib/api.ts";
 import { ago } from "@/lib/time.ts";
 import { AppActions, CreateAppForm } from "./github-app.tsx";
 import { GitHubWebhooks } from "./github-webhooks.tsx";
+import { WriteBack } from "./github-write-back.tsx";
 import {
   buttonClass,
   InlineError,
@@ -18,14 +19,15 @@ import {
 type Connection = InferResponseType<typeof api.github.connections.$get, 200>["connections"][number];
 
 const TOKEN_HINT =
-  "A fine-grained token (github_pat_...) with read-only permissions and an expiry, or " +
+  "A fine-grained token (github_pat_...) with an expiry, and read-only permissions unless this " +
+  "connection writes to GitHub, or " +
   "env:ASHLOG_SECRET_<NAME> to read it from the server. Never shown again.";
 
 export const connectionsQuery = queryOptions({
   queryKey: ["github", "connections"],
   queryFn: async () =>
     (await ok<{ connections: Connection[] }>(await api.github.connections.$get())).connections,
-  // Nothing announces a sync or a webhook delivery, so an open page looks for them:
+  // Nothing announces a sync, a missing permission or a webhook delivery, so an open page looks for them:
   // the poller syncs every minute, and deliveries come at any time.
   refetchInterval: (query) => (query.state.data?.some((c) => c.webhooks) ? 5_000 : 30_000),
 });
@@ -202,6 +204,7 @@ function ConnectionRow({ connection }: { connection: Connection }) {
         <p className="text-xs text-muted-foreground">{connection.repos.join(", ")}</p>
       )}
       {app && <GitHubWebhooks connection={connection} />}
+      <WriteBack connection={connection} />
       {replacing ? (
         <form onSubmit={submit} aria-label={`Replace ${name}`} className="flex flex-col gap-3">
           <TokenField
@@ -268,7 +271,8 @@ export function GitHubConnections() {
   return (
     <Section title="GitHub connections">
       <p className="text-sm text-muted-foreground">
-        Ashlog reads pull requests and CI from GitHub through these. It never writes to GitHub.
+        Ashlog reads pull requests and CI from GitHub through these. It writes only what you turn on
+        below a connection.
       </p>
       <InlineError error={connections.error} />
       {connections.isSuccess && list.length === 0 && !adding && (

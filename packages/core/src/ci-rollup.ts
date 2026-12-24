@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import { pullRequests } from "./db/schema.ts";
 import type { GitHubClient } from "./github.ts";
+import { isAshlogStatus } from "./github-write-back.ts";
 import { publishChange } from "./live.ts";
 import { type CiRollup, ciRollupOf, linkedIssueIds } from "./pull-request-rows.ts";
 
@@ -103,7 +104,9 @@ export async function fetchCiRollup(
   const checkRuns = statusesOnly
     ? []
     : await all("check-runs", (page: { check_runs: GitHubCheckRun[] }) => page.check_runs);
-  const statuses = await all("status", (page: { statuses: GitHubStatus[] }) => page.statuses);
+  const statuses = (
+    await all("status", (page: { statuses: GitHubStatus[] }) => page.statuses)
+  ).filter((s) => !isAshlogStatus(s.context)); // Write-back's own statuses are not CI.
   return { rollup: { ...combineCi(checkRuns, statuses), statusesOnly }, pollInterval };
 }
 
