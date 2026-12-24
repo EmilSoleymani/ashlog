@@ -15,3 +15,4 @@ Agents open most of Ashlog's pull requests and the owner reviews every one, so C
 - Drag-and-drop e2e and proof specs run on Chromium only (native drag is unreliable to automate in Firefox, see the drag-and-drop research).
 - How users' own CI reports into Ashlog is a separate question (#35).
 - When the proof job runs was changed by ADR 0013: the run asks for it with the `ui-proof` label once it is satisfied, instead of every push that touches a proof spec.
+- **macOS runs on Intel (updated 2026-12-24).** The matrix uses `macos-15-intel`, not `macos-latest`: GitHub's arm64 macOS pool had no free runners for hours at a time, so main runs ended red or held up the next one with nothing broken. The cost is that CI no longer runs on Apple silicon. Go back to an arm64 label once that pool is reliable, and before GitHub retires the Intel image in fall 2027.

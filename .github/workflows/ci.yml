@@ -60,7 +60,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Intel macOS: GitHub's arm64 pool (macos-latest) runs out of capacity
+        # and its jobs never start. GitHub retires this image in fall 2027.
+        # scripts/auto-merge.ts lists these job names too.
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
         node: ["24.15", "26"]
     steps:
       - uses: actions/checkout@v7
