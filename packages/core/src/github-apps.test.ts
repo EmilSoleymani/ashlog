@@ -78,6 +78,7 @@ describe("GitHub App connections", () => {
         metadata: "read",
         pull_requests: "read",
         checks: "read",
+        actions: "read",
         statuses: "read",
         issues: "read",
       },

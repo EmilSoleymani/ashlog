@@ -540,6 +540,7 @@ export const CHANNEL_EVENTS = [
   "run_stale",
   "run_dead",
   "github_connection_failing",
+  "ci_failure_reported",
 ] as const;
 
 // One destination on a board and the events it receives (CONTEXT.md:
@@ -708,6 +709,35 @@ export const watchedRepos = sqliteTable(
     uniqueIndex("watched_repos_report_ci_unique")
       .on(sql`lower(${t.repo})`)
       .where(sql`${t.reportCi} = 1`),
+  ],
+);
+
+// What Ashlog last reported about one source of CI failures (CONTEXT.md: CI
+// failure issue, ADR 0016): the dedup key is the board, `repo` (lowercase),
+// branch or tag, and `source` (`workflow:<id>`, `check:<app>:<name>` or
+// `status:<context>`). `issue_id` is the newest issue filed for it, open or
+// not; a later one replaces it. `failed_sha` and `passed_sha` are the commits
+// last reported, so each is reported once.
+export const ciFailures = sqliteTable(
+  "ci_failures",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    boardId: integer("board_id")
+      .notNull()
+      .references(() => boards.id),
+    repo: text("repo").notNull(),
+    refKind: text("ref_kind", { enum: ["branch", "tag"] }).notNull(),
+    ref: text("ref").notNull(),
+    source: text("source").notNull(),
+    issueId: integer("issue_id")
+      .notNull()
+      .references(() => issues.id),
+    passing: integer("passing", { mode: "boolean" }).notNull(),
+    failedSha: text("failed_sha").notNull(),
+    passedSha: text("passed_sha"),
+  },
+  (t) => [
+    uniqueIndex("ci_failures_source_unique").on(t.boardId, t.repo, t.refKind, t.ref, t.source),
   ],
 );
 

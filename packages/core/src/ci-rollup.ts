@@ -17,12 +17,18 @@ export interface GitHubCheckRun {
   name: string;
   status: string;
   conclusion?: string | null;
+  html_url?: string | null;
+  /** The App that made it; a GitHub Actions job's is `github-actions`. */
+  app?: { slug: string } | null;
+  /** The run's suite: for GitHub Actions, one workflow run. */
+  check_suite?: { id: number } | null;
 }
 
 /** A commit status as GitHub's combined status returns it: the newest of its context. */
 export interface GitHubStatus {
   context: string;
   state: string;
+  target_url?: string | null;
 }
 
 /** Pages of 100 check runs, and of 100 statuses, read per commit at most. */
@@ -41,7 +47,7 @@ const FAILING = new Set([
 type Outcome = "passing" | "failing" | "pending";
 
 /** Anything GitHub has not settled, a stale check run included, is pending. */
-function outcomeOf(result: string | null | undefined): Outcome {
+export function outcomeOf(result: string | null | undefined): Outcome {
   if (PASSING.has(result ?? "")) return "passing";
   return FAILING.has(result ?? "") ? "failing" : "pending";
 }
@@ -104,7 +110,7 @@ export async function fetchCiRollup(
   return { rollup: { ...combineCi(checkRuns, statuses), statusesOnly }, pollInterval };
 }
 
-/** Drops the client's held answers for the repo's commits that are no longer polled. */
+/** Drops the client's held answers for the repo's commits (or refs) that are no longer polled. */
 export function forgetOldCommits(client: GitHubClient, repo: string, shas: string[]): void {
   const current = shas.map((sha) => commitPath(repo, sha));
   client.forget(
