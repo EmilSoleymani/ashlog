@@ -203,6 +203,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@ashlog/core':
+        specifier: workspace:*
+        version: link:../core
       '@ashlog/server':
         specifier: workspace:*
         version: link:../server

@@ -112,6 +112,14 @@ export {
   createIssues,
 } from "./create-issues.ts";
 export {
+  type DataChoice,
+  type DataHost,
+  type DataLocation,
+  defaultDataFolder,
+  ensureDataFolder,
+  resolveDataLocation,
+} from "./data-folder.ts";
+export {
   createTestDatabase,
   type Database,
   latestSchemaVersion,

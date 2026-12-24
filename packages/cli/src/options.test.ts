@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DB, DEFAULT_HOST, DEFAULT_PORT, resolveOptions } from "./options.ts";
+import type { ServeFlags } from "./commands.ts";
+import { DEFAULT_HOST, DEFAULT_PORT, resolveOptions as resolve } from "./options.ts";
+
+const DB = "/data/ashlog.db";
+const resolveOptions = (flags: ServeFlags, env: Record<string, string>) => resolve(flags, env, DB);
 
 describe("resolveOptions", () => {
   it("defaults to loopback on the default port", () => {
     expect(resolveOptions({}, {})).toEqual({
       port: DEFAULT_PORT,
       hostname: DEFAULT_HOST,
-      dbPath: DEFAULT_DB,
+      dbPath: DB,
       trustProxy: false,
       allowedOrigins: [],
     });
@@ -17,12 +21,10 @@ describe("resolveOptions", () => {
     expect(resolveOptions({}, { ASHLOG_PORT: "5000", ASHLOG_HOST: "0.0.0.0" })).toEqual({
       port: 5000,
       hostname: "0.0.0.0",
-      dbPath: DEFAULT_DB,
+      dbPath: DB,
       trustProxy: false,
       allowedOrigins: [],
     });
-    expect(resolveOptions({ db: "a.db" }, { ASHLOG_DB: "b.db" }).dbPath).toBe("a.db");
-    expect(resolveOptions({}, { ASHLOG_DB: "b.db" }).dbPath).toBe("b.db");
   });
 
   it("reads TLS files, the trusted-proxy switch and allowed origins", () => {

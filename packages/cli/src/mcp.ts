@@ -5,16 +5,11 @@ import {
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import type { McpFlags } from "./commands.ts";
 import { DEFAULT_HOST, DEFAULT_PORT } from "./options.ts";
 
 export const DEFAULT_URL = `http://${DEFAULT_HOST}:${DEFAULT_PORT}`;
 const RUN_HEADER = "ashlog-run";
-
-export interface McpFlags {
-  url?: string | undefined;
-  token?: string | undefined;
-  run?: string | undefined;
-}
 
 /** Where `ashlog mcp` forwards to and what it sends with every message. */
 export interface ShimOptions {
