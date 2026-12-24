@@ -22,6 +22,7 @@ import {
   receiveGitHubWebhook,
   removeGitHubConnection,
   startPullRequestPoller,
+  updateWatchedRepo,
   watchRepo,
 } from "./index.ts";
 
@@ -375,5 +376,37 @@ describe("the poller with webhooks", () => {
     // Turning them off changes the connection, so both lists are read at once.
     expect(await polledAt(22)).toEqual(["open", "closed"]);
     expect(await polledAt(23)).toEqual(["open"]);
+  });
+
+  it("files a CI failure on the tick after its delivery, else on the 10-minute reconcile", async () => {
+    const { db, ctx, repo, on, deliver } = await setup();
+    updateWatchedRepo(db, person, "ASH", repo, { reportCi: true });
+    github.setBranch(repo, "main", "c1");
+    // The open pull request 5 is linked, so its CI is no news of the default branch.
+    github.addPull(repo, pull(5));
+    let now = T0;
+    const poller = createPullRequestPoller(db, ctx, { clock: () => now });
+    const reportsAt = async (minutes: number) => {
+      now = at(minutes * MINUTE);
+      const { polled, failed } = await poller.poll();
+      expect(failed).toEqual([]);
+      return polled.includes(`${repo} CI`);
+    };
+    const secret = on().secret as string;
+    await deliver("pull_request", pullEvent(repo, 5), secret);
+    asToken(db);
+    expect(await reportsAt(0)).toBe(true);
+    expect(await reportsAt(5)).toBe(false);
+
+    github.addWorkflowRun(repo, { workflow: "CI", ref: "main", sha: "c1", jobs: { a: "failure" } });
+    await poller.refresh({ repo, sha: pull(5).head.sha });
+    expect(await reportsAt(6)).toBe(false);
+    await poller.refresh({ repo, sha: "c1" });
+    expect(await reportsAt(6.1)).toBe(true);
+    expect(getIssue(db, "ASH-2").title).toContain("CI");
+    // One delivery, one report; the next is the reconcile.
+    expect(await reportsAt(7)).toBe(false);
+    expect(await reportsAt(16)).toBe(false);
+    expect(await reportsAt(16.1)).toBe(true);
   });
 });

@@ -21,10 +21,10 @@ import { checkDestination } from "./destinations.ts";
 import { getIssue, type Issue } from "./issues.ts";
 
 // Sending notifications (CONTEXT.md: Notification channel, ADR 0005). A
-// hand-back with questions, a stale run and a dead run each send one message
-// to every channel on the issue's board that takes that event; a GitHub
-// connection that starts failing belongs to no board, so it goes to every
-// channel that takes it, on every board that is not archived. Sends happen
+// hand-back with questions, a stale run, a dead run and a new CI failure issue
+// each send one message to every channel on the issue's board that takes that
+// event; a GitHub connection that starts failing belongs to no board, so it goes
+// to every channel that takes it, on every board that is not archived. Sends happen
 // after the write that caused them, retry with backoff, log every attempt in
 // notification_attempts, and never throw into the caller.
 
@@ -37,7 +37,8 @@ export type Notice = IssueNotice | ConnectionNotice;
 export interface IssueNotice {
   event: Exclude<ChannelEvent, "github_connection_failing">;
   issueId: number;
-  runId: number;
+  /** The run it is about; ci_failure_reported has none. */
+  runId?: number;
   /** question_asked: the questions the hand-back asked. */
   questionIds?: number[];
 }
@@ -150,12 +151,15 @@ export function createNotifier(
   const pending = new Set<Promise<void>>();
 
   function payloadFor(notice: IssueNotice, issue: Issue, board: BoardRow): NotificationPayload {
-    const run = db
-      .select({ id: runs.id, agent: agents.name, sessionLink: runs.sessionLink })
-      .from(runs)
-      .innerJoin(agents, eq(agents.id, runs.agentId))
-      .where(eq(runs.id, notice.runId))
-      .get();
+    const run =
+      notice.runId === undefined
+        ? undefined
+        : db
+            .select({ id: runs.id, agent: agents.name, sessionLink: runs.sessionLink })
+            .from(runs)
+            .innerJoin(agents, eq(agents.id, runs.agentId))
+            .where(eq(runs.id, notice.runId))
+            .get();
     const asked = notice.questionIds?.length
       ? db
           .select({
@@ -173,6 +177,7 @@ export function createNotifier(
       question_asked: `${issue.key} "${issue.title}" needs a person: ${who} asked ${asked.length} question${asked.length === 1 ? "" : "s"}.`,
       run_stale: `${issue.key} "${issue.title}": ${who} has gone quiet (stale). It still holds the claim.`,
       run_dead: `${issue.key} "${issue.title}": ${who} is dead. Its claim was released and the issue sent back.`,
+      ci_failure_reported: `${issue.key} "${issue.title}" was filed for a CI failure on GitHub.`,
     }[notice.event];
     const lines = [
       head,

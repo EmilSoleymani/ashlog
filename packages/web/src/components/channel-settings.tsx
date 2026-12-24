@@ -42,14 +42,19 @@ const EVENTS: { value: Event; label: string }[] = [
   { value: "run_stale", label: "Run stale" },
   { value: "run_dead", label: "Run dead" },
   { value: "github_connection_failing", label: "GitHub connection failing" },
+  { value: "ci_failure_reported", label: "CI failure reported" },
 ];
-/** On in a new channel; the GitHub event is not about this board, so it is opt-in. */
+/**
+ * On in a new channel. The GitHub event is not about this board, and CI failures
+ * are off until someone asks for them (ADR 0016), so both are opt-in.
+ */
 const DEFAULT_EVENTS: Event[] = ["question_asked", "run_stale", "run_dead"];
 const PURPOSES: Record<Attempt["purpose"], string> = {
   question_asked: "New question",
   run_stale: "Run stale",
   run_dead: "Run dead",
   github_connection_failing: "GitHub connection failing",
+  ci_failure_reported: "CI failure reported",
   test: "Test message",
 };
 const kindOf = (kind: Kind) => KINDS.find((k) => k.value === kind) ?? KINDS[0];

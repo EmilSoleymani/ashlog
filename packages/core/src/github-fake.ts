@@ -28,6 +28,13 @@ interface FakeRepo {
   reviews: Map<number, Json[]>;
   checkRuns: Map<string, Json[]>;
   statuses: Map<string, Json[]>;
+  /** Commits that refs point at, by `heads/<branch>` or `tags/<tag>`. */
+  refs: Map<string, string>;
+  authors: Map<string, string>;
+  /** Workflow runs, newest first as GitHub lists them. */
+  runs: Json[];
+  /** Repository events, newest first. */
+  events: Json[];
 }
 
 /** A personal access token the fake knows: whose it is, its expiry and what it reaches. */
@@ -75,6 +82,27 @@ export interface FakeGitHub {
   addReview: (fullName: string, pull: number, review: Json) => void;
   addCheckRun: (fullName: string, sha: string, run: Json) => void;
   addStatus: (fullName: string, sha: string, status: Json) => void;
+  /** Points a branch at a commit, by its author. */
+  setBranch: (fullName: string, branch: string, sha: string, author?: string) => void;
+  /** Pushes a tag at a commit, at a time; the repo's events tell of it. */
+  pushTag: (fullName: string, tag: string, sha: string, pushedAt: Date) => void;
+  deleteTag: (fullName: string, tag: string, deletedAt: Date) => void;
+  /**
+   * Adds a finished GitHub Actions run on a branch or tag, with a check run per
+   * job (name to conclusion). Fields replace the run's own. Returns its id.
+   */
+  addWorkflowRun: (
+    fullName: string,
+    run: {
+      workflow: string;
+      ref: string;
+      sha: string;
+      jobs: Record<string, string>;
+      fields?: Json;
+    },
+  ) => number;
+  /** Paths matching any of these get GitHub's 403 for a permission the App lacks. */
+  forbidden: RegExp[];
   /** A webhook delivery as GitHub would send it: the body and headers to post, signed with `secret`. */
   delivery: (
     event: string,
@@ -171,13 +199,28 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     if (kind === "pulls" && sub === "reviews" && parts.length === 6) {
       return pageOf(repo.reviews.get(Number(id)) ?? [], query);
     }
-    if (kind === "commits" && id !== undefined && parts.length === 6) {
-      if (sub === "check-runs") {
-        const runs = repo.checkRuns.get(id) ?? [];
+    if (kind === "events" && parts.length === 4) return pageOf(repo.events, query);
+    if (kind === "actions" && id === "runs" && parts.length === 5) {
+      const runs = repo.runs.filter((r) => r.head_sha === query.get("head_sha"));
+      return { total_count: runs.length, workflow_runs: pageOf(runs, query) };
+    }
+    if (kind === "commits" && parts.length >= 6) {
+      // The commit is a sha, `heads/<branch>` or `tags/<tag>`; names may hold slashes.
+      const ref = decodeURIComponent(parts.slice(4, -1).join("/"));
+      const what = parts.at(-1);
+      const sha = /^(heads|tags)\//.test(ref) ? repo.refs.get(ref) : ref;
+      if (sha === undefined) return undefined;
+      if (what === "check-suites") {
+        const name = repo.authors.get(sha);
+        const suites = name ? [{ id: 1, head_sha: sha, head_commit: { author: { name } } }] : [];
+        return { total_count: suites.length, check_suites: pageOf(suites, query) };
+      }
+      if (what === "check-runs") {
+        const runs = repo.checkRuns.get(sha) ?? [];
         return { total_count: runs.length, check_runs: pageOf(runs, query) };
       }
-      if (sub === "status") {
-        const statuses = repo.statuses.get(id) ?? [];
+      if (what === "status") {
+        const statuses = repo.statuses.get(sha) ?? [];
         const state = statuses.some((s) => s.state === "failure" || s.state === "error")
           ? "failure"
           : statuses.some((s) => s.state === "pending") || statuses.length === 0
@@ -185,7 +228,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
             : "success";
         return {
           state,
-          sha: id,
+          sha,
           total_count: statuses.length,
           statuses: pageOf(statuses, query),
         };
@@ -363,6 +406,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     } else if (url.pathname === "/user" || url.pathname === "/user/repos") {
       const answer = userRoute(url.pathname, url.searchParams, req.headers.authorization);
       send(res, answer.status, answer.headers ?? {}, answer.body);
+    } else if (fake.forbidden.some((re) => re.test(url.pathname))) {
+      send(res, 403, headers, { message: "Resource not accessible by integration" });
     } else if (refusal(url.pathname, req.headers.authorization)) {
       const answer = refusal(url.pathname, req.headers.authorization) as CannedResponse;
       send(res, answer.status, answer.headers ?? {}, answer.body);
@@ -386,6 +431,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     apps,
     requests,
     headers,
+    forbidden: [],
     addRepo(fullName, fields = {}) {
       const [owner, name] = fullName.split("/");
       repos.set(fullName.toLowerCase(), {
@@ -402,6 +448,10 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         reviews: new Map(),
         checkRuns: new Map(),
         statuses: new Map(),
+        refs: new Map(),
+        authors: new Map(),
+        runs: [],
+        events: [],
       });
     },
     addPull(fullName, pull) {
@@ -418,6 +468,60 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     },
     addStatus(fullName, sha, status) {
       list(repoOf(fullName).statuses, sha).push({ id: nextId++, ...status });
+    },
+    setBranch(fullName, branch, sha, author = "octo") {
+      const repo = repoOf(fullName);
+      repo.refs.set(`heads/${branch}`, sha);
+      repo.authors.set(sha, author);
+    },
+    pushTag(fullName, tag, sha, pushedAt) {
+      const repo = repoOf(fullName);
+      repo.refs.set(`tags/${tag}`, sha);
+      const payload = { ref: tag, ref_type: "tag" };
+      repo.events.unshift({ type: "CreateEvent", created_at: pushedAt.toISOString(), payload });
+    },
+    deleteTag(fullName, tag, deletedAt) {
+      const repo = repoOf(fullName);
+      repo.refs.delete(`tags/${tag}`);
+      const payload = { ref: tag, ref_type: "tag" };
+      repo.events.unshift({ type: "DeleteEvent", created_at: deletedAt.toISOString(), payload });
+    },
+    addWorkflowRun(fullName, { workflow, ref, sha, jobs, fields }) {
+      const repo = repoOf(fullName);
+      const id = nextId++;
+      const suite = nextId++;
+      const html_url = `https://github.com/${fullName}/actions/runs/${id}`;
+      const results = Object.values(jobs);
+      // The same workflow keeps its id from run to run, as on GitHub.
+      const known = repo.runs.find((r) => r.name === workflow)?.workflow_id;
+      const failed = results.some((c) => c !== "success" && c !== "skipped");
+      repo.runs.unshift({
+        id,
+        name: workflow,
+        workflow_id: known ?? nextId++,
+        check_suite_id: suite,
+        head_branch: ref,
+        head_sha: sha,
+        status: "completed",
+        conclusion: failed ? "failure" : "success",
+        html_url,
+        ...fields,
+      });
+      for (const [name, conclusion] of Object.entries(jobs)) {
+        const job = nextId++;
+        list(repo.checkRuns, sha).push({
+          id: job,
+          name,
+          head_sha: sha,
+          status: "completed",
+          conclusion,
+          html_url: `${html_url}/job/${job}`,
+          app: { slug: "github-actions" },
+          check_suite: { id: suite },
+          output: { title: "Secret log line", summary: "Secret log line" },
+        });
+      }
+      return id;
     },
     delivery(event, payload, secret) {
       const body = JSON.stringify(payload);

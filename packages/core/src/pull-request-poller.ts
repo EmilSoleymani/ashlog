@@ -5,11 +5,13 @@
 // from GitHub stretches a repo's wait; rate limits make the client wait and
 // retry. Each pull request that changed goes to syncPullRequest. With each open
 // list the CI rollup and reviews of the open linked pull requests are read, and the
-// list itself tells whether the connection works (github-health.ts). It runs in the
-// server process beside the sweeps (ADR 0011) and stops cleanly on shutdown.
+// list itself tells whether the connection works (github-health.ts). Repos with CI
+// reporting on also have their CI read every 5 minutes (ci-failures.ts). It runs in
+// the server process beside the sweeps (ADR 0011) and stops cleanly on shutdown.
 // An App connection whose webhooks arrive is only reconciled every 10 minutes:
 // each delivery has the poller read what it is about at once.
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { createCiReporter, reportsCi } from "./ci-failures.ts";
 import { fetchCiRollup, forgetOldCommits, storeCiRollup } from "./ci-rollup.ts";
 import type { Database } from "./db/index.ts";
 import { pullRequests } from "./db/schema.ts";
@@ -32,7 +34,8 @@ import { fetchReviews, forgetOldReviews, storeReviews } from "./rework.ts";
 
 export const OPEN_POLL_MS = 60_000;
 export const CLOSED_POLL_MS = 5 * 60_000;
-/** Both lists, through a connection whose webhooks arrive: GitHub never redelivers a failure. */
+export const CI_REPORT_POLL_MS = 5 * 60_000;
+/** Every list, through a connection whose webhooks arrive: GitHub never redelivers a failure. */
 export const RECONCILE_POLL_MS = 10 * 60_000;
 /** How often the poller looks for a repo that is due. */
 export const POLL_TICK_MS = 10_000;
@@ -43,7 +46,7 @@ type LinkedHead = ReturnType<typeof openLinkedHeads>[number];
 const all = () => true;
 
 export interface PollResult {
-  /** owner/name of the lists that were asked for, `<repo> open` or `<repo> closed`. */
+  /** owner/name of the lists that were asked for, `<repo> open`, `<repo> closed` or `<repo> CI`. */
   polled: string[];
   /** Pull requests stored, created or changed. */
   synced: number;
@@ -51,6 +54,8 @@ export interface PollResult {
   ciChanged: number;
   /** Pull requests whose change requests changed. */
   reviewsChanged: number;
+  /** CI failure issues filed and comments added to them. */
+  ciReported: number;
   /** Lists that failed, and `<repo>#<number> CI` or `reviews`, with why; the next due time still applies. */
   failed: { list: string; error: unknown }[];
 }
@@ -59,7 +64,7 @@ export interface PullRequestPollerOptions {
   clock?: () => Date;
   /** How the GitHub client waits out rate limits; defaults to a timer. */
   sleep?: (ms: number) => Promise<void>;
-  /** Told once when a connection starts failing. */
+  /** Told once when a connection starts failing, and when a CI failure issue opens. */
   notifier?: Notifier | undefined;
 }
 
@@ -78,6 +83,7 @@ const emptyResult = (): PollResult => ({
   synced: 0,
   ciChanged: 0,
   reviewsChanged: 0,
+  ciReported: 0,
   failed: [],
 });
 
@@ -115,6 +121,9 @@ export function createPullRequestPoller(
   const clients = new Map<number, { version: string; client: GitHubClient }>();
   /** When each list was last asked for, whether that failed and the wait GitHub set, by askedKey. */
   const asked = new Map<string, { at: number; failed: boolean; wait: number }>();
+  /** The CI reports a webhook delivery made due, by askedKey. */
+  const ciArrived = new Set<string>();
+  const ciReporter = createCiReporter(db, options.notifier);
   /** A list through a connection's current version: a replaced token or new install is tried at once. */
   const askedKey = (connection: ConnectionRow, list: string) =>
     `${connection.id}:${versionOf(connection)} ${list.toLowerCase()}`;
@@ -270,7 +279,7 @@ export function createPullRequestPoller(
         }
       }
     }
-    if (!only) forgetOldCommits(client, repo, [...heads.keys()]);
+    if (!only) forgetOldCommits(client, repo, [...heads.keys(), ...ciReporter.followed(repo)]);
     return longest;
   }
 
@@ -337,6 +346,36 @@ export function createPullRequestPoller(
     }
   }
 
+  /** Files a repo's CI failures, when a board has CI reporting on for it and it is due. */
+  async function pollCiReport(
+    connection: ConnectionRow,
+    repo: string,
+    result: PollResult,
+  ): Promise<void> {
+    const list = `${repo} CI`;
+    const key = askedKey(connection, list);
+    const now = clock();
+    const at = now.getTime();
+    const last = asked.get(key);
+    const reconciled = webhooksArrive(connection) && !last?.failed;
+    const every = ciArrived.has(key) ? 0 : reconciled ? RECONCILE_POLL_MS : CI_REPORT_POLL_MS;
+    if (!reportsCi(db, repo) || (last && at < last.at + Math.max(every, last.wait))) return;
+    ciArrived.delete(key);
+    asked.set(key, { at, failed: true, wait: 0 });
+    result.polled.push(list);
+    try {
+      const statusesOnly = connection.tokenType === "fine_grained";
+      const report = await ciReporter.report(clientFor(connection), repo, statusesOnly, now);
+      result.ciReported += report.changed;
+      for (const { what, error } of report.failed) {
+        result.failed.push({ list: `${list}: ${what}`, error });
+      }
+      asked.set(key, { at, failed: report.failed.length > 0, wait: report.pollInterval * 1000 });
+    } catch (error) {
+      result.failed.push({ list, error });
+    }
+  }
+
   async function poll(): Promise<PollResult> {
     const result = emptyResult();
     const watched = watchedByConnection(db);
@@ -344,11 +383,13 @@ export function createPullRequestPoller(
     for (const key of asked.keys()) {
       if (!versions.has(key.slice(0, key.indexOf(" ")))) asked.delete(key);
     }
+    for (const key of ciArrived) if (!asked.has(key)) ciArrived.delete(key);
     for (const { connection, repo } of watched) {
       await inTurn(repo, async () => {
         for (const which of ["open", "closed"] as const) {
           await pollDue(connection, repo, which, result);
         }
+        await pollCiReport(connection, repo, result);
       });
     }
     settleConnections(db, clock(), options.notifier);
@@ -376,6 +417,11 @@ export function createPullRequestPoller(
         if (syncOne(repo, data)) result.synced++;
       }
       await pollCi(connection, repo, result, only);
+      // CI of no open pull request may be the default branch's or a tag's: the next tick
+      // reads them, so the deliveries of one run's many jobs cost one report.
+      if ("sha" in change && !openLinkedHeads(db, repo).some(only)) {
+        ciArrived.add(askedKey(connection, `${repo} CI`));
+      }
       if ("number" in change) await pollReviews(connection, repo, result, only);
     } catch (error) {
       result.failed.push({ list: `${repo}${"sha" in change ? "" : `#${change.number}`}`, error });

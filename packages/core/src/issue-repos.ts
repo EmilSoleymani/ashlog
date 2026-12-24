@@ -1,8 +1,8 @@
 // Setting an issue's own repos (CONTEXT.md: Repos, ADR 0006). Only people set
-// them; agents read them on the issue and get them with claim next. Only the
-// board's watched repos can be added, but a repo already on the issue may stay
-// after the board stops watching it. An empty list clears the issue's own, so
-// it inherits again.
+// them, and Ashlog as GitHub on a CI failure issue (ADR 0016); agents read them
+// on the issue and get them with claim next. Only the board's watched repos can
+// be added, but a repo already on the issue may stay after the board stops
+// watching it. An empty list clears the issue's own, so it inherits again.
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { recordActivity } from "./activity.ts";
@@ -34,7 +34,7 @@ export function setIssueRepos(
   input: string[],
   at: string,
 ): boolean {
-  if (checkActor(actor).kind !== "person") {
+  if (checkActor(actor).kind === "agent") {
     throw new AshlogError(
       "person_only",
       "Only a person can set an issue's repos.",
