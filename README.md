@@ -26,7 +26,7 @@ Each bar counts the closed sub-issues of that phase's epic on the [v1 map](https
 
 ## Development
 
-Needs Node.js 26 (24.15 or later works) and pnpm (`corepack enable`).
+Needs Node.js 26 (24.15 or later works) and pnpm (`npm install --global pnpm`). [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
 ```sh
 pnpm install
