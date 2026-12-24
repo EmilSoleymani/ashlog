@@ -2,13 +2,13 @@ name: CI retry
 
 # GitHub's hosted macOS runners sometimes have no capacity. The job then waits
 # about 15 minutes, never starts ("The job was not acquired by Runner of type
-# hosted even after multiple attempts") and ends cancelled, which turns main red
-# with nothing broken. When a main CI run ends with only such never-started
-# jobs and no real failure, re-run them, up to three attempts in all.
+# hosted even after multiple attempts") and ends cancelled, with nothing broken.
+# When a main CI run ends with only such never-started jobs and no real
+# failure, re-run them, up to three attempts in all.
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, CI macOS]
     types: [completed]
     branches: [main]
 

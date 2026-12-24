@@ -32,6 +32,7 @@ Two things never count against a ticket: its size, and API field, parameter or e
 3. **Run the full matrix on the branch**, because pull requests only run Linux:
    ```sh
    gh api -X POST repos/EmilSoleymani/ashlog/actions/workflows/ci.yml/dispatches -f ref=<branch>
+   gh api -X POST repos/EmilSoleymani/ashlog/actions/workflows/ci-macos.yml/dispatches -f ref=<branch>
    ```
 4. **Merge** with the script, never with a merge call of your own:
    ```sh
@@ -48,6 +49,6 @@ Two things never count against a ticket: its size, and API field, parameter or e
 `scripts/auto-merge.ts` reads everything from GitHub at the moment it merges, and pins the merge to the commit it checked.
 
 - **The owner's (exit 3):** no `auto-merge` label on the one ticket it closes, a ticket waiting on an answer, files outside the ticket's areas, or changes to the things listed under "Which tickets qualify".
-- **Not yet (exit 2):** a check that is missing, running or red (the pull request run and all six matrix jobs), no passing review for the head commit, changes requested, conflicts, a branch behind `main`, or `main`'s newest CI run not green.
+- **Not yet (exit 2):** a check that is missing, running or red (the pull request run and all six matrix jobs), no passing review for the head commit, changes requested, conflicts, a branch behind `main`, or `main`'s newest `ci.yml` run not green. macOS on `main` (`ci-macos.yml`) is not looked at: the branch contains `main` and needs its own macOS jobs green.
 
 Because `main` must be green and the branch up to date, pull requests merge one at a time, and a red `main` stops them all.

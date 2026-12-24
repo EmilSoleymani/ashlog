@@ -1,0 +1,48 @@
+name: CI macOS
+
+# The macOS half of the main matrix (ADR 0012), apart from ci.yml because
+# GitHub's macOS runners sometimes have no capacity: a job that never gets a
+# runner must not fail the CI run or hold up the next one. A real failure still
+# opens the needs-triage issue. No concurrency group: a waiting run blocks nobody.
+
+on:
+  push:
+    branches: [main, claude/project-thread-gik61d]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  matrix:
+    name: Main (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Intel, because the arm64 pool (macos-latest) is shorter still.
+        # GitHub retires this image in fall 2027. scripts/auto-merge.ts lists
+        # these job names too.
+        os: [macos-15-intel]
+        node: ["24.15", "26"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Vitest
+        run: pnpm test
+      - name: Start ashlog and check /health
+        run: node scripts/smoke-health.ts
+
+  report-main-failure:
+    name: Report a red main run
+    needs: matrix
+    if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report-main-failure.yml
