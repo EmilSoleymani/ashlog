@@ -16,7 +16,7 @@ export const REVIEW_PREFIX = "Auto-merge review:";
 export const REQUIRED_CHECKS = [
   "Check (Linux, Node 26)",
   "UI proof required",
-  ...["ubuntu-latest", "windows-latest", "macos-15-intel"].flatMap((os) =>
+  ...["ubuntu-latest", "windows-latest", "macos-latest"].flatMap((os) =>
     ["24.15", "26"].map((node) => `Main (${os}, Node ${node})`),
   ),
 ];

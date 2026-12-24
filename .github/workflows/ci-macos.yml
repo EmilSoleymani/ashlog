@@ -21,10 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Intel, because the arm64 pool (macos-latest) is shorter still.
-        # GitHub retires this image in fall 2027. scripts/auto-merge.ts lists
-        # these job names too.
-        os: [macos-15-intel]
+        os: [macos-latest]
         node: ["24.15", "26"]
     steps:
       - uses: actions/checkout@v7
